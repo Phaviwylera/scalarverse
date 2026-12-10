@@ -1,0 +1,531 @@
+{
+  "schema": "scalarverse.dam/1",
+  "tiers": [
+    {
+      "id": "T1",
+      "name": "Informational",
+      "deficits": [
+        "D1",
+        "D2"
+      ],
+      "authority": "duty-analyst",
+      "authorityKind": "automated system, watched by a duty analyst",
+      "action": "monitoring / alerting",
+      "dispositions": {
+        "ACT": "publish it. A statement of fact is published, not routed, and it carries its bounding edge wherever it is quoted.",
+        "CONDITION": "acknowledge within the window and monitor. The alert repeats each cycle until acknowledged.",
+        "HOLD": "maintain the standing caveat and re-alert each cycle. Tier 1 may not lift a hold, and may not stop alerting because the hold is long-standing.",
+        "ESCALATE": "suspended: an existential finding on the same object suspends Tier-1 action until the oversight body disposes of it."
+      },
+      "owedBack": {
+        "kind": "ACKNOWLEDGEMENT",
+        "text": "that the alert was seen, and that the bounded output is labelled wherever it is quoted",
+        "to": "the register, as a dated acknowledgement"
+      },
+      "responseWindowHours": 24,
+      "escalation": "an unacknowledged Tier-1 alert escalates to the owning specialist at the next window boundary",
+      "cannotDispatch": "anything that changes a strictness setting, a threshold, or a weight"
+    },
+    {
+      "id": "T2",
+      "name": "Procedural",
+      "deficits": [
+        "D3",
+        "D4"
+      ],
+      "authority": "owning specialist (the operator named on the run)",
+      "authorityKind": "named human, accountable by role",
+      "action": "manual review / re-engagement",
+      "dispositions": {
+        "ACT": "own it and execute within its declared scope, or decline it with a reason.",
+        "CONDITION": "review the condition and record whether it is met before the action is taken.",
+        "HOLD": "record the refusal and report it. A specialist may re-engage with the evidence, and may not lift the hold by deciding to.",
+        "ESCALATE": "hand it to the oversight body within the window; a specialist may prepare the case and may not rule on it."
+      },
+      "owedBack": {
+        "kind": "DISPOSITION",
+        "text": "accepted, declined, or re-scoped — with the reason, and the deficit class it was decided under",
+        "to": "the override ledger, as a scoped entry"
+      },
+      "responseWindowHours": 72,
+      "escalation": "past the window the directive is treated as declined, and a declined directive is itself a reportable event",
+      "cannotDispatch": "a change to a generative parameter; re-engagement is not recalibration"
+    },
+    {
+      "id": "T3",
+      "name": "Existential",
+      "deficits": [
+        "D5"
+      ],
+      "authority": "oversight-body",
+      "authorityKind": "body above the operating unit; cannot be the operator",
+      "action": "system recalibration / charter review",
+      "dispositions": {
+        "ESCALATE": "ratify, close, or amend the charter. A deferral must carry a date or it is not a resolution.",
+        "HOLD": "hold the claim at charter level: the deficit is accepted as a permanent condition of the estate.",
+        "CONDITION": "review whether a charter clause is implicated; if not, return it to the specialist with that finding.",
+        "ACT": "note it and confirm it has no charter consequence. Silence is not confirmation."
+      },
+      "owedBack": {
+        "kind": "RATIFICATION",
+        "text": "a formal resolution: accept the deficit, close it, or amend the charter — never a deferral without a date",
+        "to": "the FLIP ledger, as a ratification or a revised parameter delta"
+      },
+      "responseWindowHours": 720,
+      "escalation": "no automatic escalation is defined — an existential gap with no owner is reported to whoever reads the artifact, and that is the escalation",
+      "cannotDispatch": "a change to a measurement; the charter governs what may be claimed, not what has been observed"
+    }
+  ],
+  "assignment": {
+    "schema": "scalarverse.dam/1",
+    "ftx": "scalarverse.ftx/1",
+    "dte": "scalarverse.dte/1",
+    "matrix": [
+      {
+        "mandateId": "OPPORTUNITY:O3",
+        "pathway": "OPPORTUNITY",
+        "deficitClass": "D1",
+        "grade": "HOLD",
+        "tier": "T1",
+        "tierName": "Informational",
+        "authority": "duty-analyst",
+        "action": "monitoring / alerting",
+        "disposition": "maintain the standing caveat and re-alert each cycle. Tier 1 may not lift a hold, and may not stop alerting because the hold is long-standing.",
+        "allowed": true,
+        "responseWindowHours": 24,
+        "owedBack": {
+          "kind": "ACKNOWLEDGEMENT",
+          "text": "that the alert was seen, and that the bounded output is labelled wherever it is quoted",
+          "to": "the register, as a dated acknowledgement"
+        },
+        "because": [
+          "urn:scalarverse:tsw:sym",
+          "urn:scalarverse:err:E08",
+          "urn:scalarverse:mc:M07"
+        ]
+      },
+      {
+        "mandateId": "RISK:R3",
+        "pathway": "RISK",
+        "deficitClass": "D3",
+        "grade": "HOLD",
+        "tier": "T2",
+        "tierName": "Procedural",
+        "authority": "owning specialist (the operator named on the run)",
+        "action": "manual review / re-engagement",
+        "disposition": "record the refusal and report it. A specialist may re-engage with the evidence, and may not lift the hold by deciding to.",
+        "allowed": true,
+        "responseWindowHours": 72,
+        "owedBack": {
+          "kind": "DISPOSITION",
+          "text": "accepted, declined, or re-scoped — with the reason, and the deficit class it was decided under",
+          "to": "the override ledger, as a scoped entry"
+        },
+        "because": [
+          "urn:scalarverse:tsf:sym",
+          "urn:scalarverse:err:E09"
+        ]
+      },
+      {
+        "mandateId": "INTEGRITY:I4",
+        "pathway": "INTEGRITY",
+        "deficitClass": "D1",
+        "grade": "CONDITION",
+        "tier": "T1",
+        "tierName": "Informational",
+        "authority": "duty-analyst",
+        "action": "monitoring / alerting",
+        "disposition": "acknowledge within the window and monitor. The alert repeats each cycle until acknowledged.",
+        "allowed": true,
+        "responseWindowHours": 24,
+        "owedBack": {
+          "kind": "ACKNOWLEDGEMENT",
+          "text": "that the alert was seen, and that the bounded output is labelled wherever it is quoted",
+          "to": "the register, as a dated acknowledgement"
+        },
+        "because": [
+          "urn:scalarverse:omission:ProxySignal"
+        ]
+      },
+      {
+        "mandateId": "OPPORTUNITY:O1",
+        "pathway": "OPPORTUNITY",
+        "deficitClass": "D2",
+        "grade": "CONDITION",
+        "tier": "T1",
+        "tierName": "Informational",
+        "authority": "duty-analyst",
+        "action": "monitoring / alerting",
+        "disposition": "acknowledge within the window and monitor. The alert repeats each cycle until acknowledged.",
+        "allowed": true,
+        "responseWindowHours": 24,
+        "owedBack": {
+          "kind": "ACKNOWLEDGEMENT",
+          "text": "that the alert was seen, and that the bounded output is labelled wherever it is quoted",
+          "to": "the register, as a dated acknowledgement"
+        },
+        "because": [
+          "urn:scalarverse:tsw:sym",
+          "urn:scalarverse:err:E09"
+        ]
+      },
+      {
+        "mandateId": "OPPORTUNITY:O2",
+        "pathway": "OPPORTUNITY",
+        "deficitClass": "D3",
+        "grade": "CONDITION",
+        "tier": "T2",
+        "tierName": "Procedural",
+        "authority": "owning specialist (the operator named on the run)",
+        "action": "manual review / re-engagement",
+        "disposition": "review the condition and record whether it is met before the action is taken.",
+        "allowed": true,
+        "responseWindowHours": 72,
+        "owedBack": {
+          "kind": "DISPOSITION",
+          "text": "accepted, declined, or re-scoped — with the reason, and the deficit class it was decided under",
+          "to": "the override ledger, as a scoped entry"
+        },
+        "because": [
+          "urn:scalarverse:tsf:sym",
+          "urn:scalarverse:err:E02"
+        ]
+      },
+      {
+        "mandateId": "RISK:R1",
+        "pathway": "RISK",
+        "deficitClass": "D1",
+        "grade": "CONDITION",
+        "tier": "T1",
+        "tierName": "Informational",
+        "authority": "duty-analyst",
+        "action": "monitoring / alerting",
+        "disposition": "acknowledge within the window and monitor. The alert repeats each cycle until acknowledged.",
+        "allowed": true,
+        "responseWindowHours": 24,
+        "owedBack": {
+          "kind": "ACKNOWLEDGEMENT",
+          "text": "that the alert was seen, and that the bounded output is labelled wherever it is quoted",
+          "to": "the register, as a dated acknowledgement"
+        },
+        "because": [
+          "urn:scalarverse:err:E08"
+        ]
+      },
+      {
+        "mandateId": "INTEGRITY:I1",
+        "pathway": "INTEGRITY",
+        "deficitClass": "D5",
+        "grade": "ACT",
+        "tier": "T3",
+        "tierName": "Existential",
+        "authority": "oversight-body",
+        "action": "system recalibration / charter review",
+        "disposition": "note it and confirm it has no charter consequence. Silence is not confirmation.",
+        "allowed": true,
+        "responseWindowHours": 720,
+        "owedBack": {
+          "kind": "RATIFICATION",
+          "text": "a formal resolution: accept the deficit, close it, or amend the charter — never a deferral without a date",
+          "to": "the FLIP ledger, as a ratification or a revised parameter delta"
+        },
+        "because": [
+          "urn:scalarverse:mc:M12"
+        ]
+      },
+      {
+        "mandateId": "INTEGRITY:I2",
+        "pathway": "INTEGRITY",
+        "deficitClass": "D4",
+        "grade": "ACT",
+        "tier": "T2",
+        "tierName": "Procedural",
+        "authority": "owning specialist (the operator named on the run)",
+        "action": "manual review / re-engagement",
+        "disposition": "own it and execute within its declared scope, or decline it with a reason.",
+        "allowed": true,
+        "responseWindowHours": 72,
+        "owedBack": {
+          "kind": "DISPOSITION",
+          "text": "accepted, declined, or re-scoped — with the reason, and the deficit class it was decided under",
+          "to": "the override ledger, as a scoped entry"
+        },
+        "because": [
+          "urn:scalarverse:err:E06"
+        ]
+      },
+      {
+        "mandateId": "INTEGRITY:I3",
+        "pathway": "INTEGRITY",
+        "deficitClass": "D5",
+        "grade": "ACT",
+        "tier": "T3",
+        "tierName": "Existential",
+        "authority": "oversight-body",
+        "action": "system recalibration / charter review",
+        "disposition": "note it and confirm it has no charter consequence. Silence is not confirmation.",
+        "allowed": true,
+        "responseWindowHours": 720,
+        "owedBack": {
+          "kind": "RATIFICATION",
+          "text": "a formal resolution: accept the deficit, close it, or amend the charter — never a deferral without a date",
+          "to": "the FLIP ledger, as a ratification or a revised parameter delta"
+        },
+        "because": [
+          "urn:scalarverse:cah:sym",
+          "urn:scalarverse:err:E14"
+        ]
+      },
+      {
+        "mandateId": "RISK:R2",
+        "pathway": "RISK",
+        "deficitClass": "D2",
+        "grade": "ACT",
+        "tier": "T1",
+        "tierName": "Informational",
+        "authority": "duty-analyst",
+        "action": "monitoring / alerting",
+        "disposition": "publish it. A statement of fact is published, not routed, and it carries its bounding edge wherever it is quoted.",
+        "allowed": true,
+        "responseWindowHours": 24,
+        "owedBack": {
+          "kind": "ACKNOWLEDGEMENT",
+          "text": "that the alert was seen, and that the bounded output is labelled wherever it is quoted",
+          "to": "the register, as a dated acknowledgement"
+        },
+        "because": [
+          "urn:scalarverse:cah:sym",
+          "urn:scalarverse:err:E02"
+        ]
+      }
+    ],
+    "effective": [
+      {
+        "mandateId": "OPPORTUNITY:O3",
+        "pathway": "OPPORTUNITY",
+        "deficitClass": "D1",
+        "grade": "HOLD",
+        "tier": "T1",
+        "tierName": "Informational",
+        "authority": "duty-analyst",
+        "action": "monitoring / alerting",
+        "disposition": "maintain the standing caveat and re-alert each cycle. Tier 1 may not lift a hold, and may not stop alerting because the hold is long-standing.",
+        "allowed": true,
+        "responseWindowHours": 24,
+        "owedBack": {
+          "kind": "ACKNOWLEDGEMENT",
+          "text": "that the alert was seen, and that the bounded output is labelled wherever it is quoted",
+          "to": "the register, as a dated acknowledgement"
+        },
+        "because": [
+          "urn:scalarverse:tsw:sym",
+          "urn:scalarverse:err:E08",
+          "urn:scalarverse:mc:M07"
+        ]
+      },
+      {
+        "mandateId": "RISK:R3",
+        "pathway": "RISK",
+        "deficitClass": "D3",
+        "grade": "HOLD",
+        "tier": "T2",
+        "tierName": "Procedural",
+        "authority": "owning specialist (the operator named on the run)",
+        "action": "manual review / re-engagement",
+        "disposition": "record the refusal and report it. A specialist may re-engage with the evidence, and may not lift the hold by deciding to.",
+        "allowed": true,
+        "responseWindowHours": 72,
+        "owedBack": {
+          "kind": "DISPOSITION",
+          "text": "accepted, declined, or re-scoped — with the reason, and the deficit class it was decided under",
+          "to": "the override ledger, as a scoped entry"
+        },
+        "because": [
+          "urn:scalarverse:tsf:sym",
+          "urn:scalarverse:err:E09"
+        ]
+      },
+      {
+        "mandateId": "INTEGRITY:I4",
+        "pathway": "INTEGRITY",
+        "deficitClass": "D1",
+        "grade": "CONDITION",
+        "tier": "T1",
+        "tierName": "Informational",
+        "authority": "duty-analyst",
+        "action": "monitoring / alerting",
+        "disposition": "acknowledge within the window and monitor. The alert repeats each cycle until acknowledged.",
+        "allowed": true,
+        "responseWindowHours": 24,
+        "owedBack": {
+          "kind": "ACKNOWLEDGEMENT",
+          "text": "that the alert was seen, and that the bounded output is labelled wherever it is quoted",
+          "to": "the register, as a dated acknowledgement"
+        },
+        "because": [
+          "urn:scalarverse:omission:ProxySignal"
+        ]
+      },
+      {
+        "mandateId": "OPPORTUNITY:O1",
+        "pathway": "OPPORTUNITY",
+        "deficitClass": "D2",
+        "grade": "CONDITION",
+        "tier": "T1",
+        "tierName": "Informational",
+        "authority": "duty-analyst",
+        "action": "monitoring / alerting",
+        "disposition": "acknowledge within the window and monitor. The alert repeats each cycle until acknowledged.",
+        "allowed": true,
+        "responseWindowHours": 24,
+        "owedBack": {
+          "kind": "ACKNOWLEDGEMENT",
+          "text": "that the alert was seen, and that the bounded output is labelled wherever it is quoted",
+          "to": "the register, as a dated acknowledgement"
+        },
+        "because": [
+          "urn:scalarverse:tsw:sym",
+          "urn:scalarverse:err:E09"
+        ]
+      },
+      {
+        "mandateId": "OPPORTUNITY:O2",
+        "pathway": "OPPORTUNITY",
+        "deficitClass": "D3",
+        "grade": "CONDITION",
+        "tier": "T2",
+        "tierName": "Procedural",
+        "authority": "owning specialist (the operator named on the run)",
+        "action": "manual review / re-engagement",
+        "disposition": "review the condition and record whether it is met before the action is taken.",
+        "allowed": true,
+        "responseWindowHours": 72,
+        "owedBack": {
+          "kind": "DISPOSITION",
+          "text": "accepted, declined, or re-scoped — with the reason, and the deficit class it was decided under",
+          "to": "the override ledger, as a scoped entry"
+        },
+        "because": [
+          "urn:scalarverse:tsf:sym",
+          "urn:scalarverse:err:E02"
+        ]
+      },
+      {
+        "mandateId": "RISK:R1",
+        "pathway": "RISK",
+        "deficitClass": "D1",
+        "grade": "CONDITION",
+        "tier": "T1",
+        "tierName": "Informational",
+        "authority": "duty-analyst",
+        "action": "monitoring / alerting",
+        "disposition": "acknowledge within the window and monitor. The alert repeats each cycle until acknowledged.",
+        "allowed": true,
+        "responseWindowHours": 24,
+        "owedBack": {
+          "kind": "ACKNOWLEDGEMENT",
+          "text": "that the alert was seen, and that the bounded output is labelled wherever it is quoted",
+          "to": "the register, as a dated acknowledgement"
+        },
+        "because": [
+          "urn:scalarverse:err:E08"
+        ]
+      },
+      {
+        "mandateId": "INTEGRITY:I1",
+        "pathway": "INTEGRITY",
+        "deficitClass": "D5",
+        "grade": "ACT",
+        "tier": "T3",
+        "tierName": "Existential",
+        "authority": "oversight-body",
+        "action": "system recalibration / charter review",
+        "disposition": "note it and confirm it has no charter consequence. Silence is not confirmation.",
+        "allowed": true,
+        "responseWindowHours": 720,
+        "owedBack": {
+          "kind": "RATIFICATION",
+          "text": "a formal resolution: accept the deficit, close it, or amend the charter — never a deferral without a date",
+          "to": "the FLIP ledger, as a ratification or a revised parameter delta"
+        },
+        "because": [
+          "urn:scalarverse:mc:M12"
+        ]
+      },
+      {
+        "mandateId": "INTEGRITY:I2",
+        "pathway": "INTEGRITY",
+        "deficitClass": "D4",
+        "grade": "ACT",
+        "tier": "T2",
+        "tierName": "Procedural",
+        "authority": "owning specialist (the operator named on the run)",
+        "action": "manual review / re-engagement",
+        "disposition": "own it and execute within its declared scope, or decline it with a reason.",
+        "allowed": true,
+        "responseWindowHours": 72,
+        "owedBack": {
+          "kind": "DISPOSITION",
+          "text": "accepted, declined, or re-scoped — with the reason, and the deficit class it was decided under",
+          "to": "the override ledger, as a scoped entry"
+        },
+        "because": [
+          "urn:scalarverse:err:E06"
+        ]
+      },
+      {
+        "mandateId": "INTEGRITY:I3",
+        "pathway": "INTEGRITY",
+        "deficitClass": "D5",
+        "grade": "ACT",
+        "tier": "T3",
+        "tierName": "Existential",
+        "authority": "oversight-body",
+        "action": "system recalibration / charter review",
+        "disposition": "note it and confirm it has no charter consequence. Silence is not confirmation.",
+        "allowed": true,
+        "responseWindowHours": 720,
+        "owedBack": {
+          "kind": "RATIFICATION",
+          "text": "a formal resolution: accept the deficit, close it, or amend the charter — never a deferral without a date",
+          "to": "the FLIP ledger, as a ratification or a revised parameter delta"
+        },
+        "because": [
+          "urn:scalarverse:cah:sym",
+          "urn:scalarverse:err:E14"
+        ]
+      },
+      {
+        "mandateId": "RISK:R2",
+        "pathway": "RISK",
+        "deficitClass": "D2",
+        "grade": "ACT",
+        "tier": "T1",
+        "tierName": "Informational",
+        "authority": "duty-analyst",
+        "action": "monitoring / alerting",
+        "disposition": "publish it. A statement of fact is published, not routed, and it carries its bounding edge wherever it is quoted.",
+        "allowed": true,
+        "responseWindowHours": 24,
+        "owedBack": {
+          "kind": "ACKNOWLEDGEMENT",
+          "text": "that the alert was seen, and that the bounded output is labelled wherever it is quoted",
+          "to": "the register, as a dated acknowledgement"
+        },
+        "because": [
+          "urn:scalarverse:cah:sym",
+          "urn:scalarverse:err:E02"
+        ]
+      }
+    ],
+    "vetoed": [],
+    "unassigned": [],
+    "byTier": {
+      "T1": 5,
+      "T2": 3,
+      "T3": 2
+    },
+    "vetoes": 0,
+    "standing": "No Tier-3 finding is live; Tier-1 automation may act on its own dispositions and owes an acknowledgement."
+  }
+}

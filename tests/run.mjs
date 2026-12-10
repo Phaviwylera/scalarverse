@@ -101,6 +101,13 @@ import {
   DTE_SCHEMA_ID, DTE_DEFAULTS, DTE_RULES, GRADES, FORBIDDEN_MANDATE_PHRASES, PATHWAY_ORDER,
 } from '../src/dte.js';
 import {
+  assignAuthority, verifyDAM, authorityBrief, AUTHORITY_TIERS, TIER_BY_DEFICIT, DAM_SCHEMA_ID,
+} from '../src/dam.js';
+import {
+  propose, replay, ratify, applyRevision, verifyRevisions, verifyFLIP, flipBrief,
+  PARAMETER_REGISTRY, NON_CALIBRABLE, RATIFYING_ROLES, currentParameters, FLIP_SCHEMA_ID,
+} from '../src/flip.js';
+import {
   sensitivityMap, tighten, targetWindow, runTSW, checkIntent,
   SA_DRIVERS, REFUSED_INTENTS, TSW_SCHEMA_ID, TSW_DEFAULTS,
 } from '../src/tsw.js';
@@ -3853,6 +3860,267 @@ section('DTE — the brief is executable from the artefacts on disk');
   const ftxDisk = JSON.parse(readFileSync(new URL('../examples/ftx.json', import.meta.url), 'utf8'));
   assert(ftxDisk.schema === FTX_SCHEMA_ID, 'examples/ftx.json is a taxonomy');
   assert(verifyFTX(ftxDisk).length === 0, 'and it verifies');
+}
+
+
+// ------------- Decision Authority Matrix: who may act on what
+section('DAM — every directive is routed to an authority that owes something back');
+{
+  const g = minimalInstance();
+  const d = translate(g);
+  const dam = assignAuthority(d);
+  assert(dam.schema === DAM_SCHEMA_ID, 'it declares its schema');
+  assert(verifyDAM(dam, { dte: d }).length === 0, 'the matrix verifies clean: ' + (verifyDAM(dam, { dte: d })[0] || 'ok'));
+  assert(dam.matrix.length === d.live.length, 'every live directive appears in the matrix');
+
+  // The three tiers, exactly as the governance design states them.
+  const t1 = AUTHORITY_TIERS.find((t) => t.id === 'T1');
+  const t2 = AUTHORITY_TIERS.find((t) => t.id === 'T2');
+  const t3 = AUTHORITY_TIERS.find((t) => t.id === 'T3');
+  assert(t1.deficits.join(',') === 'D1,D2', 'Tier 1 governs the instrument and arithmetic deficits');
+  assert(t2.deficits.join(',') === 'D3,D4', 'Tier 2 governs the inference and decision deficits');
+  assert(t3.deficits.join(',') === 'D5', 'Tier 3 governs the governance deficits');
+  assert(t1.automated === true && t2.automated === false && t3.automated === false, 'only Tier 1 may act automatically');
+  assert(/duty-analyst/.test(t1.authority) && /specialist/.test(t2.authority) && /oversight-body/.test(t3.authority),
+    'each tier names a different kind of accountability');
+
+  // Mapping completeness: every deficit class has a home, and only one.
+  for (const c of DEFICIT_CLASSES) assert(TIER_BY_DEFICIT[c.id], c.id + ' is mapped to a tier');
+  assert(Object.keys(TIER_BY_DEFICIT).length === DEFICIT_CLASSES.length, 'and no tier invents a class');
+
+  // The duty owed back is the difference between governance and a signature.
+  for (const t of AUTHORITY_TIERS) {
+    assert(t.owedBack && t.owedBack.kind && t.owedBack.text, t.id + ' owes something back');
+    assert(t.cannotDispatch, t.id + ' declares what its authority may not dispatch');
+  }
+  assert(t2.owedBack.kind === 'DISPOSITION', 'Tier 2 owes a disposition to the ledger');
+  assert(t3.owedBack.kind === 'RATIFICATION' && /never a deferral/.test(t3.owedBack.text), 'Tier 3 owes a ratification, and a deferral must carry a date');
+
+  // Every grade a tier can receive has a disposition. An undisposable grade is a
+  // deadlock, and this was a real one: a HOLD routed to a tier that only
+  // "allowed" CONDITION vanished from the report entirely.
+  for (const t of AUTHORITY_TIERS) {
+    for (const grade of Object.values(GRADES)) {
+      assert(t.dispositions[grade], t.id + ' has a disposition for a ' + grade + ' mandate');
+    }
+  }
+  assert(dam.matrix.every((r) => r.disposition), 'every routed row carries the disposition it will receive');
+  assert(dam.unassigned.filter((u) => u.mandateId !== '(routing)').length === 0, 'nothing is unassigned on this graph');
+
+  // Routing is by deficit class, not by pathway or grade.
+  const byId = new Map(dam.matrix.map((r) => [r.mandateId, r]));
+  assert(byId.get('RISK:R3').tier === 'T2', 'the ESTIMATE hold (D3) routes to the specialist');
+  assert(byId.get('OPPORTUNITY:O1').tier === 'T1', 'the window alert (D2) routes to automation');
+  assert(byId.get('INTEGRITY:I1').tier === 'T3', 'the override escalation (D5) routes to the oversight body');
+  assert(byId.get('RISK:R1').tier === 'T1' && byId.get('RISK:R1').grade === GRADES.CONDITION, 'a D1 caution is a Tier-1 alert');
+  assert(/statement of fact is published/.test(byId.get('RISK:R2').disposition), 'a D2 statement of fact is published, not routed to a decision');
+
+  // The veto: a live existential finding suspends Tier-1 automation.
+  const escalated = {
+    ...d,
+    live: d.live.map((m) => (m.id === 'INTEGRITY:I1' ? { ...m, grade: GRADES.ESCALATE } : m)),
+  };
+  const withVeto = assignAuthority(escalated);
+  assert(withVeto.vetoed.length > 0, 'a live escalate vetoes Tier-1 actions on the same object');
+  assert(withVeto.vetoed.every((v) => v.tier === 'T1'), 'and vetoes only Tier-1 automation');
+  assert(withVeto.vetoed.every((v) => v.vetoedBy.includes('INTEGRITY:I1')), 'naming the finding that caused it');
+  assert(verifyDAM(withVeto, { dte: escalated }).length === 0, 'the vetoed matrix verifies');
+  assert(withVeto.byTier.T1 === 0, 'and no Tier-1 action survives');
+  assert(withVeto.effective.some((r) => r.tier === 'T2'), 'while the specialist still acts — a veto is not a freeze');
+}
+
+section('DAM — the verifier rejects governance that reads as complete');
+{
+  const d = translate(minimalInstance());
+  const clean = () => assignAuthority(d);
+
+  // A directive that vanishes between the set and the matrix.
+  const lost = clean();
+  lost.matrix = lost.matrix.filter((r) => r.mandateId !== 'RISK:R1');
+  lost.effective = lost.effective.filter((r) => r.mandateId !== 'RISK:R1');
+  assert(verifyDAM(lost, { dte: d }).some((e) => /disappeared/.test(e)), 'a directive that disappears into the matrix is caught');
+
+  // A veto without a cause.
+  const orphanVeto = clean();
+  orphanVeto.vetoed.push({ ...orphanVeto.effective[0], vetoedBy: [] });
+  assert(verifyDAM(orphanVeto, { dte: d }).some((e) => /without naming the cause/.test(e)), 'a veto without a cause is rejected');
+
+  // A veto that does not come from the existential tier.
+  const fakeVeto = clean();
+  fakeVeto.vetoed.push({ ...fakeVeto.effective.find((r) => r.tier === 'T1'), vetoedBy: ['RISK:R3'] });
+  const errs = verifyDAM(fakeVeto, { dte: d });
+  assert(errs.some((e) => /not existential/.test(e)), 'a veto citing a non-existential finding is rejected');
+
+  // A live existential finding with no veto applied.
+  const asleep = clean();
+  const target = asleep.effective.find((r) => r.tier === 'T1');
+  const esc = asleep.matrix.find((r) => r.tier === 'T3');
+  asleep.matrix = asleep.matrix.map((r) => (r.mandateId === esc.mandateId ? { ...r, grade: GRADES.ESCALATE } : r));
+  asleep.effective = asleep.effective.map((r) => (r.mandateId === esc.mandateId ? { ...r, grade: GRADES.ESCALATE } : r));
+  assert(verifyDAM(asleep, { dte: d }).some((e) => /veto rule was not applied/.test(e)), 'a Tier-1 action surviving a live escalate is caught: ' + target.mandateId);
+
+  // The matrix disagreeing with the directive about its own class.
+  const drift = clean();
+  drift.matrix[0].deficitClass = 'D5';
+  assert(verifyDAM(drift, { dte: d }).some((e) => /disagrees/.test(e)), 'a matrix class that disagrees with the directive is caught');
+
+  // A tier with an empty disposition table.
+  assert(authorityBrief(clean()).includes('owes back:'), 'the brief prints what each tier owes');
+}
+
+// ------------- Feedback Loop Integrity Protocol: the rules, revised formally
+section('FLIP — a calibration is bounded, replayed, ratified, and versioned');
+{
+  const g = minimalInstance();
+  const item = () => {
+    const dte = translate(g);
+    return { id: 'L1', graph: g, dte, dam: assignAuthority(dte) };
+  };
+  const ledger = [item()];
+
+  // The registry: every parameter declares a range and the cost of both ends.
+  assert(PARAMETER_REGISTRY.length >= 8, 'the registry names the calibratable parameters (' + PARAMETER_REGISTRY.length + ')');
+  for (const p of PARAMETER_REGISTRY) {
+    assert(p.range[0] < p.current && p.current < p.range[1], p.id + ' starts strictly inside its own range');
+    assert(p.atLowerBound && p.atUpperBound, p.id + ' states the cost of both extremes');
+    assert(['D1', 'D2', 'D3', 'D4', 'D5'].includes(p.deficit), p.id + ' names the deficit class that justifies touching it');
+    assert(['graph', 'dte'].includes(p.layer), p.id + ' declares which layer it lives in');
+    assert(existsSync(p.module), p.id + ' cites a module that exists');
+  }
+  // The refusal surface is a closed set, not an example.
+  assert(NON_CALIBRABLE.length >= 5, 'non-calibratable parameters are enumerated');
+  for (const n of NON_CALIBRABLE) {
+    assert(!PARAMETER_REGISTRY.some((p) => p.id === n.id), n.id + ' is not also listed as calibratable');
+    assert(n.refusedBecause, n.id + ' states why it is refused');
+  }
+  assert(RATIFYING_ROLES.length === 1 && RATIFYING_ROLES[0] === 'oversight-body', 'only the oversight body may ratify');
+
+  // The happy path, computed end to end.
+  const p = propose({
+    operator: 'ops-lead', role: 'oversight-body', deficit: 'D3',
+    parameter: 'dtw.maxCiWidthForAction', to: 0.50,
+    rationale: 'tighten the positional tolerance after a degraded audit cycle',
+    evidence: ['L1'],
+  });
+  assert(p.status === 'PROPOSED', 'a bounded, attributed, evidenced proposal is accepted: ' + (p.errors || [])[0]);
+  assert(p.from === DTE_DEFAULTS.maxCiWidthForAction && p.to === 0.50, 'it records the value it is moving from and to');
+  assert(p.cost.atLowerBound && p.cost.atUpperBound, 'and carries the cost of both ends of the range');
+
+  // Replay against the past, not a prediction of the future.
+  const r = replay(p, ledger, {});
+  assert(r.status === 'REPLAYED', 'the proposal replays against the ledger');
+  assert(r.historical === 1 && r.changed === 1, 'and reports how many recorded dispositions would have differed: ' + r.reading);
+  assert(/would have been different/.test(r.reading), 'the reading is a measurement, not a claim');
+
+  // Ratify: role, replay and a resolution are all required.
+  assert(ratify(p, { replayResult: r, ratifiedBy: 'ops-lead', resolution: 'accept it' }).status === 'REFUSED_ROLE',
+    'a specialist may not ratify a rule change');
+  assert(ratify(p, { replayResult: null, ratifiedBy: 'oversight-body', resolution: 'accept it' }).status === 'REFUSED_NO_REPLAY',
+    'a ratification without a replay is refused');
+  assert(ratify(p, { replayResult: r, ratifiedBy: 'oversight-body', resolution: 'ok' }).status === 'REFUSED_NO_RESOLUTION',
+    'a ratification with no stated resolution is refused');
+  const rev = ratify(p, { replayResult: r, ratifiedBy: 'oversight-body', resolution: 'accept: the replay is the evidence, the range is the limit' });
+  assert(rev.status === 'RATIFIED' && rev.revisionId, 'a complete ratification produces a versioned revision');
+  assert(rev.replay.changed === 1 && rev.replay.affected.join() === 'L1', 'the revision carries the replay it was decided on');
+  assert(verifyRevisions([rev]).length === 0, 'the chain verifies: ' + (verifyRevisions([rev])[0] || 'ok'));
+  assert(currentParameters([rev])['dtw.maxCiWidthForAction'] === 0.50, 'and the parameter set in force reflects it');
+
+  // The loop closes: applying it re-translates the ledger and reports the change.
+  const applied = applyRevision(rev, ledger, {});
+  assert(applied.ok && applied.status === 'APPLIED', 'the revision applies');
+  assert(/loop is closed/.test(applied.reading), 'and says what closing it means');
+
+  // Determinism of the revision id is NOT required (it is dated); its chain is.
+  assert(rev.effectiveFrom === rev.at, 'the revision is effective from the date it was ratified, not before');
+}
+
+section('FLIP — the refusal surface, and why each refusal exists');
+{
+  const g = minimalInstance();
+  const dte = translate(g);
+  const ledger = [{ id: 'L1', graph: g, dte, dam: assignAuthority(dte) }];
+  const base = {
+    operator: 'ops-lead', role: 'oversight-body', deficit: 'D3',
+    parameter: 'dtw.maxCiWidthForAction', to: 0.55,
+    rationale: 'a legitimate-looking change', evidence: ['L1'],
+  };
+
+  // 1. A non-calibratable parameter, refused with its basis.
+  const nc = propose({ ...base, deficit: 'D1', parameter: 'edfp.aggregateOnly' });
+  assert(nc.status === 'REFUSED_NON_CALIBRABLE' && nc.accepted === false, 'the aggregate boundary is refused at every tier');
+  assert(/never made/.test(nc.resolution.refusedBecause), 'and the refusal names what changing it would claim');
+  const intent = propose({ ...base, deficit: 'D1', parameter: 'tsw.checkIntent' });
+  assert(intent.status === 'REFUSED_NON_CALIBRABLE', 'so is the intent gate');
+
+  // 2. Out of range.
+  const wide = propose({ ...base, to: 0.99 });
+  assert(wide.status === 'REJECTED' && wide.errors.some((e) => /outside the declared range/.test(e)), 'an unbounded proposal is rejected');
+
+  // 3. Wrong role.
+  const bySpecialist = propose({ ...base, role: 'dte-specialist' });
+  assert(bySpecialist.status === 'REJECTED' && bySpecialist.errors.some((e) => /only oversight-body/.test(e)),
+    'a specialist cannot rewrite the rule that produced the directive they dispose of (E06)');
+
+  // 4. Wrong deficit class justifying the parameter.
+  const wrongClass = propose({ ...base, deficit: 'D5' });
+  assert(wrongClass.status === 'REJECTED' && wrongClass.errors.some((e) => /does not justify/.test(e)), 'a D5 justification cannot revise a D3 parameter');
+
+  // 5. No evidence.
+  const noEvidence = propose({ ...base, evidence: [] });
+  assert(noEvidence.status === 'REJECTED' && noEvidence.errors.some((e) => /evidence/.test(e)), 'a proposal with no counted dispositions is an opinion about a number');
+
+  // 6. An unknown parameter.
+  const unknown = propose({ ...base, parameter: 'tsw.somethingElse' });
+  assert(unknown.status === 'UNKNOWN_PARAMETER', 'an unregistered parameter is refused rather than assumed benign');
+
+  // 7. A graph-layer parameter with no rebuild: the silent zero.
+  const p = propose({ ...base, deficit: 'D2', parameter: 'odal.bands.supported', to: 0.85 });
+  assert(p.status === 'PROPOSED', 'a graph-layer proposal is accepted');
+  const noRebuild = replay(p, ledger, {});
+  assert(noRebuild.status === 'NOT_REPLAYABLE', 'but it cannot replay without a rebuild');
+  assert(/false negative/.test(noRebuild.reason), 'and the reason names the failure it prevents: a confident "no change" that measured nothing');
+  const withRebuild = replay(p, ledger, { rebuild: (graph) => graph });
+  assert(withRebuild.status === 'REPLAYED', 'with a rebuild it replays');
+
+  // 8. The chain, broken in each of the ways a history stops being one.
+  const mkRev = (over) => ({
+    schema: FLIP_SCHEMA_ID,
+    revisionId: 'urn:scalarverse:flip:x:1',
+    at: '2026-01-02T00:00:00.000Z',
+    parameter: 'dtw.maxCiWidthForAction', from: 0.65, to: 0.55, delta: -0.10,
+    ratifiedBy: 'oversight-body', replay: { changed: 1, historical: 1, changedRate: 1 },
+    ...over,
+  });
+  assert(verifyRevisions([mkRev()]).length === 0, 'a well-formed revision verifies');
+  assert(verifyRevisions([mkRev({ to: 0.99, delta: 0.34 })]).some((e) => /outside/.test(e)), 'an out-of-range revision is caught');
+  assert(verifyRevisions([mkRev({ ratifiedBy: 'ops-lead' })]).some((e) => /not a ratifying role/.test(e)), 'an unratified revision is caught');
+  assert(verifyRevisions([mkRev({ replay: null })]).some((e) => /without evidence/.test(e)), 'a revision with no replay is caught');
+  assert(verifyRevisions([mkRev({ delta: -0.01 })]).some((e) => /does not match/.test(e)), 'a delta that disagrees with its endpoints is caught');
+
+  const rev2 = mkRev({ revisionId: 'urn:scalarverse:flip:x:2', from: 0.55, to: 0.50, delta: -0.05, at: '2026-01-03T00:00:00.000Z', supersedes: 'urn:scalarverse:flip:x:1' });
+  assert(verifyRevisions([mkRev(), rev2]).length === 0, 'a linked chain verifies');
+  assert(verifyRevisions([mkRev(), { ...rev2, at: '2026-01-01T00:00:00.000Z' }]).some((e) => /dated before/.test(e)), 'a revision dated before its predecessor is caught');
+  assert(verifyRevisions([mkRev(), { ...rev2, from: 0.60 }]).some((e) => /left .* at/.test(e)), 'a chain that does not continue from where the last left off is caught');
+  assert(verifyRevisions([mkRev(), { ...rev2, supersedes: 'nope' }]).some((e) => /not in the chain/.test(e)), 'a dangling supersedes is caught');
+}
+
+section('FLIP — the committed record is executable, not a narrative');
+{
+  const g = minimalInstance();
+  const record = JSON.parse(readFileSync(new URL('../examples/flip.json', import.meta.url), 'utf8'));
+  assert(record.schema === FLIP_SCHEMA_ID, 'examples/flip.json is a FLIP record');
+  assert(verifyFLIP(record).length === 0, 'and it verifies: ' + (verifyFLIP(record)[0] || 'ok'));
+  assert(record.revisions.length === 1, 'it contains one ratified revision');
+  assert(record.proposals.some((p) => p.status === 'RATIFIED'), 'the proposal it came from is marked ratified, not left "proposed"');
+  assert(record.proposals.some((p) => p.status === 'REFUSED_NON_CALIBRABLE'), 'and the refused proposal travels with it, so the boundary is visible in the artefact');
+  assert(record.applied && record.applied.ok, 'the loop was closed in the record, not only described');
+  assert(/finite|range|bounded|replay/i.test(record.standing) || record.standing.length > 40, 'the standing line states the outcome');
+
+  const damDisk = JSON.parse(readFileSync(new URL('../examples/dam.json', import.meta.url), 'utf8'));
+  assert(damDisk.schema === DAM_SCHEMA_ID, 'examples/dam.json is a matrix');
+  assert(verifyDAM(damDisk.assignment, { dte: translate(g) }).length === 0, 'and its assignment verifies against the minimal graph');
+  assert(damDisk.tiers.length === 3, 'with all three tiers declared');
+  assert(damDisk.tiers.every((t) => t.owedBack && t.cannotDispatch), 'each with its duty and its limit');
 }
 
 
