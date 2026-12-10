@@ -31,7 +31,7 @@
   <div class="top-actions"><button class="iconbtn" id="zoomOut" title="Zoom out">−</button><button class="iconbtn" id="zoomIn" title="Zoom in">+</button><button class="iconbtn" id="resetView" title="Reset camera">⌂ Reset view</button><button class="iconbtn" id="rotateBtn" title="Toggle rotation">⟳ Auto rotate: On</button></div>
 </div>
 <section class="panel">
-  <div class="eyebrow">Universe overview</div><h2>Mock scalar space</h2><p class="sub">A navigable digital twin of the 2^256 keyspace. Every scalar maps deterministically to a star; stars are sampled mock wallets.</p>
+  <div class="eyebrow">Universe overview</div><h2>Mock scalar space</h2><p class="sub">A navigable digital twin of the 2^256 keyspace. Every scalar maps deterministically to a star and to derived secp256k1 wallet data.</p>
   <div class="divider"></div>
   <div class="statrow"><span>Space size</span><strong id="spaceReadout">2<sup>256</sup> values</strong></div>
   <div class="statrow"><span>N_wallets requested</span><strong class="accent" id="starCount">250,000,000</strong></div>
@@ -39,6 +39,7 @@
   <div class="statrow"><span>Visible Star Points</span><strong id="renderedCount">6,000</strong></div>
   <div class="statrow"><span>Approx. values per dot</span><strong id="aggregateCount">41,667</strong></div>
   <div class="statrow"><span>Position mapping</span><strong id="mappingReadout">256-bit → XYZ</strong></div>
+  <div class="statrow"><span>Selection latency</span><strong id="latencyReadout">—</strong></div>
   <div class="divider"></div>
   <label class="control-label" for="spaceSize"><span>Mock space size</span><span>up to 2<sup>256</sup></span></label>
   <select id="spaceSize" class="select"><option value="64">2⁶⁴ values</option><option value="96">2⁹⁶ values</option><option value="128">2¹²⁸ values</option><option value="160">2¹⁶⁰ values</option><option value="192">2¹⁹² values</option><option value="224">2²²⁴ values</option><option value="256" selected>2²⁵⁶ values</option></select>
@@ -53,7 +54,12 @@
     <label class="toggle"><input type="checkbox" id="latticeToggle" checked> Curve lattice</label>
     <label class="toggle"><input type="checkbox" id="twinkleToggle" checked> Stellar twinkle</label>
   </div>
-  <p class="sub">Zoom to reveal more sampled detail. Values-per-dot is approximate.</p>
+  <div class="divider"></div>
+  <div class="eyebrow">Data export</div>
+  <label class="control-label" for="exportScope"><span>Dump scope</span><span>BlockchainData_Dump.json</span></label>
+  <select id="exportScope" class="select"><option value="visible">Visible Star Points</option><option value="sample">Full sample (may take minutes)</option></select>
+  <button id="exportAll" class="btn primary" style="width:100%;margin-top:10px">Download All Blockchain Details</button>
+  <p class="sub">Derivation runs in a web worker — the render loop stays live. Selected stars export as Wallet_[ScalarHash].txt.</p>
 </section>
 <section class="panel right">
   <div class="eyebrow">Star inspector</div><h2 id="starTitle">Nothing selected</h2>
@@ -61,7 +67,7 @@
   <div class="divider"></div>
   <div class="eyebrow">Locate a scalar</div><p class="sub" style="margin-top:6px">Any decimal or 0x-hex scalar in the space resolves to its exact star.</p>
   <div class="findrow"><input id="findInput" class="input" type="text" autocomplete="off" placeholder="e.g. 454166748 or 0x1f…"><button id="findBtn" class="btn primary">Locate</button></div>
-  <div class="disclaimer">Simulation only — mock scalars, mock address labels (btc:mock:… / eth:mock:…), and a statistically modeled wallet population. No real keys, balances, or blockchain data.</div>
+  <div class="disclaimer">Simulation — scalars are randomly generated. Addresses are deterministically derived via standard secp256k1 math (Ethereum EIP-55, Bitcoin P2PKH) and are real-format addresses of NEW random keys. Never fund them. This app never checks balances and never connects to any blockchain.</div>
 </section>
 <div class="bottom-hint"><b>Drag</b> to orbit &nbsp;·&nbsp; <b>Scroll</b> to zoom &nbsp;·&nbsp; <b>Click</b> a star to inspect &nbsp;·&nbsp; <b>Locate</b> any scalar</div><div class="toast" id="toast">Universe generated</div>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>

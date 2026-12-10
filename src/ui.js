@@ -1,7 +1,7 @@
 /**
- * Scalarverse — DOM UI: panels, inspector, find-a-scalar, toasts.
+ * Scalarverse — DOM UI: panels, inspector, data export, find-a-scalar.
  */
-import { formatGrouped, scalarHex, aggregatePerDot } from './keyspace.js';
+import { formatGrouped, aggregatePerDot } from './keyspace.js';
 
 export function initUI(handlers) {
   const $ = (id) => document.getElementById(id);
@@ -12,7 +12,7 @@ export function initUI(handlers) {
     toastEl.textContent = message;
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1600);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
   };
 
   // --- top bar ---------------------------------------------------------
@@ -32,20 +32,14 @@ export function initUI(handlers) {
     handlers.onSpaceBits(b);
   });
 
-  const readCount = () => {
-    const raw = $('countInput').value.replace(/[,_\s]/g, '');
-    if (!/^\d+$/.test(raw) || BigInt(raw) < 1n) return null;
-    return BigInt(raw);
-  };
-
   $('generate').onclick = async (e) => {
-    const total = readCount();
-    if (total === null) { toast('Enter a positive whole-number N_wallets'); return; }
+    const raw = $('countInput').value.replace(/[,_\s]/g, '');
+    if (!/^\d+$/.test(raw) || BigInt(raw) < 1n) { toast('Enter a positive whole-number N_wallets'); return; }
     const btn = e.currentTarget;
     btn.disabled = true;
     btn.textContent = '✧ Generating…';
     try {
-      await handlers.onGenerate(total);
+      await handlers.onGenerate(BigInt(raw));
     } catch (err) {
       console.error(err);
       toast('Generation failed');
@@ -58,6 +52,23 @@ export function initUI(handlers) {
   for (const name of ['nebula', 'foam', 'lattice', 'twinkle']) {
     $(name + 'Toggle').addEventListener('change', (e) => handlers.onToggle(name, e.target.checked));
   }
+
+  // --- data export -----------------------------------------------------
+  $('exportAll').onclick = async (e) => {
+    const scope = $('exportScope').value;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await handlers.onExportAll(scope, (done, total) => {
+        btn.textContent = '⟳ Exporting… ' + Math.round((done / Math.max(1, total)) * 100) + '%';
+      });
+    } catch (err) {
+      console.error(err);
+      toast('Export failed: ' + (err && err.message || err));
+    }
+    btn.disabled = false;
+    btn.textContent = 'Download All Blockchain Details';
+  };
 
   // --- right panel: find a scalar -------------------------------------
   const doFind = () => {
@@ -81,6 +92,8 @@ export function initUI(handlers) {
   let copyPayload = {};
 
   selectedEl.addEventListener('click', async (e) => {
+    const dl = e.target.closest('[data-action="download"]');
+    if (dl) { handlers.onDownloadWallet(); return; }
     const b = e.target.closest('[data-copy]');
     if (!b) return;
     const text = copyPayload[b.dataset.copy];
@@ -102,7 +115,9 @@ export function initUI(handlers) {
 
   const api = {
     toast,
-    setBusy(b) { $('generate').disabled = b; },
+    setLatency(ms) {
+      $('latencyReadout').textContent = (ms < 1000 ? ms.toFixed(0) + ' ms' : (ms / 1000).toFixed(2) + ' s') + ' · worker';
+    },
     setRotateLabel(on) { $('rotateBtn').textContent = '⟳ Auto rotate: ' + (on ? 'On' : 'Off'); },
     setStats({ total, sampled, visible, bits }) {
       $('starCount').textContent = formatGrouped(total);
@@ -115,34 +130,41 @@ export function initUI(handlers) {
     },
     showStarLoading(title) {
       $('starTitle').textContent = title;
-      selectedEl.innerHTML = '<div class="hint">Deriving mock address labels…</div>';
+      selectedEl.innerHTML = '<div class="hint">Deriving wallet in engine worker…</div>';
     },
     showStar(info) {
-      // info: {title, scalarDec, bits, btc, eth, x, y, z, family, wealthPct, located}
+      // info: {title, record, point, downloadName}
+      const r = info.record, p = info.point;
       $('starTitle').textContent = info.title;
       copyPayload = {
-        scalar: info.scalarDec,
-        address: info.btc + '\n' + info.eth,
-        all: 'scalar=' + info.scalarDec + '\nbtc=' + info.btc + '\neth=' + info.eth,
+        scalar: r.scalar_value,
+        address: r.public_ethereum_address + '\n' + r.bitcoin_address,
+        all: 'scalar=' + r.scalar_value + '\nprivate_key_hex=' + r.private_key_hex +
+          '\nethereum=' + r.public_ethereum_address + '\nbitcoin=' + r.bitcoin_address,
       };
+      const validNote = r.valid
+        ? ''
+        : '<div class="coord" style="color:#ffb86b">Key range warning: this scalar is outside secp256k1 [1, n-1].</div>';
       selectedEl.innerHTML = `
-        <div class="eyebrow">Mock scalar · decimal</div>
-        <div class="value">${info.scalarDec}</div>
-        <div class="eyebrow" style="margin-top:9px">Mock scalar · hex</div>
-        <div class="value">${info.scalarHex}</div>
-        <div class="eyebrow" style="margin-top:9px">Mock address labels</div>
-        <div class="value">${info.btc}</div>
-        <div class="value" style="margin-top:4px">${info.eth}</div>
-        <div class="coord">XYZ ${info.x}, ${info.y}, ${info.z} · ${info.family} · luminosity ${info.wealthPct}%</div>
+        <div class="eyebrow">Scalar value · decimal</div>
+        <div class="value">${r.scalar_value}</div>
+        <div class="eyebrow" style="margin-top:9px">Private key · hex</div>
+        <div class="value">${r.private_key_hex}</div>
+        <div class="eyebrow" style="margin-top:9px">Public Ethereum address</div>
+        <div class="value">${r.public_ethereum_address}</div>
+        <div class="eyebrow" style="margin-top:9px">Bitcoin address</div>
+        <div class="value">${r.bitcoin_address}</div>
+        ${validNote}
+        <div class="coord">XYZ ${p.x.toFixed(4)}, ${p.y.toFixed(4)}, ${p.z.toFixed(4)} · ${p.family} · luminosity ${(p.wealth * 100).toFixed(1)}%</div>
         <div class="copyrow">
+          <button class="copybtn" data-action="download">⬇ ${info.downloadName}</button>
           <button class="copybtn" data-copy="scalar">Copy scalar</button>
-          <button class="copybtn" data-copy="address">Copy addresses</button>
           <button class="copybtn" data-copy="all">Copy all</button>
         </div>`;
     },
     clearStar() {
       $('starTitle').textContent = 'Nothing selected';
-      selectedEl.innerHTML = '<div class="hint">Click a star in the universe, choose “Pick a star”, or locate an exact scalar.</div>';
+      selectedEl.innerHTML = '<div class="hint">Click a star, choose “Pick a star”, or locate an exact scalar. Export is generated automatically on selection.</div>';
     },
   };
   return api;
