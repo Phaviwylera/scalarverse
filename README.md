@@ -113,18 +113,28 @@ vendor/noble/hashes/*   @noble/hashes 2.5.0 (MIT) — audited primitives
 docs/DATA_SCHEMA.md     export schema (normative)
 docs/AGGREGATE_STATS_ADAPTER.md  adapter interface (normative)
 tests/run.mjs           test suite + benchmark
+tests/smoke.mjs         DOM smoke test (real main.js + in-process worker)
+tests/stubs/            smoke-test DOM/THREE stubs + module hooks
 ```
 
 ## Testing
 
 ```
 node tests/run.mjs
+node --import ./tests/stubs/register.mjs tests/smoke.mjs
 ```
 
-Covers published hash/derivation vectors (ETH keys 1–3, BTC keys 1–2),
-keyspace determinism and distribution, export formats, adapter mapping and
-error fallback, the worker protocol, the live-sync pipeline (mock fetch —
-no network), and a derivation-throughput benchmark.
+`tests/run.mjs` covers published hash/derivation vectors (ETH keys 1–3,
+BTC keys 1–2), keyspace determinism and distribution, export formats,
+adapter mapping and error fallback, the worker protocol, the live-sync
+pipeline (mock fetch — no network), and a derivation-throughput benchmark.
+
+`tests/smoke.mjs` boots the real `src/main.js` against a stub DOM/THREE and
+an in-process worker, then drives the full user flow — load, **Generate
+button click**, star pick, locate, wallet TXT + dump JSON exports. It is
+the regression net for the engine message-transport layer (message-id
+routing across `callWorker`): a broken roundtrip now fails CI-style
+instead of hanging the live UI.
 
 ## Deployment
 

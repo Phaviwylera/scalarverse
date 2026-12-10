@@ -13,6 +13,7 @@ import { initUI } from './ui.js';
 import { starVertex, starFragment } from './shaders.js';
 import { createSyncListener, loadEndpointConfig, saveEndpointConfig, SYNC_STATES } from './sync/listener.js';
 import { EthRpcCollector, BtcRpcCollector } from './sync/collectors.js';
+import { handleMessage } from './worker-core.js';
 
 const canvas = document.getElementById('universe');
 
@@ -66,27 +67,36 @@ scene.add(marker);
 
 // --- engine worker plumbing ----------------------------------------------
 let worker = null;
+let workerMode = 'worker'; // 'worker' | 'local' (fallback when Worker fails)
 let msgId = 0;
 const pending = new Map();
+
+function deliver(m) {
+  const p = pending.get(m.id);
+  if (!p) return;
+  if (m.type === 'progress') {
+    if (p.onProgress) p.onProgress(m.done, m.total);
+    return;
+  }
+  pending.delete(m.id);
+  if (m.type === 'error') p.reject(new Error(m.error));
+  else p.resolve(m);
+}
+
+function runLocal(msg) {
+  handleMessage(msg, (reply) => setTimeout(() => deliver(reply), 0));
+}
 
 function ensureWorker() {
   if (worker) return worker;
   worker = new Worker('./src/worker.js', { type: 'module' });
-  worker.onmessage = (e) => {
-    const m = e.data;
-    const p = pending.get(m.id);
-    if (!p) return;
-    if (m.type === 'progress') {
-      if (p.onProgress) p.onProgress(m.done, m.total);
-      return;
-    }
-    pending.delete(m.id);
-    if (m.type === 'error') p.reject(new Error(m.error));
-    else p.resolve(m);
-  };
+  worker.onmessage = (e) => deliver(e.data);
   worker.onerror = (err) => {
     for (const [, p] of pending) p.reject(new Error('worker error: ' + (err.message || 'unknown')));
     pending.clear();
+    workerMode = 'local';
+    worker = null;
+    ui.toast('Engine worker failed — using main-thread fallback');
   };
   return worker;
 }
@@ -95,7 +105,21 @@ function callWorker(msg, onProgress) {
   return new Promise((resolve, reject) => {
     const id = ++msgId;
     pending.set(id, { resolve, reject, onProgress });
-    ensureWorker().postMessage(msg);
+    // envelope: the id MUST travel with the message so the reply can be routed
+    const envelope = { ...msg, id };
+    if (workerMode === 'local') {
+      runLocal(envelope);
+      return;
+    }
+    try {
+      ensureWorker().postMessage(envelope);
+    } catch (err) {
+      // Worker construction/transport unavailable → run on the main thread
+      workerMode = 'local';
+      worker = null;
+      ui.toast('Engine worker unavailable — using main-thread fallback');
+      runLocal(envelope);
+    }
   });
 }
 
@@ -348,6 +372,12 @@ function animate(t) {
   requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
+
+// surface unhandled errors instead of failing silently
+window.addEventListener('error', (e) => ui.toast('Engine error: ' + (e.message || 'unknown')));
+window.addEventListener('unhandledrejection', (e) => {
+  ui.toast('Engine error: ' + ((e.reason && e.reason.message) || e.reason || 'unknown'));
+});
 
 setDetail();
 ui.initSync('ethereum', loadEndpointConfig('ethereum'));

@@ -1,0 +1,151 @@
+/**
+ * Scalarverse DOM smoke test — boots the REAL src/main.js with stub DOM,
+ * THREE, and an in-process Worker (real worker-core handlers), then drives
+ * the exact user flows: load → Generate click → pick → locate → exports.
+ *
+ * This is the regression net for the "Generate does nothing" class of bug:
+ * every engine call crosses the real callWorker/message-id roundtrip.
+ *
+ * Run:  node --import ./tests/stubs/register.mjs tests/smoke.mjs
+ */
+
+// ---- element / DOM stubs -------------------------------------------------
+const elements = new Map();
+function makeElement(id) {
+  const el = {
+    id,
+    value: '',
+    textContent: '',
+    innerHTML: '',
+    title: '',
+    placeholder: '',
+    disabled: false,
+    onclick: null,
+    handlers: {},
+    dataset: {},
+    classList: { add() {}, remove() {} },
+    addEventListener(type, fn) { (this.handlers[type] = this.handlers[type] || []).push(fn); },
+    dispatch(type, event) { for (const fn of this.handlers[type] || []) fn(event); },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 1280, height: 800 }; },
+    closest() { return null; },
+    setAttribute() {},
+    select() {},
+    remove() {},
+    click() { if (this.onclick) this.onclick({ currentTarget: this }); },
+    setPointerCapture() {},
+  };
+  return el;
+}
+function $(id) {
+  if (!elements.has(id)) elements.set(id, makeElement(id));
+  return elements.get(id);
+}
+
+globalThis.document = {
+  getElementById: $,
+  createElement: (tag) => {
+    const el = makeElement('created-' + tag);
+    el.click = function () { globalThis.__smoke.downloads.push(this.download); };
+    return el;
+  },
+  body: { innerHTML: '', appendChild() {}, removeChild() {} },
+  addEventListener() {},
+};
+globalThis.window = globalThis;
+globalThis.innerWidth = 1280;
+globalThis.innerHeight = 800;
+globalThis.devicePixelRatio = 1;
+globalThis.addEventListener = () => {};
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+if (!globalThis.URL.createObjectURL) globalThis.URL.createObjectURL = () => 'blob:smoke';
+globalThis.requestAnimationFrame = (fn) => setTimeout(() => fn(performance.now()), 16);
+globalThis.__smoke = { downloads: [] };
+
+// ---- in-process Worker using the REAL worker-core ------------------------
+const { handleMessage } = await import('../src/worker-core.js');
+globalThis.Worker = class FakeWorker {
+  constructor() { this.onmessage = null; this.onerror = null; }
+  postMessage(msg) {
+    setTimeout(() => {
+      try {
+        handleMessage(msg, (reply) => setTimeout(() => this.onmessage && this.onmessage({ data: reply }), 0));
+      } catch (err) {
+        if (this.onerror) this.onerror(err);
+      }
+    }, 0);
+  }
+};
+
+// ---- helpers -------------------------------------------------------------
+let fail = 0;
+const assert = (cond, msg) => {
+  if (!cond) { console.log('  FAIL:', msg); fail++; }
+  else console.log('  ok  ', msg);
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(fn, timeoutMs = 30000, label = 'condition') {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    if (fn()) return true;
+    await sleep(20);
+  }
+  throw new Error('timeout waiting for ' + label);
+}
+
+console.log('\n== DOM smoke: boot real main.js');
+await import('../src/main.js');
+
+// main.js exposes nothing — find the star geometry via the stub registry.
+// The star field is uniquely tagged by its aSize/aColor shader attributes
+// (foam and lattice use position/color; the marker is a single point).
+const { BufferGeometry } = await import('./stubs/three.mjs');
+const findStarGeo = () => BufferGeometry.instances.find(
+  (g) => g.attributes.aSize && g.attributes.position.array.length > 300);
+
+// 1) initial generation through the worker roundtrip (REGRESSION: msg id)
+await waitFor(() => findStarGeo() && findStarGeo().attributes.position.array.length === 200000 * 3, 60000, 'initial 200k generation');
+const geo = findStarGeo();
+assert(geo.attributes.position.array.length === 600000, 'initial generation delivered 200k points via callWorker');
+assert(geo.drawRange.count === 6000, 'initial visible draw range = 6000, got ' + geo.drawRange.count);
+assert($('starCount').textContent === '250,000,000', 'stats populated');
+
+// 2) user clicks Generate with N_wallets = 5,000
+console.log('\n== DOM smoke: Generate button');
+$('countInput').value = '5,000';
+await $('generate').onclick({ currentTarget: $('generate') });
+assert(geo.attributes.position.array.length === 5000 * 3, 'Generate click produced 5,000 points (regression: id roundtrip)');
+assert(geo.drawRange.count === 5000, 'draw range follows new population');
+assert($('generate').disabled === false, 'button re-enabled after generation');
+assert($('generate').textContent === '✧ Generate universe', 'button label restored');
+
+// 3) pick a star → wallet record + txt generated
+console.log('\n== DOM smoke: Pick a star');
+$('pick').onclick();
+await waitFor(() => $('selected').innerHTML.includes('Private key'), 20000, 'star inspector');
+assert($('selected').innerHTML.includes('Public Ethereum address'), 'inspector shows ETH address');
+assert($('selected').innerHTML.includes('Wallet_'), 'single-point export offered');
+assert($('latencyReadout').textContent !== '—', 'selection latency recorded: ' + $('latencyReadout').textContent);
+
+// 4) locate a scalar
+console.log('\n== DOM smoke: Locate any scalar');
+$('findInput').value = '454166748';
+$('findBtn').onclick();
+await waitFor(() => $('selected').innerHTML.includes('Bitcoin address'), 20000, 'located scalar inspector');
+assert($('starTitle').textContent === 'Located scalar', 'located scalar announced');
+
+// 5) single-point export download
+console.log('\n== DOM smoke: exports');
+$('selected').dispatch('click', {
+  target: { closest: (sel) => (sel === '[data-action="download"]' ? {} : null) },
+});
+await sleep(30);
+assert(globalThis.__smoke.downloads.some((d) => /^Wallet_[0-9a-f]{16}\.txt$/.test(d)), 'Wallet_[ScalarHash].txt downloaded: ' + globalThis.__smoke.downloads.join(', '));
+
+// 6) bulk export (visible scope, 5k records)
+$('exportScope').value = 'visible';
+await $('exportAll').onclick({ currentTarget: $('exportAll') });
+assert(globalThis.__smoke.downloads.includes('BlockchainData_Dump.json'), 'BlockchainData_Dump.json downloaded');
+assert($('exportAll').disabled === false, 'export button re-enabled');
+
+console.log('\n' + (fail === 0 ? 'SMOKE TEST PASSED' : fail + ' SMOKE FAILURES'));
+process.exit(fail === 0 ? 0 : 1);
