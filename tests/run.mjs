@@ -73,6 +73,12 @@ import {
   targetScalar, estimateTargetScalar, TSF_SCHEMA_ID, TSF_DEFAULTS,
 } from '../src/tsf.js';
 import {
+  validateScale, combineScales, SCALE_METHODS, SCALE_METHOD_IDS, DSM_SCHEMA_ID, DSM_DEFAULTS,
+} from '../src/dsm.js';
+import {
+  convertToRange, exposureFromRegister, registerAdvice, VPC_SCHEMA_ID, VPC_DEFAULTS,
+} from '../src/vpc.js';
+import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
   base58checkEncode, base58checkDecode, p2pkhAddressFromPubkey,
@@ -2433,6 +2439,200 @@ section('TSF — the Monte Carlo loop reports a magnitude with a credible interv
   assert(impossible.available === false, 'an unreachable informativeness bar returns a refusal');
   assert(/not estimable/i.test(impossible.reason), 'and says the target is not estimable');
   assert(impossible.report === undefined, 'a refusal does not carry a report block to be mistaken for a result');
+}
+
+// ---------------------------------------- DSM + VPC (scaling to currency)
+section('DSM — a scale factor must be justifiable, not merely supplied');
+{
+  const now = Date.parse('2026-12-10T00:00:00Z');
+  const base = {
+    method: 'historicalAverage', value: 1000, currency: 'USD',
+    samples: [950, 1020, 990, 1040], source: 'desk-archive-2026',
+    method_doc: 'docs/scale.md#hist-v1',
+    windowStart: '2026-09-01T00:00:00Z', windowEnd: '2026-12-01T00:00:00Z',
+    archive: 'ipfs://bafy-hist',
+  };
+
+  assert(validateScale(base, { now }).ok === true, 'a fully specified scale validates');
+
+  const cases = [
+    [{ method: 'invented' }, /not a known scale definition/],
+    [{ value: -5 }, /must be positive/],
+    [{ value: 0 }, /must be positive/],
+    [{ currency: '' }, /not a value/],
+    [{ samples: [1000] }, /at least two raw observations/],
+    [{ source: '' }, /required — an undocumented scale/],
+    [{ method_doc: '' }, /required — an undocumented scale/],
+    [{ windowStart: undefined }, /window/],
+    [{ windowStart: '2019-01-01T00:00:00Z', windowEnd: '2020-01-01T00:00:00Z' }, /half-lives old/],
+  ];
+  for (const [patch, re] of cases) {
+    const v = validateScale({ ...base, ...patch }, { now });
+    assert(v.ok === false && v.errors.some((e) => re.test(e)),
+      'rejected: ' + Object.keys(patch)[0] + ' (' + (v.errors && v.errors[0]) + ')');
+  }
+
+  // freshness decays with age, and is per-method
+  const fresh = validateScale(base, { now });
+  const older = validateScale({ ...base, windowStart: '2026-03-01T00:00:00Z', windowEnd: '2026-06-01T00:00:00Z' }, { now });
+  assert(older.ok, 'a still-in-window older source remains valid');
+  assert(older.factors.freshness < fresh.factors.freshness, 'an older window scores lower freshness');
+  const adv = validateScale({ ...base, method: 'adversaryProxy' }, { now });
+  assert(adv.halfLives > fresh.halfLives, 'a shorter half-life method ages faster for the same date');
+
+  // self-disagreement is visible
+  const noisy = validateScale({ ...base, samples: [100, 2000, 300, 1800] }, { now });
+  assert(noisy.factors.stability < 0.6, 'a source that disagrees with itself scores low stability (' + noisy.factors.stability + ')');
+
+  // provenance is graded, not binary
+  const bare = validateScale({ ...base, archive: undefined }, { now });
+  assert(bare.factors.provenance < fresh.factors.provenance, 'no archived copy costs provenance');
+  assert(bare.warnings.some((w) => /archive/i.test(w)), 'and says so');
+}
+
+section('DSM — combining sources uses a geometric mean, never a vote');
+{
+  const now = Date.parse('2026-12-10T00:00:00Z');
+  const mk = (method, value, samples, end = '2026-12-01T00:00:00Z') => ({
+    method, value, currency: 'USD', samples, source: 'desk-archive-2026',
+    method_doc: 'docs/scale.md#v1', archive: 'ipfs://x',
+    windowStart: '2026-09-01T00:00:00Z', windowEnd: end,
+  });
+
+  const one = combineScales([mk('historicalAverage', 1000, [950, 1020, 990, 1040])], { now });
+  assert(one.ok && one.usable, 'a single well-formed source is usable');
+  assert(one.factors.agreement === 0.6 && one.factors.agreementBasis === 'unverified (single source)',
+    'but its agreement is UNVERIFIED at 0.6, never 1.0 — a source cannot agree with itself');
+  assert(one.warnings.some((w) => /unverified/.test(w)), 'and that is stated, not silently scored');
+
+  const two = combineScales([
+    mk('historicalAverage', 1000, [950, 1020, 990, 1040]),
+    mk('adversaryProxy', 1040, [1010, 1050, 1030, 1060], '2026-12-05T00:00:00Z'),
+  ], { now });
+  assert(two.ok && two.usable, 'two agreeing sources are usable');
+  assert(two.effectiveScale > 990 && two.effectiveScale < 1060, 'the effective scale lies between them (' + two.effectiveScale + ')');
+
+  const disagree = combineScales([
+    mk('historicalAverage', 100, [95, 102, 99, 104]),
+    mk('volatilityForecast', 3000, [2900, 3050, 2950, 3100]),
+  ], { now });
+  assert(disagree.factors.agreement < 0.1, 'wildly disagreeing sources score near-zero agreement');
+  assert(disagree.confidence < one.confidence, 'which makes the combined scale LESS confident than a single source');
+  assert(disagree.warnings.some((w) => /disagree/.test(w)), 'and the disagreement is reported');
+  // the geometric mean refuses to be rescued: the combination sits near the
+  // geometric centre, not the arithmetic one
+  assert(disagree.effectiveScale < Math.sqrt(100 * 3000) * 1.05,
+    'the combination is pulled toward the low source, not averaged upward (' + disagree.effectiveScale + ')');
+
+  // a rejected source cannot poison the set, but an all-rejected set is a refusal
+  const mixed = combineScales([
+    mk('historicalAverage', 1000, [950, 1020, 990, 1040]),
+    { method: 'volatilityForecast', value: -1 },
+  ], { now });
+  assert(mixed.ok && mixed.usable && mixed.rejected.length === 1, 'one bad source is rejected, the good one survives');
+
+  const none = combineScales([{ method: 'nonsense' }], { now });
+  assert(none.ok === false && none.usable === false && none.confidence === 0, 'an all-rejected set is a refusal');
+  assert(/rejected/i.test(none.reason), 'and says why');
+  assert(combineScales([], { now }).ok === false, 'no sources at all is a refusal too');
+
+  // confidence floor is a real gate
+  const strict = combineScales([mk('historicalAverage', 1000, [100, 2000, 300, 1800])], { now, D: { ...DSM_DEFAULTS, minConfidence: 0.99 } });
+  assert(strict.usable === false, 'a raised confidence floor can refuse an otherwise valid scale');
+  assert(/not supported well enough/.test(strict.reason), 'and gives the reason');
+}
+
+section('VPC — three bounds of one estimate, never guaranteed / predicted / best case');
+{
+  const tsf = {
+    available: true, verdict: 'ESTIMATE', mu: 0.4, ci95: [0.1, 0.8],
+    interpretation: 'ok',
+  };
+  const scale = {
+    ok: true, usable: true, confidence: 0.8, effectiveScale: 1000, currency: 'USD',
+  };
+  const out = convertToRange({ tsf, scale });
+  assert(out.converted === true, 'a usable estimate and scale produce a range');
+  assert(out.range.length === 3, 'exactly three figures, in the brief\'s three slots');
+  assert(out.range.map((r) => r.slot).join(',') === 'conservative,central,upper', 'ordered low → central → high');
+  assert(out.range[0].discounted <= out.range[1].discounted && out.range[1].discounted <= out.range[2].discounted,
+    'the range is monotone');
+  assert(out.range.every((r) => typeof r.raw === 'number' && typeof r.discounted === 'number'),
+    'every figure shows both the raw conversion and the discounted one');
+
+  // the labels refuse the brief's framing
+  const all = JSON.stringify(out.range.map((r) => ({ label: r.label, means: r.means })));
+  assert(!/guaranteed value|predicted average gain|best-case scenario/i.test(all),
+    'the outputs do not carry "guaranteed", "predicted gain" or "best case" as descriptions');
+  assert(/NOT a minimum guaranteed value/.test(out.range[0].doesNotMean), 'the low bound explicitly denies being a floor');
+  assert(/NOT a predicted average gain/.test(out.range[1].doesNotMean), 'the mean explicitly denies being a gain');
+  assert(/NOT a best-case scenario/.test(out.range[2].doesNotMean), 'the high bound explicitly denies being a best case');
+
+  // the exposure factor narrows toward zero, never widens
+  assert(out.exposureFactor > 0 && out.exposureFactor <= VPC_DEFAULTS.maxExposureFactor,
+    'the exposure factor is capped below 1 (' + out.exposureFactor + ')');
+  for (const r of out.range) {
+    assert(Math.abs(r.discounted) <= Math.abs(r.raw) + 1e-9, 'the discount never enlarges a claim');
+  }
+  assert(/not a position size/i.test(out.exposure.note), 'the exposure factor states what it is not');
+
+  // refusals -------------------------------------------------------------
+  const noScale = convertToRange({ tsf, scale: { ok: false, reason: 'no scale' } });
+  assert(noScale.converted === false && noScale.refusals.some((r) => r.code === 'NO_USABLE_SCALE'),
+    'without a usable scale there is no currency range');
+
+  const unsupported = convertToRange({ tsf, scale: { ok: true, usable: false, confidence: 0.2, reason: 'below floor' } });
+  assert(unsupported.converted === false, 'an unusable scale is refused');
+
+  const volatileTsf = convertToRange({ tsf: { ...tsf, verdict: 'UNCERTAINTY_DOMINATES' }, scale });
+  assert(volatileTsf.converted === false && volatileTsf.refusals.some((r) => r.code === 'UNCERTAINTY_DOMINATES'),
+    'a dominated interval refuses to become a currency figure');
+
+  const noEstimate = convertToRange({ tsf: { available: false }, scale });
+  assert(noEstimate.converted === false && noEstimate.refusals.some((r) => r.code === 'NO_ESTIMATE'),
+    'no estimate, no conversion');
+
+  const allowed = convertToRange({ tsf: { ...tsf, verdict: 'UNCERTAINTY_DOMINATES' }, scale, opts: { requireVolatilityPass: false } });
+  assert(allowed.converted === true, 'the volatility requirement is configurable, and defaults to on');
+  assert(convertToRange({ tsf, scale }).converted === true, 'while the default path still converts a passing estimate');
+
+  // every refusal carries the register advice instead of a number
+  for (const bad of [noScale, unsupported, volatileTsf, noEstimate]) {
+    assert(bad.advice.length > 0 && bad.advice.every((a) => a.id && a.limitation && a.impact),
+      'a refusal hands back the risk register rather than an empty screen');
+  }
+
+  assert(/financial advice/i.test(out.disclaimer) && /no prices/i.test(out.disclaimer),
+    'the conversion states its own boundary');
+}
+
+section('VPC — the register discount is derived, not asserted');
+{
+  const exp = exposureFromRegister();
+  assert(exp.entries === ERR_ENTRIES.length, 'every register entry participates');
+  assert(exp.critical === ERR_ENTRIES.filter((e) => e.severity === SEVERITY.CRITICAL).length, 'critical entries are counted');
+  assert(exp.gated === ERR_ENTRIES.filter((e) => e.controlKind === CONTROL_KINDS.HARD_GATE).length, 'gated entries are counted');
+  assert(exp.exposureFactor > 0 && exp.exposureFactor <= VPC_DEFAULTS.maxExposureFactor, 'the factor is bounded');
+  assert(exp.binding.length === exp.critical, 'the binding entries are the critical ones');
+  assert(exp.binding.every((b) => b.id && b.limitation), 'and each names its limitation');
+
+  // a clean register (no limitations) must still not claim 100%
+  const clean = exposureFromRegister([{ id: 'X', severity: 'low', controlKind: CONTROL_KINDS.STRUCTURAL }]);
+  assert(clean.exposureFactor <= VPC_DEFAULTS.maxExposureFactor,
+    'even a spotless register cannot imply full exposure (' + clean.exposureFactor + ')');
+
+  // more critical limitations must lower the factor
+  const worse = exposureFromRegister([
+    ...ERR_ENTRIES,
+    { id: 'Z1', severity: 'critical', controlKind: CONTROL_KINDS.DISCLOSURE, limitation: 'x' },
+  ]);
+  assert(worse.exposureFactor < exp.exposureFactor, 'adding a critical limitation lowers the factor');
+
+  // a disclosure-only control counts for less than a hard gate
+  const disclosedOnly = exposureFromRegister([{ id: 'D', severity: 'low', controlKind: CONTROL_KINDS.DISCLOSURE }]);
+  const gatedOnly = exposureFromRegister([{ id: 'G', severity: 'low', controlKind: CONTROL_KINDS.HARD_GATE }]);
+  assert(disclosedOnly.exposureFactor < gatedOnly.exposureFactor,
+    'disclosure alone protects less than a gate that can refuse output');
 }
 
 
