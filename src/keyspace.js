@@ -80,7 +80,8 @@ export function defaultModel() {
     ],
     voids: [
       { center: [-0.04, 0.06, 0.08], radius: 0.34 },
-      { center: [0.55, -0.42, 0.42], radius: 0.22 },
+      // kept inside the unit ball (the manifold is a sphere): reach = |c| + r < 1
+    { center: [0.50, -0.38, 0.38], radius: 0.20 },
     ],
     palette: PALETTE,
   };
@@ -113,8 +114,16 @@ export function pointFromScalar(scalar, bits, model) {
 
   let x, y, z, tight = false;
   if (ci < 0) {
-    // retail foam: uniform through the hypervolume
-    x = u[1] * 2 - 1; y = u[2] * 2 - 1; z = u[3] * 2 - 1;
+    // retail foam: uniform through the unit ball — the universe is a sphere,
+    // not a cube (direction from a uniform sphere, radius via cube-root so
+    // the volume measure stays uniform)
+    const theta = 2 * Math.PI * u[1];
+    const cosPhi = 2 * u[2] - 1;
+    const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
+    const ball = Math.cbrt(Math.max(0, Math.min(1, u[3])));
+    x = ball * sinPhi * Math.cos(theta);
+    y = ball * sinPhi * Math.sin(theta);
+    z = ball * cosPhi;
   } else {
     const c = model.clusters[ci];
     const r1 = Math.max(1e-7, u[1]), r2 = u[2];
@@ -129,10 +138,13 @@ export function pointFromScalar(scalar, bits, model) {
     z = c.center[2] + g3 * c.sigma * k;
   }
 
-  // clamp into the unit cube of the projected hypervolume
-  x = Math.max(-1, Math.min(1, x));
-  y = Math.max(-1, Math.min(1, y));
-  z = Math.max(-1, Math.min(1, z));
+  // clamp into the unit ball of the projected manifold (the sphere, not the cube)
+  const clampBall = (px, py, pz) => {
+    const len = Math.sqrt(px * px + py * py + pz * pz);
+    if (len > 1) { const k = 1 / len; return [px * k, py * k, pz * k]; }
+    return [px, py, pz];
+  };
+  [x, y, z] = clampBall(x, y, z);
 
   // cosmic voids: deterministic push-out
   for (const v of model.voids) {
@@ -150,9 +162,7 @@ export function pointFromScalar(scalar, bits, model) {
       x = v.center[0] + ux * k;
       y = v.center[1] + uy * k;
       z = v.center[2] + uz * k;
-      x = Math.max(-1, Math.min(1, x));
-      y = Math.max(-1, Math.min(1, y));
-      z = Math.max(-1, Math.min(1, z));
+      [x, y, z] = clampBall(x, y, z);
     }
   }
 

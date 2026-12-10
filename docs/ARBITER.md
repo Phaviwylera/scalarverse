@@ -64,7 +64,7 @@ same reason the ATF refused key ingestion:
 The falsification is instead performed with **analytical injections** that no
 external party supplies — void interiors (the projection excludes them *by
 construction*, so mass placed there is maximally inconsistent with the model's
-own rule) and the extreme corners of $\mathcal{M}$. They cost nothing and are
+own rule) and the extreme boundary poles of the projected hypersphere $\mathcal{M}$. They cost nothing and are
 adversarial by design. The Defensive Risk Brief states the refusal and its
 reason in every escalation.
 
