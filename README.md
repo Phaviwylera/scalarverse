@@ -72,6 +72,14 @@ identity records and **unsigned, placeholder-only** transfer skeletons
 your own scalars/phrases for known weak-key patterns (puzzle ranges,
 patterned entropy, brain-wallet derivations) entirely in-browser.
 
+**Offline transaction signing** (`src/txsign.js`) signs EIP-1559 and P2PKH
+value transfers **from session-generated sample stars** to a destination you
+enter — RFC 6979 ECDSA, low-s, broadcast-ready raw bytes, nothing broadcast
+and nothing queried. The signing key is never an input: it is re-derived in
+the worker from the sample index (provenance gate), so the module cannot
+sign for keys obtained elsewhere. Full spec and limits:
+[`docs/TRANSACTION_SIGNING.md`](docs/TRANSACTION_SIGNING.md).
+
 ## Performance
 
 Population generation, wallet derivation, and export-file building all run
@@ -116,6 +124,7 @@ src/hashes.js           sha256 / keccak256 / ripemd160 wrappers
 src/export.js           Wallet_[hash].txt + BlockchainData_Dump.json + readiness manifest
 src/metrics.js          VIM: kNN density, velocity, luminosity differential
 src/audit.js            defensive weak-key audit (local-only)
+src/txsign.js           offline EIP-1559 / P2PKH signing (provenance-gated)
 src/adapter.js          aggregate-stats adapter seam (fallback policy)
 src/sync/collectors.js  ETH/BTC RPC + fixture collectors (aggregate only)
 src/sync/normalize.js   observation → aggregate-stats/1 (calibrated)
@@ -132,6 +141,7 @@ vendor/noble/hashes/*   @noble/hashes 2.5.0 (MIT) — audited primitives
 docs/DATA_SCHEMA.md     export schema (normative)
 docs/AGGREGATE_STATS_ADAPTER.md  adapter interface (normative)
 docs/METRICS.md         VIM formulation, scan protocol, manifest schema
+docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
 tests/run.mjs           test suite + benchmark
 tests/smoke.mjs         DOM smoke test (real main.js + in-process worker)
 tests/stubs/            smoke-test DOM/THREE stubs + module hooks
@@ -150,7 +160,10 @@ adapter mapping and error fallback, the worker protocol (generation,
 derivation, VIM, readiness payloads), the live-sync pipeline (mock fetch —
 no network), VIM metric math (grid k-NN, ranks, geometric mean), the
 readiness-manifest schema, the defensive key audit (published keccak/sha
-phrase vectors), and a derivation-throughput benchmark.
+phrase vectors), offline signing (RFC 4231 HMAC vectors, ECDSA
+sign/verify/recover round-trips, EIP-1559 sender recovery to published
+addresses, P2PKH published address vectors, the provenance gate), and a
+derivation-throughput benchmark.
 
 `tests/smoke.mjs` boots the real `src/main.js` against a stub DOM/THREE and
 an in-process worker, then drives the full user flow — load, **Generate

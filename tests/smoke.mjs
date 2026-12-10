@@ -22,6 +22,7 @@ function makeElement(id) {
     disabled: false,
     onclick: null,
     handlers: {},
+    style: {},
     dataset: {},
     classList: { add() {}, remove() {} },
     addEventListener(type, fn) { (this.handlers[type] = this.handlers[type] || []).push(fn); },
@@ -176,6 +177,21 @@ assert($('auditResults').innerHTML.includes('puzzle'), 'audit flags puzzle-range
 $('auditInput').value = 'correct horse battery staple';
 $('auditPhraseBtn').onclick();
 assert($('auditResults').innerHTML.includes('keccak256'), 'phrase inspection derives keys');
+
+// 10) offline sign transfer (session-sample provenance)
+console.log('\n== DOM smoke: offline signing');
+$('signChain').value = 'ethereum';
+$('signDest').value = '0x000000000000000000000000000000000000dEaD';
+$('signAmount').value = '1000';
+$('signNonce').value = '0';
+$('signMaxFee').value = '20000000000';
+$('signPriority').value = '1';
+$('signGas').value = '';
+$('signChainId').value = '';
+await $('signBtn').onclick({ currentTarget: $('signBtn') });
+assert($('signOut').innerHTML.includes('session-sample'), 'signed tx tagged with provenance');
+assert($('signOut').innerHTML.includes('0x02'), 'raw EIP-1559 transaction produced');
+assert($('signBtn').disabled === false, 'sign button re-enabled');
 
 console.log('\n' + (fail === 0 ? 'SMOKE TEST PASSED' : fail + ' SMOKE FAILURES'));
 process.exit(fail === 0 ? 0 : 1);

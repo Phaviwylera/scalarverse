@@ -3,7 +3,7 @@
  * Covers: hash vectors, secp256k1 derivation vectors, keyspace mapping,
  * export schemas, adapter mapping, and a derivation benchmark.
  */
-import { sha256, keccak_256, ripemd160, toHex } from '../src/hashes.js';
+import { sha256, keccak_256, ripemd160, toHex, fromHex } from '../src/hashes.js';
 import { getPublicKey, publicKeyPoint, isOnCurve, GX, GY, N, isWithinKeyRange } from '../src/secp256k1.js';
 import { deriveWallet, scalarHash16, scalarHex } from '../src/derivation.js';
 import { pointFromScalar, defaultModel, aggregatePerDot, weightSum } from '../src/keyspace.js';
@@ -18,6 +18,13 @@ import {
 } from '../src/metrics.js';
 import { buildReadinessManifest, READINESS_SCHEMA_ID } from '../src/export.js';
 import { auditScalar, derivePhraseKeys, PUZZLE_RANGE } from '../src/audit.js';
+import { hmacSha256 } from '../src/hashes.js';
+import {
+  modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
+  rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
+  base58checkEncode, base58checkDecode, p2pkhAddressFromPubkey,
+  p2pkhScriptFromAddress, signP2pkh, ethChecksumAddress, isValidEthAddress,
+} from '../src/txsign.js';
 
 let fail = 0, pass = 0;
 const msgs = [];
@@ -395,6 +402,140 @@ section('worker protocol (VIM + readiness payload)');
   }, post);
   const res2 = posts.find((m) => m.id === 905 && m.type === 'result');
   assert(res2.payload === 'dump' && JSON.parse(res2.json).schema === DUMP_SCHEMA_ID, 'deriveBatch default stays dump');
+}
+
+// ------------------------------------- offline signing (provenance-gated)
+section('offline signing: HMAC/RFC6979, EIP-1559, P2PKH');
+{
+  // RFC 4231 HMAC-SHA256 test cases 1 and 2
+  const tc1 = hmacSha256(new Uint8Array(20).fill(0x0b), new TextEncoder().encode('Hi There'));
+  assert(toHex(tc1) === 'b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7', 'RFC4231 TC1');
+  const tc2 = hmacSha256(new TextEncoder().encode('Jefe'), new TextEncoder().encode('what do ya want for nothing?'));
+  assert(toHex(tc2) === '5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843', 'RFC4231 TC2');
+  assert(modInverse(3n, 11n) === 4n, 'modInverse 3⁻¹ mod 11 = 4');
+}
+{
+  // ECDSA: determinism, low-s, verify, recovery (keys 1..5 × 2 hashes)
+  const halfN = N >> 1n;
+  let allOk = true, deterministic = true, lowS = true;
+  for (const d of [1n, 2n, 3n, 454166748n, N - 1n]) {
+    for (const label of ['a', 'b']) {
+      const h = sha256(new TextEncoder().encode('scalarverse ' + label));
+      const s1 = ecdsaSign(h, d);
+      const s2 = ecdsaSign(h, d);
+      if (s1.r !== s2.r || s1.s !== s2.s) deterministic = false;
+      if (s1.s > halfN) lowS = false;
+      const pub = publicKeyPoint(d);
+      if (!ecdsaVerify(h, s1, pub)) allOk = false;
+      const rec = recoverPublicKey(h, s1, s1.recId);
+      if (!rec || rec.x !== pub.x || rec.y !== pub.y) allOk = false;
+    }
+  }
+  assert(deterministic, 'RFC6979 signatures deterministic');
+  assert(lowS, 'low-s normalization');
+  assert(allOk, 'ECDSA verify + pubkey recovery across keys 1..5');
+}
+{
+  // RLP known vectors + round-trip
+  assert(toHex(rlpEncode(0n)) === '80' && toHex(rlpEncode(1n)) === '01' && toHex(rlpEncode(0x7fn)) === '7f', 'RLP small ints');
+  assert(toHex(rlpEncode(0x80n)) === '8180' && toHex(rlpEncode(0x0400n)) === '820400', 'RLP two-byte ints');
+  assert(toHex(rlpEncode(new Uint8Array(0))) === '80', 'RLP empty string');
+  assert(toHex(rlpEncode(new TextEncoder().encode('dog'))) === '83646f67', 'RLP "dog"');
+  assert(toHex(rlpEncode([])) === 'c0' && toHex(rlpEncode([1, 2])) === 'c20102', 'RLP lists');
+  const nested = [1n, [2n, new TextEncoder().encode('dog')], new Uint8Array(3).fill(9)];
+  const enc = rlpEncode(nested);
+  const [dec, used] = rlpDecode(enc);
+  assert(used === enc.length && Array.isArray(dec) && dec.length === 3, 'RLP decode round-trip shape');
+  const long = new Uint8Array(56).fill(7);
+  const [decLong] = rlpDecode(rlpEncode(long));
+  assert(decLong.length === 56 && rlpDecode(rlpEncode(long))[1] === 58, 'RLP 56-byte string boundary');
+}
+{
+  // EIP-1559: published sender recovery + structure
+  const tx = signEip1559({
+    d: 1n, chainId: 1, nonce: 7, maxPriorityFeePerGas: 1n,
+    maxFeePerGas: 20n * 10n ** 9n, gasLimit: 21000,
+    to: '0x000000000000000000000000000000000000dEaD', value: 10n ** 15n,
+  });
+  assert(tx.rawTx.slice(0, 4) === '0x02', 'EIP-1559 type byte');
+  assert(recoverEip1559Sender(tx.rawTx) === '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf', 'sender recovers to published key-1 address');
+  assert(tx.txid.length === 66 && tx.signingHash.length === 66, 'txid + sighash present');
+  const again = signEip1559({
+    d: 1n, chainId: 1, nonce: 7, maxPriorityFeePerGas: 1n,
+    maxFeePerGas: 20n * 10n ** 9n, gasLimit: 21000,
+    to: '0x000000000000000000000000000000000000dEaD', value: 10n ** 15n,
+  });
+  assert(again.rawTx === tx.rawTx, 'EIP-1559 signing deterministic');
+  assert(isValidEthAddress('0x000000000000000000000000000000000000dEaD') && !isValidEthAddress('0x123'), 'ETH address validation');
+  assert(ethChecksumAddress('0x7e5f4552091a69125d5dfcb7b8c2659029395bdf') === '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf', 'EIP-55 checksum');
+}
+{
+  // P2PKH: published address vectors + spend structure
+  assert(p2pkhAddressFromPubkey(getPublicKey(1n)) === '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH', 'base58check address key 1');
+  assert(p2pkhAddressFromPubkey(getPublicKey(2n)) === '1cMh228HTCiwS8ZsaakH8A8wze1JR5ZsP', 'base58check address key 2');
+  assert(toHex(base58checkDecode('1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH').slice(1)) === toHex(ripemd160(sha256(getPublicKey(1n)))), 'base58check decode round-trip');
+  let threw = false;
+  try { p2pkhScriptFromAddress('0x000000000000000000000000000000000000dEaD'); } catch (_) { threw = true; }
+  assert(threw, 'ETH address rejected for P2PKH spend');
+  const bt = signP2pkh({
+    d: 1n, prevouts: [{ txid: 'ab'.repeat(32), vout: 0, valueSats: '100000' }],
+    destination: '1cMh228HTCiwS8ZsaakH8A8wze1JR5ZsP', destinationSats: '60000', feeSats: '1000',
+  });
+  assert(bt.from === '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH', 'change returns to the generated wallet');
+  assert(bt.changeSats === String(100000 - 60000 - 1000), 'change arithmetic');
+  assert(toHex(fromHex(bt.rawTx)).includes(toHex(getPublicKey(1n))), 'scriptSig carries compressed pubkey');
+  assert(/30/.test(bt.rawTx), 'DER signature present');
+  const bt2 = signP2pkh({
+    d: 1n, prevouts: [{ txid: 'ab'.repeat(32), vout: 0, valueSats: '100000' }],
+    destination: '1cMh228HTCiwS8ZsaakH8A8wze1JR5ZsP', destinationSats: '60000', feeSats: '1000',
+  });
+  assert(bt2.rawTx === bt.rawTx, 'P2PKH signing deterministic');
+  const dust = signP2pkh({
+    d: 1n, prevouts: [{ txid: 'cd'.repeat(32), vout: 1, valueSats: '60000' }],
+    destination: '1cMh228HTCiwS8ZsaakH8A8wze1JR5ZsP', destinationSats: '59500', feeSats: '400',
+  });
+  assert(dust.changeSats === '0' && dust.feeSats === '500', 'sub-dust change folded into fee');
+}
+section('signTransfer provenance gate (worker)');
+{
+  const scalarFromWordsTest = (words, i, wc) => {
+    let d = 0n;
+    for (let k = 0; k < wc; k++) d = (d << 32n) | BigInt(words[i * wc + k]);
+    return d;
+  };
+  const posts = [];
+  const post = (m) => posts.push(m);
+  const { handleMessage } = await import('../src/worker-core.js');
+  handleMessage({ type: 'generate', n: 50, bits: 256, id: 911 }, post);
+  const gen = posts.find((m) => m.id === 911 && m.type === 'result');
+  posts.length = 0;
+  handleMessage({ type: 'signTransfer', index: -1, chain: 'ethereum', id: 912 }, post);
+  assert(posts[0].type === 'error' && /provenance/.test(posts[0].error), 'negative index rejected');
+  posts.length = 0;
+  handleMessage({ type: 'signTransfer', index: 50, chain: 'ethereum', id: 913 }, post);
+  assert(posts[0].type === 'error' && /provenance/.test(posts[0].error), 'index beyond sample rejected');
+  posts.length = 0;
+  handleMessage({
+    type: 'signTransfer', index: 3, chain: 'ethereum', id: 914,
+    destination: '0x000000000000000000000000000000000000dEaD', amountWei: '1000',
+    nonce: '0', maxFeePerGas: '20000000000', maxPriorityFeePerGas: '1',
+    gasLimit: '21000', chainId: '1',
+  }, post);
+  const ok = posts[0];
+  assert(ok.type === 'result' && ok.provenance === 'session-sample' && ok.signed === true, 'signed with session-sample key');
+  assert(ok.rawTx.slice(0, 4) === '0x02', 'worker returns EIP-1559 raw tx');
+  // the signed sender must be the wallet derived from sample index 3
+  const idx3 = scalarFromWordsTest(gen.words, 3, gen.wordCount);
+  assert(recoverEip1559Sender(ok.rawTx) === deriveWallet(idx3).public_ethereum_address, 'sender == sample index 3 wallet');
+  posts.length = 0;
+  handleMessage({
+    type: 'signTransfer', index: 3, chain: 'bitcoin', id: 915,
+    prevouts: [{ txid: 'ab'.repeat(32), vout: 0, valueSats: '50000' }],
+    destination: '1cMh228HTCiwS8ZsaakH8A8wze1JR5ZsP', amountSats: '30000', feeSats: '500',
+  }, post);
+  const btc = posts[0];
+  assert(btc.type === 'result' && btc.from === deriveWallet(idx3).bitcoin_address, 'BTC change address == sample index 3 wallet');
+  assert(btc.changeSats === String(50000 - 30000 - 500), 'BTC change arithmetic');
 }
 
 // ---------------------------------------------------------------- benchmark

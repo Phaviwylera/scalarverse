@@ -133,6 +133,7 @@ let wordCount = 8;
 let sampled = 0;
 let visible = 0;
 let pendingWallet = null; // {txt, filename} generated on selection
+let pendingIndex = null;  // sample index of the selected star (provenance for signing)
 
 function scalarAt(i) {
   let d = 0n;
@@ -250,6 +251,7 @@ function placeMarker(x, y, z) {
 
 async function describeStar(title, scalar, index) {
   ui.showStarLoading(title);
+  pendingIndex = (index === undefined) ? null : index;
   const t0 = performance.now();
   const res = await callWorker({ type: 'deriveOne', scalarHex: '0x' + scalar.toString(16), bits });
   pendingWallet = { txt: res.txt, filename: res.filename };
@@ -261,7 +263,7 @@ async function describeStar(title, scalar, index) {
       vim = { score: d.score, percentile: d.percentile, components: d.components };
     } catch (_) { /* VIM detail is optional */ }
   }
-  ui.showStar({ title, record: res.record, point: res.point, downloadName: res.filename, vim });
+  ui.showStar({ title, record: res.record, point: res.point, downloadName: res.filename, vim, canSign: pendingIndex !== null });
   ui.setLatency(performance.now() - t0);
 }
 
@@ -428,6 +430,15 @@ const ui = initUI({
   onLocateIndex: (i) => selectIndex(i),
   onAuditKey: (text) => auditScalar(text),
   onAuditPhrase: (phrase) => derivePhraseKeys(phrase),
+  onSignTransfer: async (form) => {
+    if (pendingIndex === null) {
+      ui.toast('Signing is limited to session-generated sample stars — pick a star from the population first');
+      return null;
+    }
+    const res = await callWorker({ type: 'signTransfer', index: pendingIndex, ...form });
+    ui.toast('Transaction signed offline — broadcast it yourself');
+    return res;
+  },
   onSyncNow: () => syncNow(false),
   onSyncAutoToggle: syncAutoToggle,
   onSyncChain: (chain) => {

@@ -19,6 +19,7 @@
   .sigrow{display:flex;gap:8px;align-items:center;font-size:10px;color:#a9bad3;padding:4px 6px;border-radius:7px;cursor:pointer}.sigrow:hover{background:#12253e;color:#dff2ff}.sigrank{color:#48d4ff;font-weight:600;width:22px}.sigidx{flex:1;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.sigscore{color:#ffd58a;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
   .vimbar{display:flex;align-items:center;gap:8px;font-size:9px;color:#8fa4c2;margin-top:5px}.vimbar span{width:58px}.bar{flex:1;height:4px;background:#0d2036;border-radius:2px;overflow:hidden}.barfill{height:100%;background:linear-gradient(90deg,#2a6bd4,#48d4ff,#ffd58a);border-radius:2px}
   .auditrow{font-size:10px;line-height:1.6;color:#a9bad3;margin-top:6px;word-break:break-all}.auditres{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
+  .signout{margin-top:8px;background:#071122;border:1px solid #152b47;border-radius:9px;padding:10px;font-size:10px;line-height:1.6;color:#a9bad3;word-break:break-all;display:none}.signout code{color:#7ee7ff;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
   .selected{min-height:88px;border-radius:11px;background:#071122;border:1px solid #152b47;padding:12px;margin-top:12px;max-height:34vh;overflow:auto}.selected .hint{color:#8091af;font-size:11px;line-height:1.5}.selected .value{font-size:11px;color:#e6f6ff;word-break:break-all;margin-top:5px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.coord{font-size:10px;color:#8fa4c2;margin-top:7px;line-height:1.5}.copyrow{display:flex;gap:6px;margin-top:9px}.copybtn{border:1px solid #284c6e;background:#0b1e35;color:#aeeaff;border-radius:7px;padding:6px 8px;font-size:10px;cursor:pointer}.copybtn:hover{background:#153255}
   .findrow{display:flex;gap:8px;margin-top:10px}.findrow .input{flex:1}.findrow .btn{flex:0 0 auto}
   .bottom-hint{position:fixed;z-index:2;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 15px;border:1px solid var(--line);border-radius:99px;background:#071021b8;color:#9eafc8;font-size:11px;backdrop-filter:blur(12px);white-space:nowrap}.bottom-hint b{color:#dff8ff;font-weight:600}.toast{position:fixed;z-index:4;left:50%;top:80px;transform:translate(-50%,-8px);opacity:0;pointer-events:none;background:#102542;border:1px solid #65dfff66;padding:10px 14px;border-radius:10px;color:#e8faff;font-size:12px;transition:.2s}.toast.show{opacity:1;transform:translate(-50%,0)}
@@ -87,6 +88,25 @@
   <div class="divider"></div>
   <div class="eyebrow">Locate a scalar</div><p class="sub" style="margin-top:6px">Any decimal or 0x-hex scalar in the space resolves to its exact star.</p>
   <div class="findrow"><input id="findInput" class="input" type="text" autocomplete="off" placeholder="e.g. 454166748 or 0x1f…"><button id="findBtn" class="btn primary">Locate</button></div>
+  <div class="divider"></div>
+  <div class="eyebrow">Sign transfer · offline</div>
+  <p class="sub" id="signHint" style="margin-top:6px">Signs a transfer <b>from a session-generated star</b> to a destination you enter. The key never leaves the engine worker and is never an input — signing is limited to the sample this session generated. Not broadcast; funding details (nonce/prevouts) are supplied by you.</p>
+  <select id="signChain" class="select" style="margin-top:8px"><option value="ethereum">Ethereum · EIP-1559</option><option value="bitcoin">Bitcoin · P2PKH</option></select>
+  <input id="signDest" class="input" style="margin-top:8px" type="text" autocomplete="off" spellcheck="false" placeholder="Destination address (0x… or 1…)">
+  <input id="signAmount" class="input" style="margin-top:8px" type="text" autocomplete="off" placeholder="Amount in wei">
+  <div id="signEthFields">
+    <input id="signNonce" class="input" style="margin-top:8px" type="text" autocomplete="off" placeholder="Nonce (you provide — no balance queries)">
+    <input id="signMaxFee" class="input" style="margin-top:8px" type="text" autocomplete="off" placeholder="maxFeePerGas (wei)">
+    <input id="signPriority" class="input" style="margin-top:8px" type="text" autocomplete="off" placeholder="maxPriorityFeePerGas (wei)">
+    <input id="signGas" class="input" style="margin-top:8px" type="text" autocomplete="off" placeholder="Gas limit (default 21000)">
+    <input id="signChainId" class="input" style="margin-top:8px" type="text" autocomplete="off" placeholder="Chain id (default 1)">
+  </div>
+  <div id="signBtcFields" style="display:none">
+    <textarea id="signPrevouts" class="input" rows="2" style="width:100%;margin-top:8px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Consolas,monospace" placeholder="Prevouts one per line: txid:vout:valueSats"></textarea>
+    <input id="signFeeSats" class="input" style="margin-top:8px" type="text" autocomplete="off" placeholder="Fee in sats">
+  </div>
+  <button id="signBtn" class="btn primary" style="width:100%;margin-top:9px">Sign transaction (offline)</button>
+  <div class="signout" id="signOut"></div>
   <div class="divider"></div>
   <div class="eyebrow">Key audit · defensive</div>
   <p class="sub" style="margin-top:6px">Audit <b>your own</b> scalar or phrase for known weak-key patterns (puzzle ranges, patterned entropy). Runs entirely in your browser — nothing is transmitted.</p>

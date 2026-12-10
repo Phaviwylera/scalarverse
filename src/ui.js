@@ -114,6 +114,58 @@ export function initUI(handlers) {
     if (row) handlers.onLocateIndex(Number(row.dataset.index));
   });
 
+  // --- offline sign transfer -------------------------------------------
+  $('signChain').addEventListener('change', (e) => {
+    const eth = e.target.value === 'ethereum';
+    $('signEthFields').style.display = eth ? '' : 'none';
+    $('signBtcFields').style.display = eth ? 'none' : '';
+    $('signAmount').placeholder = eth ? 'Amount in wei' : 'Amount in sats';
+    $('signDest').placeholder = eth ? 'Destination address (0x…)' : 'Destination address (1…)';
+  });
+  $('signBtn').onclick = async (e) => {
+    const chain = $('signChain').value;
+    const num = (v) => /^\d+$/.test(v.trim());
+    const form = { chain, destination: $('signDest').value.trim() };
+    try {
+      if (chain === 'ethereum') {
+        if (!num($('signAmount').value) || !num($('signNonce').value) || !num($('signMaxFee').value) || !num($('signPriority').value)) {
+          toast('Amount, nonce and fee fields must be whole numbers (wei)'); return;
+        }
+        form.amountWei = $('signAmount').value.trim();
+        form.nonce = $('signNonce').value.trim();
+        form.maxFeePerGas = $('signMaxFee').value.trim();
+        form.maxPriorityFeePerGas = $('signPriority').value.trim();
+        form.gasLimit = $('signGas').value.trim() || '21000';
+        form.chainId = $('signChainId').value.trim() || '1';
+      } else {
+        if (!num($('signAmount').value) || !num($('signFeeSats').value)) {
+          toast('Amount and fee must be whole numbers (sats)'); return;
+        }
+        form.amountSats = $('signAmount').value.trim();
+        form.feeSats = $('signFeeSats').value.trim();
+        form.prevouts = $('signPrevouts').value.trim().split(/\n+/).filter(Boolean).map((line) => {
+          const [txid, vout, valueSats] = line.split(':');
+          return { txid: (txid || '').trim(), vout: Number(vout), valueSats: (valueSats || '').trim() };
+        });
+        if (!form.prevouts.length || form.prevouts.some((p) => !/^[0-9a-fA-F]{64}$/.test(p.txid) || !num(String(p.valueSats)))) {
+          toast('Prevouts must be lines of txid:vout:valueSats'); return;
+        }
+      }
+    } catch (_) { toast('Invalid sign form'); return; }
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = '⟳ Signing…';
+    try {
+      const res = await handlers.onSignTransfer(form);
+      if (res) api.showSigned(res);
+    } catch (err) {
+      $('signOut').style.display = 'block';
+      $('signOut').innerHTML = '<b style="color:#ff6b5e">Signing failed:</b> ' + (err && err.message || err);
+    }
+    btn.disabled = false;
+    btn.textContent = 'Sign transaction (offline)';
+  };
+
   // --- defensive key audit ---------------------------------------------
   $('auditKeyBtn').onclick = () => {
     const raw = $('auditInput').value.trim();
@@ -252,6 +304,7 @@ export function initUI(handlers) {
         <div class="value">${r.bitcoin_address}</div>
         ${validNote}
         <div class="coord">XYZ ${p.x.toFixed(4)}, ${p.y.toFixed(4)}, ${p.z.toFixed(4)} · ${p.family} · luminosity ${(p.wealth * 100).toFixed(1)}%</div>
+        ${info.canSign ? '<div class="coord" style="color:#7ee7ff">✓ offline signing available for this star (session sample)</div>' : '<div class="coord">offline signing unavailable — only session-generated sample stars can sign</div>'}
         ${vimNote}
         <div class="copyrow">
           <button class="copybtn" data-action="download">⬇ ${info.downloadName}</button>
@@ -277,6 +330,28 @@ export function initUI(handlers) {
           <span class="sigidx">star ${formatGrouped(BigInt(s.index + 1))}</span>
           <span class="sigscore">${s.score.toFixed(5)}</span>
         </div>`).join('');
+    },
+    showSigned(res) {
+      const el = $('signOut');
+      el.style.display = 'block';
+      const summary = res.chain === 'ethereum'
+        ? `to <code>${res.to || $('signDest').value}</code> · value <code>${$('signAmount').value}</code> wei · nonce <code>${$('signNonce').value}</code>`
+        : `to <code>${res.to}</code> · <code>${res.amountSats}</code> sats · fee <code>${res.feeSats}</code> sats · change <code>${res.changeSats}</code>`;
+      el.innerHTML = `
+        <div><b style="color:#7ee7ff">Signed offline — not broadcast.</b> provenance: <code>${res.provenance}</code> (star #${res.index + 1})</div>
+        <div style="margin-top:5px">${summary}</div>
+        ${res.txid ? `<div style="margin-top:5px">txid: <code>${res.txid}</code></div>` : ''}
+        <div class="eyebrow" style="margin-top:8px">Raw transaction (broadcast-ready bytes)</div>
+        <div class="value" id="signedRaw">${res.rawTx}</div>
+        <div class="copyrow"><button class="copybtn" id="copySigned">Copy raw tx</button></div>
+        <div class="coord" style="margin-top:6px">Broadcast it yourself with any wallet or public broadcaster. Funding details were supplied by you — this app never queries balances, nonces, or UTXOs.</div>`;
+      const copy = document.getElementById('copySigned');
+      if (copy) {
+        copy.onclick = () => {
+          navigator.clipboard && navigator.clipboard.writeText(res.rawTx);
+          toast('Raw transaction copied');
+        };
+      }
     },
     showAudit(res) {
       const rows = res.findings.map((f) => {
