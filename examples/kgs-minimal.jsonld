@@ -1,0 +1,160 @@
+{
+  "@context": {
+    "@vocab": "https://scalarverse.local/vocab#",
+    "schema": "https://schema.org/",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "scalar": "https://scalarverse.local/vocab/scalar#",
+    "tsf": "https://scalarverse.local/vocab/tsf#",
+    "dsm": "https://scalarverse.local/vocab/dsm#",
+    "vpc": "https://scalarverse.local/vocab/vpc#",
+    "err": "https://scalarverse.local/vocab/err#",
+    "cah": "https://scalarverse.local/vocab/cah#",
+    "mc": "https://scalarverse.local/vocab/mc#",
+    "his": "https://scalarverse.local/vocab/his#",
+    "tsw": "https://scalarverse.local/vocab/tsw#",
+    "ovr": "https://scalarverse.local/vocab/ovr#",
+    "kg": "https://scalarverse.local/vocab/kg#",
+    "id": "@id",
+    "type": "@type",
+    "derivedFrom": {
+      "@type": "@id"
+    },
+    "boundedBy": {
+      "@type": "@id"
+    },
+    "generatedBy": {
+      "@type": "@id"
+    },
+    "constrains": {
+      "@type": "@id"
+    },
+    "memberOf": {
+      "@type": "@id"
+    },
+    "supersedes": {
+      "@type": "@id"
+    },
+    "measuredAt": {
+      "@type": "xsd:dateTime"
+    },
+    "value": {
+      "@type": "xsd:decimal"
+    }
+  },
+  "kg:schemaVersion": "scalarverse.kgs/1",
+  "kg:run": "symbolic-minimal",
+  "kg:note": "A minimal instance showing the four levels and the bounding edge. Values are symbolic; k is the ratio measured in this repository.",
+  "kg:roots": [
+    "urn:scalarverse:tsf:sym",
+    "urn:scalarverse:tsw:sym"
+  ],
+  "@graph": [
+    {
+      "id": "urn:scalarverse:tsf:sym",
+      "type": "tsf:SignalState",
+      "tsf:mu": 0.43459,
+      "tsf:ci95": {
+        "lower": 0.141964,
+        "upper": 0.760255
+      },
+      "tsf:volatility": {
+        "psi": 0.7114,
+        "threshold": 1
+      },
+      "tsf:volatilityState": "ESTIMATE",
+      "boundedBy": [
+        "urn:scalarverse:err:E02",
+        "urn:scalarverse:err:E04"
+      ]
+    },
+    {
+      "id": "urn:scalarverse:err:E08",
+      "type": "err:Limitation",
+      "err:limitation": "Aggregate-only boundary",
+      "err:controlKind": "hard-gate",
+      "err:severity": "critical",
+      "constrains": [
+        "urn:scalarverse:tsw:sym"
+      ]
+    },
+    {
+      "id": "urn:scalarverse:err:E02",
+      "type": "err:Limitation",
+      "err:limitation": "DCQ arithmetic ceiling",
+      "err:controlKind": "cap",
+      "err:severity": "critical",
+      "constrains": [
+        "urn:scalarverse:tsf:sym"
+      ]
+    },
+    {
+      "id": "urn:scalarverse:omission:ProxySignal",
+      "type": "kg:Omission",
+      "kg:absentTerm": "ProxySignal",
+      "kg:k": 2.7846,
+      "kg:implemented": false,
+      "kg:reason": "k is constant within a run, so ProxySignal = k × TSW is a monotone rescaling that adds no information.",
+      "boundedBy": [
+        "urn:scalarverse:mc:M12"
+      ]
+    },
+    {
+      "id": "urn:scalarverse:err:E04",
+      "type": "err:Limitation",
+      "err:limitation": "Residual statistic degeneracy",
+      "err:controlKind": "structural",
+      "err:severity": "high",
+      "constrains": [
+        "urn:scalarverse:tsf:sym"
+      ]
+    },
+    {
+      "id": "urn:scalarverse:mc:M12",
+      "type": "mc:Article",
+      "mc:title": "The pitch is under the same audit as the register",
+      "mc:creed": "Every sentence of the narrative names the articles that back it, and a claim no article supports fails the suite."
+    },
+    {
+      "id": "urn:scalarverse:mc:M06",
+      "type": "mc:Article",
+      "mc:title": "Proximity is the null, not the goal",
+      "mc:creed": "LI measures how ordinary a point is. Ordinary is what the system is looking past, not what it is looking for."
+    },
+    {
+      "id": "urn:scalarverse:tsw:sym",
+      "type": "tsw:ScalarTargetWindow",
+      "tsw:driverId": "zScale",
+      "tsw:optimizedFnr": 0.18,
+      "tsw:fnrThreshold": 0.0833,
+      "tsw:scalarRange": {
+        "lower": "0x16d521e7efda8af36e120391e266a081f8a5ecfae26b4287cd4714dad45425b4",
+        "upper": "0xea115790dc85cbc1da46fedfb63e9e31dae9156df0dde0afd5ccffab0d0eec57",
+        "sampleShare": 0.82
+      },
+      "tsw:scopeNotOver": "the keyspace — this range is a slice of the sample, and the sample is a mock population",
+      "derivedFrom": "urn:scalarverse:tsf:sym",
+      "boundedBy": [
+        "urn:scalarverse:err:E08",
+        "urn:scalarverse:mc:M06"
+      ]
+    }
+  ],
+  "kg:levels": {
+    "0": "signal — what was measured (tsf:SignalState)",
+    "1": "constraint — what bounds it (err:Limitation, mc:Article)",
+    "2": "status — how it was governed (cah:AuditResult, ovr:OverrideEntry)",
+    "3": "output — what may be done (tsw:ScalarTargetWindow, vpc:ValueRange)",
+    "4": "vocabulary — how it is described (his:Term)"
+  },
+  "kg:counts": {
+    "nodes": 8,
+    "byType": {
+      "tsf:SignalState": 1,
+      "err:Limitation": 3,
+      "kg:Omission": 1,
+      "mc:Article": 2,
+      "tsw:ScalarTargetWindow": 1
+    }
+  },
+  "kg:standing": "Every derived node names what generates it and what bounds it. A number without its bounding edge is a dashboard value, and this schema does not admit one."
+}
