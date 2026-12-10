@@ -56,7 +56,15 @@ globalThis.window = globalThis;
 globalThis.innerWidth = 1280;
 globalThis.innerHeight = 800;
 globalThis.devicePixelRatio = 1;
-globalThis.addEventListener = () => {};
+// Capture window-level listeners so the keyboard stepper can be driven the
+// way a user drives it, rather than by calling internals.
+globalThis.__windowHandlers = {};
+globalThis.addEventListener = (type, fn) => {
+  (globalThis.__windowHandlers[type] = globalThis.__windowHandlers[type] || []).push(fn);
+};
+globalThis.__dispatchWindow = (type, event) => {
+  for (const fn of globalThis.__windowHandlers[type] || []) fn(event);
+};
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 if (!globalThis.URL.createObjectURL) globalThis.URL.createObjectURL = () => 'blob:smoke';
 globalThis.requestAnimationFrame = (fn) => setTimeout(() => fn(performance.now()), 16);
@@ -330,6 +338,40 @@ assert($('edfpPanel').innerHTML.includes('clamped'), 'the clamp is reported to t
 $('radvWr').value = '0.45';
 $('radvWd').value = '0.45';
 $('radvWt').value = '0.10';
+
+// 12c) keyboard point-to-point navigation
+console.log('\n== DOM smoke: arrow-key star stepping');
+// reset the inspector so the assertions observe the stepper, not the probe
+// star the previous section left on screen
+await $('generate').onclick({ currentTarget: $('generate') });
+$('selected').innerHTML = '';
+// first press from nothing selected begins at the middle of what is visible
+let prevented = false;
+globalThis.__dispatchWindow('keydown', { key: 'ArrowRight', preventDefault: () => { prevented = true; }, target: { tagName: 'BODY' } });
+assert(prevented, 'the arrow key is claimed (page does not scroll)');
+const firstTitle = $('starTitle').textContent;
+assert(/Star #/.test(firstTitle), 'the first press selects a starting star (' + firstTitle + ')');
+await waitFor(() => /Public Ethereum address/.test($('selected').innerHTML), 20000, 'first star inspector load');
+const html1 = $('selected').innerHTML;
+
+// a subsequent press steps to a DIFFERENT star and reloads the inspector
+globalThis.__dispatchWindow('keydown', { key: 'ArrowRight', preventDefault: () => {}, target: { tagName: 'BODY' } });
+await waitFor(() => $('selected').innerHTML !== html1 && /Public Ethereum address/.test($('selected').innerHTML), 20000, 'stepped star inspector load');
+assert($('starTitle').textContent !== firstTitle, 'the inspector follows the step (' + $('starTitle').textContent + ')');
+assert(/public ethereum address/i.test($('selected').innerHTML), 'the stepped star shows its full record, not just its coordinates');
+
+// vertical stepping works too
+const before = $('starTitle').textContent;
+globalThis.__dispatchWindow('keydown', { key: 'ArrowUp', preventDefault: () => {}, target: { tagName: 'BODY' } });
+await waitFor(() => $('starTitle').textContent !== before, 20000, 'vertical step');
+assert(/Star #/.test($('starTitle').textContent), 'up-arrow steps to another star');
+
+// typed input must not be hijacked
+let typedPrevented = false;
+const typedBefore = $('starTitle').textContent;
+globalThis.__dispatchWindow('keydown', { key: 'ArrowLeft', preventDefault: () => { typedPrevented = true; }, target: { tagName: 'INPUT' } });
+assert(typedPrevented === false, 'arrow keys inside a text field are left to the field');
+assert($('starTitle').textContent === typedBefore, 'and do not move the inspector while typing');
 
 // 13) phrase strength metering
 console.log('\n== DOM smoke: phrase strength');

@@ -9,6 +9,7 @@ import { pointFromScalar, formatGrouped, defaultModel } from './keyspace.js';
 import { MAX_RENDER } from './population.js';
 import { downloadFile } from './export.js';
 import { OrbitControls } from './controls.js';
+import { screenBasis, keyToDirection, stepFrom, neighbourWindow } from './navigate.js';
 import { initUI } from './ui.js';
 import { starVertex, starFragment } from './shaders.js';
 import { createSyncListener, loadEndpointConfig, saveEndpointConfig, SYNC_STATES } from './sync/listener.js';
@@ -278,6 +279,7 @@ async function generate(total, seed = null) {
     throw err;
   }
   scalarWords = res.words;
+  inspectedIndex = -1;   // the old index refers to a population that no longer exists
   wordCount = res.wordCount;
   geo.setAttribute('position', new THREE.BufferAttribute(res.positions, 3));
   geo.setAttribute('aColor', new THREE.BufferAttribute(res.colors, 3));
@@ -308,6 +310,8 @@ function placeMarker(x, y, z) {
 async function describeStar(title, scalar, index, fly = false) {
   ui.showStarLoading(title);
   pendingIndex = (index === undefined) ? null : index;
+  // what the keyboard stepper continues from
+  inspectedIndex = pendingIndex;
   const t0 = performance.now();
   let res;
   try {
@@ -340,6 +344,63 @@ function selectIndex(i, fly = false) {
   if (i < 0 || i >= sampled) return;
   describeStar('Star #' + formatGrouped(BigInt(i + 1)), scalarAt(i), i, fly);
 }
+
+// Index the star inspector is showing; the keyboard stepper continues from it.
+// Declared before describeStar(), which assigns it.
+let inspectedIndex = -1;
+
+// --- keyboard point-to-point navigation ---------------------------------
+// Arrow keys step the inspector to the next star in the direction of the
+// ARROW ON SCREEN (camera space, not world space), fly the camera to it, and
+// load its record into the star inspector. Holding a key repeats the step.
+const navPositions = () => geo.getAttribute('position').array;
+
+function stepStar(dir) {
+  if (!scalarWords || !sampled) { ui.toast('Generate a universe first'); return; }
+  if (inspectedIndex < 0) {
+    // nothing inspected yet: begin at the middle of what is on screen, so the
+    // first press does not jump somewhere arbitrary
+    const start = Math.floor(visible / 2);
+    selectIndex(start, true);
+    ui.toast('Stepping from star #' + formatGrouped(BigInt(start + 1)));
+    return;
+  }
+  const get = (i) => {
+    const p = navPositions();
+    return [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
+  };
+  const res = stepFrom({
+    from: inspectedIndex,
+    count: visible,
+    get,
+    dir,
+    basis: screenBasis(camera),
+    candidates: neighbourWindow(inspectedIndex, visible, 20000),
+  });
+  if (!res) {
+    ui.toast('No star further ' + dir + ' in view — zoom out or orbit');
+    return;
+  }
+  selectIndex(res.index, true);
+  ui.setLatency(0);
+  ui.toast(dir.toUpperCase() + ' → star #' + formatGrouped(BigInt(res.index + 1)) +
+    ' · ' + res.distance.toFixed(3) + ' away');
+}
+
+function isTypingTarget(el) {
+  if (!el) return false;
+  const tag = (el.tagName || '').toLowerCase();
+  return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (isTypingTarget(e.target)) return;
+  const dir = keyToDirection(e.key);
+  if (!dir) return;
+  e.preventDefault();
+  stepStar(dir);
+});
 
 function pickAt(cx, cy) {
   const rect = canvas.getBoundingClientRect();
