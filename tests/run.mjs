@@ -82,6 +82,8 @@ import { revealRange, locateDistance, locateSummary } from '../src/locate.js';
 import {
   covenant, verifyCovenant, MVN, MC_ARTICLES, MC_TENSIONS, FORBIDDEN_CLAIMS, FORBIDDEN_STEMS, MC_SCHEMA_ID,
 } from '../src/mc.js';
+import { audit, auditRegister, consistencyNarrative, processState, cahSummary, CAH_SCHEMA_ID, CAH_QUERY_SCOPES, CAH_DEFAULTS } from '../src/cah.js';
+import { hisBrief, HIS_TERMS, defineTerm, verifyLexicon, HIS_FORBIDDEN_SUBSTITUTES, HIS_READING_ORDER, HIS_SCHEMA_ID } from '../src/his.js';
 import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
@@ -2910,6 +2912,238 @@ section('EIP-55 — casing carries a checksum, and a wrong one is refused');
     assert(rec.public_ethereum_address === toChecksumAddress(fromHex(rec.public_ethereum_address.slice(2))),
       'derived wallet is already EIP-55 canonical (scalar ' + s + ')');
   }
+}
+
+// ------------------ Compliance and Auditing Hook + the operator lexicon
+section('CAH — T_score is a conjunction, not an average');
+{
+  const exists = (p) => existsSync(p);
+  const r = audit({ exists });
+
+  assert(r.schema === CAH_SCHEMA_ID, 'the hook returns its schema id');
+  assert(typeof r.tScore === 'number' && r.tScore >= 0 && r.tScore <= 1, 'T_score is in [0,1] (' + r.tScore + ')');
+
+  // THE trust rule. An average would let a perfect ledger hide an ungated
+  // deployment; the minimum is the property a regulator actually needs.
+  const scores = r.verify.inScope.map((c) => c.score);
+  assert(r.tScore === Math.min(...scores), 'T_score equals the MINIMUM in-scope component, not their mean');
+  assert(r.tScore <= Math.max(...scores) && r.tScore <= Math.min(...scores), 'and therefore cannot exceed the weakest');
+  const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
+  if (scores.length > 1 && new Set(scores).size > 1) {
+    assert(r.tScore < mean, 'a perfect component cannot rescue a weak one (' + r.tScore + ' < mean ' + mean.toFixed(3) + ')');
+  }
+  assert(r.weakest === r.components.process.component, 'the weakest component is named: ' + r.weakest);
+  assert(/^min\(/.test(r.verify.recompute), 'the recompute string shows the arithmetic: ' + r.verify.recompute);
+
+  // An auditor must be able to re-derive it by hand from the response alone.
+  const m = r.verify.recompute.match(/min\(([^)]+)\) = ([\d.]+)/);
+  assert(m, 'recompute is parseable');
+  const recomputed = Math.min(...m[1].split(',').map(Number));
+  assert(Math.abs(recomputed - Number(m[2])) < 1e-9, 'recompute is arithmetically correct');
+  assert(Math.abs(recomputed - r.tScore) < 1e-9, 'and matches the reported score');
+
+  // The register audits clean; the honest weak point is the ungated deployment.
+  assert(r.components.audit.score === 1, 'the shipped register audits clean: ' + r.components.audit.detail);
+  assert(r.components.consistency.score === 1, 'the covenant checks pass: ' + r.components.consistency.detail);
+  assert(r.components.process.score < 1, 'an unsigned deployment cannot score full marks');
+  assert(r.status !== 'TRUSTED', 'so the overall status is not TRUSTED before handover (' + r.status + ')');
+
+  assert(Array.isArray(r.doesNotMean) && r.doesNotMean.length >= 3, 'the hook states what it is not');
+  assert(r.doesNotMean.some((d) => /not a probability/i.test(d)), 'including that it is not a probability');
+  assert(r.verify.independentlyCheckable.length === 3, 'and tells the auditor how to check each component themselves');
+}
+
+section('CAH — scope, drift, and refusal of a malformed query');
+{
+  const exists = (p) => existsSync(p);
+
+  // scope selects components; a single-component scope scores that component
+  const reg = audit({ querySet: { scope: 'register' }, exists });
+  assert(reg.verify.inScope.length === 1 && reg.verify.inScope[0].key === 'audit', 'scope=register audits only the ledger');
+  assert(reg.tScore === reg.components.audit.score, 'and T is that component exactly');
+  assert(reg.tScore === 1, 'the register alone is trustworthy');
+
+  assert(audit({ querySet: { scope: 'narrative' }, exists }).verify.inScope[0].key === 'consistency', 'scope=narrative checks only the covenant');
+  assert(audit({ querySet: { scope: 'deployment' }, exists }).verify.inScope[0].key === 'process', 'scope=deployment checks only the gate');
+
+  // an unknown scope is refused, never silently widened to "all"
+  const bad = audit({ querySet: { scope: 'everything' }, exists });
+  assert(bad.status === 'REJECTED' && bad.tScore === null, 'an unknown scope is refused');
+  assert(bad.errors.some((e) => /not one of/.test(e)), 'and names the permitted scopes');
+  assert(!bad.components, 'a rejected query returns no scores at all');
+
+  // driftTolerance is validated, not clamped
+  for (const t of [-0.1, 1.5, NaN, Infinity, 'loose']) {
+    const b = audit({ driftTolerance: t, exists });
+    assert(b.status === 'REJECTED', 'a bad driftTolerance is refused: ' + String(t));
+  }
+  assert(audit({ driftTolerance: 0, exists }).status !== 'REJECTED', 'tolerance 0 is valid (zero degradation allowed)');
+  assert(audit({ driftTolerance: 1, exists }).status !== 'REJECTED', 'tolerance 1 is valid');
+
+  // drift is measured against the caller's baseline, not against perfection
+  const base = audit({ exists });
+  const worsened = audit({ exists, baseline: { tScore: base.tScore + 0.3 }, driftTolerance: 0.15 });
+  assert(worsened.status === 'DRIFT_EXCEEDED', 'a fall beyond tolerance is reported as drift');
+  assert(worsened.drift.exceeded === true && worsened.drift.fall > 0.15, 'with the size of the fall');
+  assert(/DRIFT:/.test(worsened.drift.reading), 'and a sentence a regulator can quote');
+
+  const small = audit({ exists, baseline: { tScore: base.tScore + 0.05 }, driftTolerance: 0.15 });
+  assert(small.status !== 'DRIFT_EXCEEDED', 'a fall inside tolerance is not a finding');
+  assert(/within tolerance/i.test(small.drift.reading), 'and says so rather than staying silent');
+
+  const stable = audit({ exists, baseline: { tScore: base.tScore }, driftTolerance: 0.15 });
+  assert(stable.drift.exceeded === false && /unchanged/.test(stable.drift.reading), 'an unchanged system reads as unchanged');
+
+  // an improvement is NOT treated as evidence of correctness
+  const better = audit({ exists, baseline: { tScore: base.tScore - 0.2 }, driftTolerance: 0.15 });
+  assert(better.drift.exceeded === false, 'an improvement is not drift');
+  assert(/improvement is not evidence of correctness/i.test(better.drift.reading), 'and the hook refuses to celebrate it');
+
+  // a malformed baseline is ignored, not trusted
+  const junk = audit({ exists, baseline: { tScore: 'high' } });
+  assert(junk.drift && junk.drift.exceeded === false && /ignored/.test(junk.drift.reading), 'a non-numeric baseline is ignored, not trusted');
+
+  // a stale register must actually move the score — the hook must detect decay
+  const stale = structuredClone(ERR_ENTRIES);
+  stale[0].evidence = 'docs/GONE.md';
+  const decayed = audit({ entries: stale, exists });
+  assert(decayed.components.audit.score < 1, 'a stale citation lowers Audit(ERR)');
+  assert(decayed.tScore <= decayed.components.audit.score, 'and drags T_score with it');
+  assert(/GONE\.md/.test(JSON.stringify(decayed.components.audit.factors.citation.stale)), 'naming the stale entry');
+}
+
+section('CAH — the register check does not punish honest disclosure');
+{
+  const exists = () => true;
+  // E01 (frozen topology) is critical and DISCLOSURE-only, because it is
+  // structurally unfixable and disclosure + an informed operator is the only
+  // control available. Scoring that as a defect would push authors to relabel
+  // disclosures as gates — a worse register that reads better.
+  const e01 = ERR_ENTRIES.find((e) => e.id === 'E01');
+  assert(e01.severity === SEVERITY.CRITICAL && e01.controlKind === CONTROL_KINDS.DISCLOSURE,
+    'E01 is a critical limitation whose only control is disclosure');
+  const clean = audit({ exists });
+  assert(clean.components.audit.factors.surfacing.value === 1,
+    'a disclosed critical limitation counts as surfaced, not as a defect');
+  assert(clean.components.audit.score === 1, 'so the honest register is not penalised for being honest');
+
+  // the real failure is SILENCE: a critical entry that never reaches the operator
+  const silent = structuredClone(ERR_ENTRIES).filter((e) => e.id !== 'E08');
+  const advised = registerAdvice(silent).map((a) => a.id);
+  assert(!advised.includes('E08'), 'a dropped critical entry stops being advised');
+  // simulate advice that omits a critical entry while the register still lists it
+  const hidden = structuredClone(ERR_ENTRIES);
+  hidden.find((e) => e.id === 'E08').controlKind = CONTROL_KINDS.STRUCTURAL;
+  hidden.find((e) => e.id === 'E08').severity = SEVERITY.HIGH;
+  const r2 = audit({ entries: hidden, exists });
+  assert(r2.components.audit.score === 1, 'a demoted entry that still surfaces is not a surfacing failure');
+}
+
+section('HIS — the lexicon is closed, bound, and cannot drift');
+{
+  const errs = verifyLexicon({ entries: ERR_ENTRIES });
+  assert(errs.length === 0, 'the lexicon verifies clean: ' + (errs[0] || 'ok'));
+
+  assert(HIS_TERMS.length === 4, 'four terms, got ' + HIS_TERMS.length);
+  const names = HIS_TERMS.map((t) => t.term);
+  for (const required of ['Triage Speed', 'Authority Gap', 'Capped Virtue', 'Zero-Sum Signal']) {
+    assert(names.includes(required), 'the brief\'s term is defined: ' + required);
+  }
+  assert(HIS_READING_ORDER.length === 4, 'a mandatory reading order exists, covering every term');
+
+  for (const t of HIS_TERMS) {
+    // every term is bound to code and to the covenant — otherwise it is folklore
+    assert(/src\//.test(t.mechanism), t.id + ' names a source file');
+    assert(t.covenant.length > 0, t.id + ' is anchored to a covenant article');
+    assert(t.err.length > 0, t.id + ' is anchored to register entries');
+    // and every term states the misreading it prevents
+    assert(t.naiveReading && t.correctReading, t.id + ' names both the naive and the correct reading');
+    assert(t.naiveReading !== t.correctReading, t.id + ' distinguishes them');
+  }
+
+  // the closed-lexicon behaviour
+  const ok = defineTerm('Triage Speed');
+  assert(ok.ok && ok.term.id === 'H01', 'a defined term resolves');
+  assert(defineTerm('triage speed').ok, 'lookup is case-insensitive');
+  assert(defineTerm('H02').ok, 'and by id');
+  for (const bad of ['confidence', 'alpha', 'signal strength', '']) {
+    const d = defineTerm(bad);
+    assert(d.ok === false, 'an undefined term is refused: "' + bad + '"');
+    assert(/closed/.test(d.error), 'and the refusal says the lexicon is closed');
+    assert(d.terms.length === 4, 'listing what is available');
+  }
+
+  // the substitute table: banning a word without saying why invites a synonym
+  for (const s of HIS_FORBIDDEN_SUBSTITUTES) {
+    assert(HIS_TERMS.some((t) => t.term === s.useInstead), '"' + s.avoid + '" redirects to a real term');
+    assert(s.why.length > 20, '"' + s.avoid + '" is banned for a stated reason');
+  }
+  assert(HIS_FORBIDDEN_SUBSTITUTES.some((s) => s.avoid === 'confidence'), '"confidence" is not a permitted substitute');
+
+  const b = hisBrief();
+  assert(b.terms.length === 4 && b.order.length === 4, 'the one-screen brief carries all four in order');
+  assert(/Do not invent synonyms/.test(b.standing), 'and states that synonyms are forbidden');
+
+  // drift: a lexicon whose term has lost its mechanism must be caught
+  const float = structuredClone(HIS_TERMS);
+  float[0].mechanism = 'the team knows this';
+  assert(verifyLexicon({ terms: float, entries: ERR_ENTRIES }).some((e) => /folklore/.test(e)),
+    'a term with no mechanism is rejected as folklore');
+
+  const unanchored = structuredClone(HIS_TERMS);
+  unanchored[1].covenant = [];
+  assert(verifyLexicon({ terms: unanchored, entries: ERR_ENTRIES }).some((e) => /unanchored/.test(e)),
+    'a term with no covenant article is rejected as unanchored');
+
+  const badRef = structuredClone(HIS_TERMS);
+  badRef[2].covenant = ['M99'];
+  assert(verifyLexicon({ terms: badRef, entries: ERR_ENTRIES }).some((e) => /M99/.test(e)),
+    'a term citing a non-existent article is rejected');
+
+  const badErr = structuredClone(HIS_TERMS);
+  badErr[3].err = ['E99'];
+  assert(verifyLexicon({ terms: badErr, entries: ERR_ENTRIES }).some((e) => /E99/.test(e)),
+    'a term citing a non-existent register entry is rejected');
+
+  const noMisread = structuredClone(HIS_TERMS);
+  delete noMisread[0].naiveReading;
+  assert(verifyLexicon({ terms: noMisread, entries: ERR_ENTRIES }).some((e) => /naiveReading/.test(e)),
+    'a term that does not name its own misreading is rejected');
+
+  const dup = structuredClone(HIS_TERMS);
+  dup[1].id = dup[0].id;
+  assert(verifyLexicon({ terms: dup, entries: ERR_ENTRIES }).some((e) => /duplicate/.test(e)),
+    'duplicate term ids are rejected');
+}
+
+section('HIS — the terms describe mechanisms that actually exist');
+{
+  // Spot-check the claims the lexicon makes against the code, so the glossary
+  // is not merely internally consistent but externally true.
+  // the caps named in H03 exist, at the values quoted
+  const strong = {
+    omega: { scalar: { confidenceInterval: { confidence: 0.99 } } },
+    sih: { verdict: 'supported', resolution: 1 },
+    decision: { mode: 'POWER-LAW' },
+    cascade: { level: 'C0' },
+  };
+  const capped = decisionConfidenceQuotient({ ...strong, cascade: { level: 'C2' } });
+  assert(capped.capped === true, 'H03\'s "capped virtue" is a real state the code produces');
+  const byAssumption = capped.caps.find((c) => c.cap === 0.35);
+  assert(byAssumption, 'and 0.35 is the cap H03 quotes for an assumption failure');
+  assert(capped.dcq <= 0.35, 'the cap actually binds the score (' + capped.dcq + ')');
+  const byNull = decisionConfidenceQuotient({ ...strong, sih: { verdict: 'null', resolution: 0 } });
+  assert(byNull.caps.some((c) => c.cap === 0.30), '0.30 is the cap for a null result');
+  const byUnder = decisionConfidenceQuotient({ ...strong, sih: { verdict: 'underpowered', resolution: 0.05 } });
+  assert(byUnder.caps.some((c) => c.cap === 0.55), '0.55 is the cap for an underpowered run');
+
+  // H04's claim — no output is a position size — is enforced, not asserted
+  const vpcOut = convertToRange({
+    tsf: { available: true, verdict: 'ESTIMATE', mu: 0.4, ci95: [0.1, 0.8] },
+    scale: { ok: true, usable: true, confidence: 0.8, effectiveScale: 1000, currency: 'USD' },
+  });
+  assert(/not a position size/i.test(vpcOut.disclaimer), 'H04 holds: the converter refuses to emit a position size');
+  assert(/no prices/i.test(vpcOut.disclaimer), 'and says why it cannot');
 }
 
 
