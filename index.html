@@ -18,6 +18,12 @@
   .toggle{display:flex;gap:9px;align-items:center;font-size:11px;color:#a9bad3;margin:9px 0}.toggle input{accent-color:#48d4ff}.toggle-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
   .sigrow{display:flex;gap:8px;align-items:center;font-size:10px;color:#a9bad3;padding:4px 6px;border-radius:7px;cursor:pointer}.sigrow:hover{background:#12253e;color:#dff2ff}.sigrank{color:#48d4ff;font-weight:600;width:22px}.sigidx{flex:1;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.sigscore{color:#ffd58a;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
   .vimbar{display:flex;align-items:center;gap:8px;font-size:9px;color:#8fa4c2;margin-top:5px}.vimbar span{width:58px}.bar{flex:1;height:4px;background:#0d2036;border-radius:2px;overflow:hidden}.barfill{height:100%;background:linear-gradient(90deg,#2a6bd4,#48d4ff,#ffd58a);border-radius:2px}
+  .dcq{display:flex;align-items:center;gap:12px;margin-top:10px}
+  .dcqnum{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1}
+  .dcqband{font-size:11px;color:#9cacc8;line-height:1.4}
+  .dcqbar{height:6px;border-radius:3px;background:#0d2036;margin-top:9px;overflow:hidden}
+  .dcqfill{height:100%;border-radius:3px;background:linear-gradient(90deg,#ff6b5e,#ffd58a,#7ee7ff)}
+  .dcqwarn{border:1px dashed #7a5c22;border-radius:9px;padding:9px 10px;margin-top:9px;font-size:10px;line-height:1.6;color:#e8c98a;background:#1b1508}
   .formula{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;line-height:1.8;color:#9fc4e6;background:#071122;border:1px solid #152b47;border-radius:8px;padding:8px 9px;margin-top:7px;overflow-x:auto;white-space:nowrap}
   .auditrow{font-size:10px;line-height:1.6;color:#a9bad3;margin-top:6px;word-break:break-all}.auditres{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
   .signout{margin-top:8px;background:#071122;border:1px solid #152b47;border-radius:9px;padding:10px;font-size:10px;line-height:1.6;color:#a9bad3;word-break:break-all;display:none}.signout code{color:#7ee7ff;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
@@ -98,6 +104,11 @@
   <div class="sub" id="iroiSummary" style="margin-top:7px"></div>
   <div id="iroiCandidates"></div>
   <div id="iroiTests"></div>
+  <div class="divider"></div>
+  <div class="eyebrow">Executive view · DCQ</div>
+  <p class="sub" style="margin-top:6px">One number for a non-specialist: the <b>Decision Confidence Quotient</b>. It combines which mode is dominant, signal-versus-noise, how tightly the estimate is pinned, and whether the assumptions survived. A weak factor cannot be rescued by a strong one. Spec: <b>docs/ODAL.md</b>.</p>
+  <button id="odalBtn" class="btn primary" style="width:100%;margin-top:8px">Refresh executive view</button>
+  <div id="odalPanel"></div>
   <div class="divider"></div>
   <div class="eyebrow">Mode Arbiter · MAU</div>
   <p class="sub" style="margin-top:6px">Arbitrates between <b>Power-Law</b> (the resolution curve is predictive) and <b>IROI</b> (it is not). Switching is <b>damped</b>: a mode change needs two consecutive agreeing cycles and a minimum dwell, and a machine that still oscillates locks and asks for calibration instead of flipping again. Spec: <b>docs/ARBITER.md</b>.</p>

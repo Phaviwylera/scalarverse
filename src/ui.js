@@ -202,6 +202,22 @@ export function initUI(handlers) {
     }
   });
 
+  // --- Executive view (ODAL / DCQ) --------------------------------------
+  $('odalBtn').onclick = async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = '⟳ Summarizing…';
+    try {
+      const res = await handlers.onOdal();
+      if (res) api.showExecutive(res);
+    } catch (err) {
+      console.error(err);
+      toast('Executive view failed: ' + (err && err.message || err));
+    }
+    btn.disabled = false;
+    btn.textContent = 'Refresh executive view';
+  };
+
   // --- Mode Arbiter (MAU) + cascading falsification --------------------
   $('arbiterBtn').onclick = async (e) => {
     const btn = e.currentTarget;
@@ -499,6 +515,35 @@ export function initUI(handlers) {
         row('power φ', (100 * res.power).toFixed(2) + '%') +
         row('boundary share not reproduced', (100 * res.nullFraction).toFixed(1) + '%') +
         `<div class="coord">Ω̄ baseline ${res.baseline.Omega.toFixed(5)} · injected ${res.gapfill.injected} probes (${res.gapfill.attempted} candidates) · ${res.baseline.subsampled ? 'subsampled to ' + formatGrouped(BigInt(res.baseline.samplePoints)) : formatGrouped(BigInt(res.baseline.samplePoints)) + ' points'} · seed ${res.seed}</div>`;
+    },
+    showExecutive(res) {
+      const ex = res.executive, hpa = res.hpa;
+      const colour = ex.band === 'supported' ? '#7ee7ff'
+        : ex.band === 'directional' ? '#ffd58a'
+          : ex.band === 'fragile' ? '#ffb86b' : '#ff6b5e';
+      const parts = [];
+      parts.push(`<div class="dcq"><div><div class="dcqnum" style="color:${colour}">${ex.dcqPercent}</div><div class="coord">out of 100</div></div>
+        <div class="dcqband"><b style="color:${colour}">${ex.label}</b><br>${ex.whatThisMeans}</div></div>
+        <div class="dcqbar"><div class="dcqfill" style="width:${ex.dcqPercent}%"></div></div>`);
+      parts.push(`<div class="coord" style="margin-top:8px">${ex.plainLanguage.map((l) => '· ' + l).join('<br>')}</div>`);
+      if (ex.divergence.flagged) {
+        parts.push(`<div class="dcqwarn"><b>Read this before acting.</b> A simpler check would have scored this ${Math.round(ex.divergence.optimisticScore * 100)}/100, because it only looks at how precisely the numbers are measured — not at whether the finding holds up. The gap is ${ex.divergence.gap.toFixed(2)}.</div>`);
+      }
+      parts.push(`<div class="coord" style="margin-top:8px">${ex.whatThisDoesNotMean.map((l) => '✕ ' + l).join('<br>')}</div>`);
+      parts.push(`<div class="coord" style="margin-top:8px">factors: ` +
+        Object.entries(ex.terms).map(([k, v]) => `${k.replace('Factor', '')} ${v.value.toFixed(2)}`).join(' · ') +
+        (ex.capped ? ` · capped by ${ex.caps.map((c) => c.cap).join(',')}` : '') + '</div>');
+      if (hpa.fired) {
+        parts.push(`<div class="signout" style="display:block;margin-top:8px"><b style="color:#ffd58a">HEURISTIC PROXY AGENT</b> — score ${hpa.steps[0].detail.replace('HPA score = ', '')}, above the 0.8 gate.`);
+        parts.push(`<div class="coord" style="margin-top:5px">${hpa.override ? 'Override accepted: the rigorous reading agrees.' : 'Override <b>declined</b>. ' + hpa.declineReason}</div>`);
+        if (hpa.targetList) {
+          parts.push(`<div class="coord" style="margin-top:6px">Target Priority List (${hpa.targetList.ranking} — ${hpa.targetList.means}):</div>`);
+          parts.push(hpa.targetList.points.map((p) => `<div class="sigrow" style="cursor:default"><span class="sigrank">#${p.rank}</span><span class="sigidx">idx ${formatGrouped(BigInt(p.index))}</span><span class="sigscore">LI ${p.locality.toFixed(3)}</span></div>`).join(''));
+          parts.push(`<div class="coord" style="margin-top:5px;color:#ffb86b">${hpa.targetList.caveat}</div>`);
+        }
+        parts.push('</div>');
+      }
+      $('odalPanel').innerHTML = parts.join('');
     },
     showArbiter(res) {
       const d = res.decision, cas = res.cascade;

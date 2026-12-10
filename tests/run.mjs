@@ -39,6 +39,10 @@ import {
   ARBITER_DEFAULTS, ARBITER_SCHEMA_ID, ARBITER_MODES, CASCADE_LEVELS,
 } from '../src/arbiter.js';
 import {
+  decisionConfidenceQuotient, hpaScore, executiveSummary, runHPA,
+  targetPriorityList, ODAL_SCHEMA_ID, ODAL_DEFAULTS, BANDS,
+} from '../src/odal.js';
+import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
   base58checkEncode, base58checkDecode, p2pkhAddressFromPubkey,
@@ -1343,6 +1347,133 @@ section('worker arbiter message (MAU end-to-end)');
   await handleMessage({ type: 'arbiter', baseMass: 32, count: 8, seed: 4, id: 983 }, post);
   const res2 = posts.find((m) => m.type === 'result');
   assert(res2.decision.log.length > 0, 'worker keeps arbiter history across cycles (' + res2.decision.log[0] + ')');
+}
+
+
+// ------------------------------------------- ODAL: DCQ + HPA
+section('ODAL — Decision Confidence Quotient');
+{
+  const mkOmega = (ci) => ({ scalar: { confidenceInterval: { confidence: ci } }, components: { locality: new Float32Array([0.1, 0.5, 0.9]) }, omega: new Float32Array([0.2, 0.5, 0.8]) });
+  const strong = { resolution: 2.0, verdict: 'supported' };
+  const weak = { resolution: 0.05, verdict: 'ambiguous' };
+
+  const good = decisionConfidenceQuotient({
+    omega: mkOmega(0.99), sih: strong,
+    decision: { mode: 'POWER-LAW', oscillating: false }, cascade: { level: 'C0' },
+  });
+  assert(good.dcq > 0 && good.dcq <= 1, 'DCQ in (0,1]');
+  assert(good.band === 'supported', 'a strong, clean run reads as supported');
+  assert(good.terms.modeWeight.value === 1, 'POWER-LAW mode carries full weight');
+  assert(good.terms.powerFactor.value === 1, 'resolution above the bar clamps powerFactor to 1');
+
+  // a single weak factor must dominate — no rescue by strong inputs
+  const lowPower = decisionConfidenceQuotient({
+    omega: mkOmega(0.99), sih: weak,
+    decision: { mode: 'POWER-LAW', oscillating: false }, cascade: { level: 'C0' },
+  });
+  assert(lowPower.dcq < 0.5, 'a weak power factor cannot be rescued by a strong CI (' + lowPower.dcq + ')');
+  assert(lowPower.band !== 'supported', 'weak power is not "supported"');
+
+  // the raw-product failure mode: geometric mean keeps the score informative
+  const mid = decisionConfidenceQuotient({
+    omega: mkOmega(0.99), sih: { resolution: 0.07, verdict: 'ambiguous' },
+    decision: { mode: 'IROI', oscillating: false }, cascade: { level: 'C1' },
+  });
+  assert(mid.dcq > 0.1, 'typical real terms do not collapse the score to ~0 (' + mid.dcq + ')');
+
+  // caps: disqualifying conditions cannot be diluted
+  const c2 = decisionConfidenceQuotient({
+    omega: mkOmega(0.99), sih: strong,
+    decision: { mode: 'POWER-LAW', oscillating: false }, cascade: { level: 'C2' },
+  });
+  assert(c2.dcq <= 0.35 && c2.capped, 'C2 brief caps the DCQ at 0.35');
+  const nul = decisionConfidenceQuotient({
+    omega: mkOmega(0.99), sih: { resolution: 2.0, verdict: 'null' },
+    decision: { mode: 'POWER-LAW', oscillating: false }, cascade: { level: 'C0' },
+  });
+  assert(nul.dcq <= 0.30, 'a null verdict caps the DCQ at 0.30');
+  const locked = decisionConfidenceQuotient({
+    omega: mkOmega(0.99), sih: strong,
+    decision: { mode: 'IROI', oscillating: true }, cascade: { level: 'C0' },
+  });
+  assert(locked.terms.modeWeight.mode === 'LOCKED' && locked.dcq <= 0.45, 'an oscillating arbiter caps at 0.45');
+  const under = decisionConfidenceQuotient({
+    omega: mkOmega(0.99), sih: { resolution: 2.0, verdict: 'underpowered' },
+    decision: { mode: 'IROI', oscillating: false }, cascade: { level: 'C0' },
+  });
+  assert(under.dcq <= 0.55, 'an underpowered verdict caps at 0.55');
+  assert(c2.caps.length >= 1 && c2.caps[0].reason.length > 10, 'every cap explains itself in plain words');
+}
+
+section('ODAL — HPA (optimistic proxy) cannot set the headline');
+{
+  const omega = {
+    scalar: { confidenceInterval: { confidence: 0.99 } },
+    components: { locality: new Float32Array([0.2, 0.9, 0.5, 0.85]) },
+    omega: new Float32Array([0.1, 0.9, 0.4, 0.8]),
+  };
+  const sih = { resolution: 0.05, verdict: 'ambiguous' };
+  const decision = { mode: 'IROI', oscillating: false };
+  const cascade = { level: 'C1' };
+
+  const ex = executiveSummary({ omega, sih, decision, cascade });
+  assert(ex.divergence.optimisticScore > 0.8, 'the optimistic score is high by construction (CI-dominated)');
+  assert(ex.dcq < 0.8, 'the rigorous DCQ is not');
+  assert(ex.divergence.flagged, 'the divergence between them is flagged');
+  assert(ex.divergence.gap > 0.3, 'gap quantified');
+  assert(/not a supported finding/i.test(ex.headline), 'the headline states the honest reading, not the optimistic one');
+  assert(ex.whatThisDoesNotMean.length >= 3, 'scope exclusions are part of the deliverable');
+  assert(ex.whatThisDoesNotMean.some((l) => /financial advice/i.test(l)), 'explicitly not financial advice');
+  assert(ex.plainLanguage.every((l) => !/undefined|NaN/.test(l)), 'no undefined/NaN leaks into plain language');
+  assert(/out of 100/.test(ex.plainLanguage[0]), 'the headline number is rendered in plain words');
+
+  const hpa = runHPA({ executive: ex, hpa: ex.hpa, omega, decision });
+  assert(hpa.fired === true, 'HPA fires above the 0.8 gate');
+  assert(hpa.override === false, 'HPA override is DECLINED when the rigorous reading disagrees');
+  assert(hpa.targetList && hpa.targetList.points.length === Math.min(5, omega.components.locality.length),
+    'target list is still produced, capped by the field size (never padded with invented points)');
+  assert(hpa.targetList.ranking === 'highest LI', 'ranking is exactly as the brief specifies');
+  assert(/opposite of the boundary/i.test(hpa.targetList.caveat), 'target list is labelled as perceived-impact, not evidence');
+  assert(/Declined/i.test(hpa.declineReason), 'decline reason recorded');
+  assert(hpa.steps.length >= 4, 'the flowchart is emitted as ordered steps');
+
+  // when the rigorous reading agrees, the override is accepted
+  const strongEx = executiveSummary({
+    omega: { scalar: { confidenceInterval: { confidence: 0.95 } }, components: { locality: new Float32Array([0.5]) }, omega: new Float32Array([0.5]) },
+    sih: { resolution: 2, verdict: 'supported' },
+    decision: { mode: 'POWER-LAW', oscillating: false }, cascade: { level: 'C0' },
+  });
+  const hpa2 = runHPA({ executive: strongEx, hpa: strongEx.hpa, omega, decision });
+  assert(strongEx.dcq > 0.8, 'a genuinely strong run does score high (' + strongEx.dcq + ')');
+  assert(hpa2.fired && hpa2.override === true, 'override accepted when the rigorous reading agrees');
+
+  // below the gate nothing is produced
+  const cold = executiveSummary({
+    omega: { scalar: { confidenceInterval: { confidence: 0.4 } }, components: { locality: new Float32Array([0.5]) }, omega: new Float32Array([0.5]) },
+    sih: { resolution: 0.1, verdict: 'null' },
+    decision: { mode: 'IROI', oscillating: false }, cascade: { level: 'C2' },
+  });
+  const hpa3 = runHPA({ executive: cold, hpa: cold.hpa, omega, decision });
+  assert(hpa3.fired === false && hpa3.targetList === null, 'below the gate, no target list is produced');
+  assert(cold.band === 'fragile' && cold.capped, 'a null verdict with a C2 brief reads as fragile at best (' + cold.dcq + ')');
+  assert(Array.isArray(cold.caps) && cold.caps.length >= 2, 'both disqualifying conditions are reported, not just the binding one');
+}
+
+section('worker ODAL message (executive view end-to-end)');
+{
+  const posts = [];
+  const post = (m) => posts.push(m);
+  const { handleMessage } = await import('../src/worker-core.js');
+  await handleMessage({ type: 'generate', n: 800, bits: 256, id: 991 }, post);
+  posts.length = 0;
+  await handleMessage({ type: 'odal', baseMass: 32, seed: 6, id: 992 }, post);
+  const res = posts.find((m) => m.type === 'result');
+  assert(res && res.executive, 'odal message returns an executive summary');
+  assert(typeof res.executive.dcqPercent === 'number', 'executive carries a percentage');
+  assert(['supported', 'directional', 'fragile', 'unsupported'].includes(res.executive.band), 'band is one of four plain-language states');
+  assert(res.hpa && typeof res.hpa.fired === 'boolean', 'HPA outcome included');
+  assert(res.decision && res.decision.mode, 'underlying mode is still visible for audit');
+  assert(/financial advice/i.test(res.executive.whatThisDoesNotMean.join(' ')), 'scope exclusions survive serialization');
 }
 
 

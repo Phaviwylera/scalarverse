@@ -215,6 +215,18 @@ assert($('arbiterBtn').disabled === false, 'arbiter button re-enabled');
 await $('arbiterBtn').onclick({ currentTarget: $('arbiterBtn') });
 assert($('arbiterLog').innerHTML.includes('holding') || $('arbiterLog').innerHTML.includes('pending') || $('arbiterLog').innerHTML.includes('deferred') || $('arbiterLog').innerHTML.includes('switched'), 'second cycle uses arbiter history: ' + $('arbiterLog').textContent.replace(/\s+/g, ' ').slice(0, 60));
 
+// 7c5) Executive view (ODAL / DCQ) + HPA override refusal
+console.log('\n== DOM smoke: executive view (DCQ)');
+await $('odalBtn').onclick({ currentTarget: $('odalBtn') });
+assert($('odalPanel').innerHTML.includes('out of 100'), 'DCQ rendered as a percentage');
+assert(/Well supported|Directional only|Fragile|Not supported/.test($('odalPanel').innerHTML), 'executive band rendered in plain words');
+assert($('odalPanel').innerHTML.includes('It is not financial advice'), 'scope exclusions shown to the stakeholder');
+assert($('odalBtn').disabled === false, 'executive button re-enabled');
+if ($('odalPanel').innerHTML.includes('HEURISTIC PROXY AGENT')) {
+  assert($('odalPanel').innerHTML.includes('Declined') || $('odalPanel').innerHTML.includes('accepted'),
+    'HPA override outcome stated explicitly');
+}
+
 // 7d) proof-structure export (the deliverable)
 await $('exportState').onclick({ currentTarget: $('exportState') });
 assert(globalThis.__smoke.downloads.includes('Scalarverse_Proof_Structure.json'), 'proof structure downloaded');
