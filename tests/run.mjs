@@ -47,6 +47,11 @@ import {
   neutralObservation, EDFP_SCHEMA_ID, EDFP_OBSERVATION_SCHEMA_ID, EDFP_DEFAULTS, STREAM_KERNELS,
 } from '../src/edfp.js';
 import {
+  deploymentVector, deploymentBrief, failureNarrative, diagnoseFailureMode,
+  normalizeSignedResidual, resolveWeights, RADV_SCHEMA_ID, RADV_DEFAULTS,
+  FAILURE_MODES,
+} from '../src/radv.js';
+import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
   base58checkEncode, base58checkDecode, p2pkhAddressFromPubkey,
@@ -1738,6 +1743,213 @@ section('worker EDFP message (fusion + chain end-to-end)');
   await handleMessage({ type: 'edfp', id: 996, observation: { schema: 'nope' } }, post);
   const err = posts.find((m) => m.type === 'error');
   assert(err && /edfp observation invalid/.test(err.error), 'an invalid observation is rejected at the worker boundary');
+}
+
+// ------------------------------------------------- RADV + fail-safe hierarchy
+section('RADV — normalization: the terms must be comparable before they are weighted');
+{
+  assert(normalizeSignedResidual(0) === 0, 'zero deviation contributes zero');
+  assert(Math.abs(normalizeSignedResidual(2) - Math.tanh(1)) < 1e-6, 'z is squashed onto (−1,1) by tanh');
+  assert(normalizeSignedResidual(50) <= 1 && normalizeSignedResidual(-50) >= -1,
+    'an extreme z is bounded (' + normalizeSignedResidual(50) + ') and therefore cannot dominate a weighted sum');
+  assert(normalizeSignedResidual(50) > 0.99, 'while still mapping near the bound rather than collapsing to a flat line');
+  assert(normalizeSignedResidual(null) === null, 'a missing residual stays missing instead of reading as zero evidence');
+  assert(normalizeSignedResidual(NaN) === null, 'a non-finite residual is not silently coerced');
+
+  // the brief's raw form vs the normalized one, on the same inputs
+  const z = 12, dcq = 0.10, li = 0.40;
+  const w = { rwd: 0.45, dcq: 0.45, topol: 0.10 };
+  const literal = w.rwd * z + w.dcq * dcq - w.topol * li;
+  const bounded = w.rwd * normalizeSignedResidual(z) + w.dcq * dcq - w.topol * li;
+  assert(literal > 5 && bounded < 1,
+    `the literal form explodes with the z-score (${literal.toFixed(2)}) while the bounded form stays in range (${bounded.toFixed(3)})`);
+  assert(w.rwd * normalizeSignedResidual(z) <= RADV_DEFAULTS.ceilings.rwdContribution + 1e-9,
+    'a saturated market term still cannot exceed its declared ceiling');
+}
+
+section('RADV — weights are adjustable, but they are not a licence');
+{
+  const base = resolveWeights({});
+  assert(Math.abs(base.effective.rwd - 0.45) < 1e-9 && Math.abs(base.effective.dcq - 0.45) < 1e-9,
+    'the recommended weighting is 50/50 across RWD and DCQ, carried through from the product RWD × DCQ');
+  assert(base.effective.topol <= 0.10 + 1e-9, 'the topology term is held to a damping coefficient by default');
+  assert(base.adjusted === false, 'the default does not trip any clamp');
+
+  const market = resolveWeights({ rwd: 0.9, dcq: 0.1, topol: 0 });
+  assert(market.adjusted === true && market.notes.length > 0,
+    'a weight that would swallow the others is clamped and REPORTED, never silently');
+  assert(market.effective.rwd <= RADV_DEFAULTS.ceilings.maxWeightShare + 1e-9,
+    'no single weight exceeds ' + (RADV_DEFAULTS.ceilings.maxWeightShare * 100) + '% of the vector');
+
+  const doubled = resolveWeights({ rwd: 0.9, dcq: 0.9, topol: 0.2 });
+  assert(Math.abs(doubled.effective.rwd - 0.45) < 1e-9,
+    'weights are shares of one unit, so scaling them all changes nothing');
+
+  const bogus = resolveWeights({ rwd: -1, dcq: 'x', topol: NaN });
+  assert(bogus.adjusted === true, 'negative/non-numeric weights are refused');
+  assert(Math.abs(bogus.effective.rwd + bogus.effective.dcq + bogus.effective.topol - 1) < 1e-6,
+    'the effective weights always sum to 1');
+  const zero = resolveWeights({ rwd: 0, dcq: 0, topol: 0 });
+  assert(zero.adjusted === true, 'all-zero weights fall back rather than producing a division by zero');
+}
+
+section('RADV — the vector is gated, not merely weighted');
+{
+  const omegaStub = { components: { locality: new Float32Array([0.5, 0.2]) }, omega: new Float32Array([0.5, 0.2]) };
+  const strongEx = executiveSummary({
+    omega: { scalar: { confidenceInterval: { confidence: 0.99 } }, ...omegaStub },
+    sih: { resolution: 2, verdict: 'supported' },
+    decision: { mode: 'POWER-LAW', oscillating: false }, cascade: { level: 'C0' },
+  });
+  const weakEx = executiveSummary({
+    omega: { scalar: { confidenceInterval: { confidence: 0.99 } }, ...omegaStub },
+    sih: { resolution: 0.05, verdict: 'ambiguous' },
+    decision: { mode: 'IROI', oscillating: false }, cascade: { level: 'C1' },
+  });
+  const fusionStub = { available: true, scalars: { hybridMean: 0.4, reordered: true } };
+  const strongRwd = { rwd: 4, signedResidual: 4, direction: 'aligned', significant: true, p: 0.0001 };
+  const weakRwd = { rwd: 0.3, signedResidual: 0.3, direction: 'aligned', significant: false, p: 0.7 };
+
+  const ready = deploymentVector({ executive: strongEx, rwd: strongRwd, fusion: fusionStub });
+  assert(ready.radv > 0.5, 'a strong run with a strong signal produces a high vector (' + ready.radv + ')');
+  assert(ready.band === 'DEPLOY' || ready.band === 'STAGE', 'and lands in a deployable band (' + ready.band + ')');
+  assert(ready.capped === false && ready.gates.clean === true, 'no gate fires on a clean run');
+
+  const unsupported = deploymentVector({ executive: weakEx, rwd: strongRwd, fusion: fusionStub });
+  assert(unsupported.capped === true, 'a weak DCQ band caps the vector');
+  assert(unsupported.band === 'STAND DOWN', 'and the band follows the gates, not the rounded number');
+  assert(/does not endorse/.test(unsupported.instruction), 'the instruction explains the gate');
+  assert(unsupported.radv <= RADV_DEFAULTS.bands.hold + 1e-9, 'the vector itself is capped, not just the label');
+
+  const noSignal = deploymentVector({ executive: strongEx, rwd: weakRwd, fusion: fusionStub });
+  assert(noSignal.capped === true, 'an insignificant market term also caps the vector');
+  assert(noSignal.radv <= RADV_DEFAULTS.bands.stage + 1e-9, 'because a deviation inside its own null is not evidence');
+
+  const missing = deploymentVector({ executive: strongEx, rwd: { rwd: null }, fusion: fusionStub });
+  assert(missing.capped === true && missing.gates.rwdAvailable === false, 'a missing RWD cannot be mistaken for a neutral one');
+
+  // weight dialing cannot override a gate
+  for (const w of [{ rwd: 10, dcq: 0, topol: 0 }, { rwd: 0, dcq: 10, topol: 0 }, { rwd: 5, dcq: 5, topol: 5 }]) {
+    const v = deploymentVector({ executive: weakEx, rwd: strongRwd, fusion: fusionStub, weights: w });
+    assert(v.band === 'STAND DOWN',
+      'no weighting produces a deployment on an unendorsed run (w=' + JSON.stringify(w) + ')');
+  }
+
+  // the sign convention is declared, and both are available
+  const asSpec = deploymentVector({ executive: strongEx, rwd: { ...strongRwd, signedResidual: -4 }, fusion: fusionStub });
+  const info = deploymentVector({ executive: strongEx, rwd: { ...strongRwd, signedResidual: -4 }, fusion: fusionStub, opts: { rwdSign: 'information' } });
+  assert(asSpec.radv < info.radv, 'anti-alignment scores lower as specified and higher under the information convention');
+  assert(/least informative/.test(asSpec.signNote), 'the specified convention states its own blind spot rather than hiding it');
+  assert(info.signConvention === 'information' && /informational debt/.test(info.signNote), 'the alternative convention is documented too');
+  assert(/not financial advice/i.test(asSpec.disclaimer), 'the vector states what it is not');
+}
+
+section('RADV — fail-safe hierarchy: the narrative is generated, not templated');
+{
+  const strongEx = { dcq: 0.35, band: 'fragile', label: 'Fragile', capped: true, caps: [{ cap: 0.35, reason: 'C2' }] };
+  const goodEx = { dcq: 0.86, band: 'supported', label: 'Well supported', capped: false, caps: [] };
+  const fusionOk = { available: true, scalars: { hybridMean: 0.4, reordered: true } };
+
+  const friction = diagnoseFailureMode({
+    executive: strongEx,
+    rwd: { rwd: 3, signedResidual: 3, significant: true, direction: 'aligned' },
+    fusion: fusionOk,
+    chain: { ran: true, insight: { actionable: false } },
+  });
+  assert(friction.key === 'AHC_FRICTION', 'a chain that ran and was blocked on an unendorsed reading is AHC friction');
+
+  const frozen = diagnoseFailureMode({
+    executive: goodEx,
+    rwd: { rwd: 3, signedResidual: 3, significant: true, direction: 'aligned' },
+    fusion: { available: true, scalars: { reordered: false, hybridMean: 0.4 } },
+    chain: { ran: true, insight: { actionable: false } },
+  });
+  assert(frozen.key === 'FROZEN_TOPOLOGY', 'a real signal that cannot reorder is the frozen-topology failure');
+
+  const none = diagnoseFailureMode({
+    executive: goodEx,
+    rwd: { rwd: 3, signedResidual: 3, significant: true, direction: 'aligned' },
+    fusion: fusionOk,
+    chain: { ran: true, insight: { actionable: true } },
+  });
+  assert(none.key === 'NONE', 'agreement is reported as agreement, not as a fifth failure');
+
+  const empty = diagnoseFailureMode({
+    executive: goodEx, rwd: { rwd: null }, fusion: null, chain: null,
+  });
+  assert(empty.key === 'NO_SIGNAL', 'an empty window is not a structural failure');
+  assert(/not a defect of the model/i.test(empty.resolvesBy), 'and the text says so explicitly');
+
+  const nar = failureNarrative({
+    executive: strongEx,
+    rwd: { rwd: 3, signedResidual: -3.2, significant: true, direction: 'anti-aligned', p: 0.001 },
+    fusion: fusionOk,
+    chain: { ran: true, insight: { actionable: false } },
+  });
+  assert(nar.parts.length === 3, 'the narrative has exactly three mandated parts');
+  assert(nar.parts[0].label === 'Best predictive signal' && nar.parts[0].heading === 'RWD direction',
+    'part 1 is the predictive signal');
+  assert(nar.parts[1].label === 'Highest confidence ceiling' && nar.parts[1].heading === 'DCQ',
+    'part 2 is the confidence ceiling');
+  assert(nar.parts[2].label === 'Structural failure point', 'part 3 is the structural failure point');
+  assert(/informational debt/i.test(nar.parts[0].text), 'the anti-aligned branch is described as debt, not as confirmation');
+  assert(nar.parts[0].value === -3.2, 'part 1 carries the actual signed residual');
+  assert(nar.parts[1].value === 0.35, 'part 2 carries the actual DCQ');
+  assert(nar.parts[2].key === 'AHC_FRICTION', 'part 3 names the actual failure mode');
+  assert(/primary actionable insight/i.test(nar.parts[2].primaryInsight), 'the conflict itself is promoted to the primary insight');
+  assert(/sample mass/.test(nar.parts[2].primaryInsight), 'and it says what would resolve it');
+  assert(/not financial advice/i.test(nar.disclaimer), 'the narrative carries the scope exclusion');
+
+  // two different failures must read differently — proof it is generated
+  const narFrozen = failureNarrative({
+    executive: goodEx,
+    rwd: { rwd: 3, signedResidual: 3, significant: true, direction: 'aligned', p: 0.001 },
+    fusion: { available: true, scalars: { reordered: false } },
+    chain: { ran: true, insight: { actionable: false } },
+  });
+  assert(narFrozen.parts[2].text !== nar.parts[2].text, 'different failure modes produce different part-3 text');
+  assert(/cluster centers/.test(narFrozen.parts[2].text), 'the frozen-topology text names the actual mechanism');
+
+  const brief = deploymentBrief({
+    executive: strongEx, rwd: { rwd: 3, signedResidual: 3, significant: true, direction: 'aligned', p: 0.01 },
+    fusion: fusionOk, chain: { ran: true, insight: { actionable: false } },
+  });
+  assert(brief.vector && brief.narrative && /NO DEPLOYMENT/.test(brief.headline), 'the brief fuses vector and narrative into one headline');
+  assert(brief.whatThisDoesNotMean.some((l) => /position size/i.test(l)), 'and refuses to be read as a position size');
+  assert(brief.whatThisDoesNotMean.some((l) => /financial advice/i.test(l)), 'or as advice');
+}
+
+section('worker + CLI: RADV rides on the EDFP result');
+{
+  const posts = [];
+  const post = (m) => posts.push(m);
+  const { handleMessage } = await import('../src/worker-core.js');
+  await handleMessage({ type: 'generate', n: 600, bits: 256, id: 997 }, post);
+  await handleMessage({ type: 'odal', baseMass: 24, seed: 4, id: 998 }, post);
+  posts.length = 0;
+  await handleMessage({
+    type: 'edfp', id: 999,
+    observation: {
+      schema: EDFP_OBSERVATION_SCHEMA_ID,
+      streams: { transactionVelocity: { value: 2.5, reference: 1 }, sentiment: { value: 75, reference: 50 } },
+    },
+    weights: { rwd: 0.6, dcq: 0.3, topol: 0.1 },
+  }, post);
+  const res = posts.find((m) => m.type === 'result');
+  assert(res && res.brief && res.brief.schema === RADV_SCHEMA_ID, 'the worker returns a RADV brief');
+  assert(typeof res.brief.vector.radv === 'number', 'with a numeric vector');
+  assert(res.brief.narrative.parts.length === 3, 'and the three-part narrative');
+  assert(Math.abs(res.brief.vector.weights.rwd - 0.6) < 1e-9, 'operator weights are honoured');
+  assert(/financial advice/i.test(res.brief.whatThisDoesNotMean.join(' ')), 'scope exclusions survive the worker boundary');
+  assert(res.rwd.signedResidual !== undefined, 'the signed residual is exported, not just its magnitude');
+
+  posts.length = 0;
+  await handleMessage({
+    type: 'edfp', id: 1000, radv: false,
+    observation: { schema: EDFP_OBSERVATION_SCHEMA_ID, streams: { sentiment: { value: 60, reference: 50 } } },
+  }, post);
+  const noBrief = posts.find((m) => m.type === 'result');
+  assert(noBrief && noBrief.brief === null, 'the brief can be suppressed for callers that only want the fusion');
 }
 
 

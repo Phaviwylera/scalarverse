@@ -600,8 +600,11 @@ export function realWorldDeviation({ fusion, kinematicLocality, positions, opts 
     schema: EDFP_SCHEMA_ID,
     available: true,
     rwd: Number(z.toFixed(4)),
+    /** SIGNED. Positive: external activity confirms the interior. Negative:
+     *  activity drains where the model places the mass (informational debt). */
+    signedResidual: Number(z.toFixed(4)),
     alignment: Number(observed.toFixed(6)),
-    direction: z > 0 ? 'aligned' : 'anti-aligned',
+    direction: z > 0.05 ? 'aligned' : z < -0.05 ? 'anti-aligned' : 'neutral',
     meanResidual: Number(meanResidual(kinematicLocality, liH, n).toFixed(6)),
     meanAbsResidual: Number(meanAbs.toFixed(6)),
     nullMean: Number(mStar.toFixed(6)),

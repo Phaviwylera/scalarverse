@@ -256,6 +256,41 @@ deviation before anything is called actionable. In the measured run the fusion
 was 3σ and material, and the chain still refused: the DCQ band did not endorse
 the finding.
 
+## Terminal output — RADV and the fail-safe hierarchy
+
+The last layer turns the state into one number and, when the number and the
+evidence disagree, a three-part account of why ([`docs/RADV.md`](docs/RADV.md)).
+
+```
+RADV = w_RWD·tanh(z/2) + w_DCQ·DCQ − w_Topol·LI_Hybrid     (then gated)
+```
+
+The specified raw form is a z-score with a rounding error: at the brief's own
+weights a z of 3 contributes 1.35 while DCQ and topology together contribute
+0.39. Every term is normalized first, weights are shares of one unit, and the
+z-term is squashed by `tanh` so one noisy window cannot outvote the system.
+Recommended initial weighting is **0.45 / 0.45 / 0.10** — the 50/50 that
+maximizes RWD × DCQ, with topology held to damping because `LI_Hybrid` is *high*
+at the dense core, the opposite of the boundary under study.
+
+Weights are adjustable, but they are not a licence: no weighting produces a
+DEPLOY band while the evidence gates are closed. Requesting `(10, 0, 0)` yields
+`(0.70, 0.15, 0.15)` — water-filled, and the adjustment is reported rather than
+applied silently.
+
+The **Fail-Safe Hierarchy** fixes the narrative shape: predictive signal (RWD
+direction), confidence ceiling (DCQ), structural failure point. The third part
+is *diagnosed* — `FROZEN_TOPOLOGY`, `AHC_FRICTION`, `NO_SIGNAL`, `NONE` — so
+different failures read differently, and the conflict itself is promoted to the
+primary actionable insight.
+
+```bash
+node src/atf-cli.js --n 3000 --mass 100 --radv
+```
+
+Measured: raw 0.56 ("STAGE" by arithmetic) gated to 0.10 ("STAND DOWN" by
+evidence). The gap between those two readings is the deliverable.
+
 ## The deliverable: proof structure, not dashboard
 
 **Export proof structure (Ω + SIH)** writes `Scalarverse_Proof_Structure.json`
@@ -362,6 +397,7 @@ src/iroi.js             Pareto selector + minimal perturbation hypotheses
 src/arbiter.js          Mode Arbiter Unit + cascading falsification
 src/odal.js             DCQ executive metric + Heuristic Proxy Agent
 src/edfp.js             T_Eco fusion, hybrid Locality Index, RWD, AHC chain
+src/radv.js             deployment vector + fail-safe hierarchy narrative
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -387,6 +423,7 @@ docs/IROI.md            Pareto selector, power-law gate, IROI cost model
 docs/ARBITER.md         mode decision matrix, damping, cascade, risk brief
 docs/ODAL.md            DCQ aggregation, caps, HPA flowchart, target list
 docs/EDFP.md            T_Eco transform, permutation-anchored RWD, AHC loop
+docs/RADV.md            vector normalization, weight ceilings, failure modes
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
 docs/DEFENSIVE_HARDENING.md  weak-key risk classes + mitigations

@@ -118,6 +118,16 @@
     <input id="edfpVol" class="input" type="text" inputmode="decimal" value="1.8" placeholder="oracle vol ÷ baseline">
   </div>
   <div class="coord" style="margin-top:5px">velocity and volatility are ratios to the operator's own trailing baseline; sentiment is a 0–100 index centred on 50. Aggregates only — no address, balance or holder is accepted here.</div>
+  <div class="findrow" style="margin-top:6px">
+    <input id="radvWr" class="input" type="text" inputmode="decimal" value="0.45" placeholder="w_RWD">
+    <input id="radvWd" class="input" type="text" inputmode="decimal" value="0.45" placeholder="w_DCQ">
+    <input id="radvWt" class="input" type="text" inputmode="decimal" value="0.10" placeholder="w_Topol">
+  </div>
+  <select id="radvSign" class="input" style="width:100%;margin-top:6px">
+    <option value="as-specified">RWD sign: as specified (alignment scores up)</option>
+    <option value="information">RWD sign: information (informational debt scores up)</option>
+  </select>
+  <div class="coord" style="margin-top:5px">weights are shares of one unit, normalized and bounded — no weighting can produce a DEPLOY vector while the DCQ band does not endorse the run.</div>
   <button id="edfpBtn" class="btn primary" style="width:100%;margin-top:8px">Fuse external streams</button>
   <div id="edfpPanel"></div>
   <div class="divider"></div>
