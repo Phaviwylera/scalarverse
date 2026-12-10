@@ -505,6 +505,37 @@ computation still runs; the framing does not. Its declared non-use is hoisted
 above **every** return path, including the sample-free one, because a window
 without its non-use is a window someone will use.
 
+## Deviating, and not deviating — the override ledger
+
+An operator will sometimes want to run outside a default, and a system that
+cannot record that is a system that gets bypassed silently. So deviations are
+first-class ([`docs/OVERRIDE.md`](docs/OVERRIDE.md)) — but the split is data,
+not discretion:
+
+| Can be overridden | Cannot |
+|---|---|
+| operator attestation, the VPC volatility gate, the DSM confidence floor — each **scoped, attributable, expiring, and costed** | the aggregate-only boundary (**E08**), the zero-sum finding (**M07**), and `checkIntent()` itself |
+
+The distinction is not severity. E08 says *"the system cannot see individual
+wallets"* — a statement about **the instrument**. An override is a decision about
+what may be *done*, never about what has been *observed*. **It can suppress a
+label; it cannot supply the data.** A refused deviation still gets a ledger entry,
+because the attempt is what the audit needs to see, and the CAH now accepts the
+ledger: an attempted structural override **caps** the reported trust and is named
+in the note. The bypass cannot hide inside the audit.
+
+**`ProxySignal = TSW × (Conf_S / Var_TSF)` was not implemented**, for two reasons
+that are checkable rather than rhetorical. `Conf_S` and `Var_TSF` are both
+run-level scalars, so their ratio is a **positive constant** — making
+ProxySignal a monotone rescaling of the window: the same information under a
+larger number, bypassing the intent check by *renaming* rather than by computing.
+And with variance in the denominator the quantity is **unbounded**: an interval
+that collapses toward a point yields an *infinite* demand metric, rewarding
+exactly the overconfidence the register exists to catch.
+
+`utilityFraming()` replaces it: an artefact that states, on itself, what the
+record has *not* established.
+
 ## Institutionalising it — the CAH endpoint and the operator lexicon
 
 Two artefacts turn the discipline into something an institution can hold.
@@ -747,6 +778,7 @@ src/cah.js              compliance hook: T_score as a conjunction + drift
 src/cah-server.js       the /audit HTTP endpoint (/schema, /health)
 src/his.js              the closed lexicon + its own drift test
 src/tsw.js              Scalar Target Window: SA, tightening, intent check
+src/override.js         operational override ledger + utility framing
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -785,6 +817,7 @@ docs/COVENANT.md        twelve articles, three reconciled mandates, the narrativ
 docs/CAH.md             the external verification contract and its trust rule
 docs/HIS.md             the mandatory four-term operator lexicon
 docs/TSW.md             sensitivity map, ERR-budgeted tightening, the window
+docs/OVERRIDE.md        deviations: overridable, structural, and the ledger
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
