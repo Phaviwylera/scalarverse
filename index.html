@@ -99,6 +99,15 @@
   <div id="iroiCandidates"></div>
   <div id="iroiTests"></div>
   <div class="divider"></div>
+  <div class="eyebrow">Mode Arbiter · MAU</div>
+  <p class="sub" style="margin-top:6px">Arbitrates between <b>Power-Law</b> (the resolution curve is predictive) and <b>IROI</b> (it is not). Switching is <b>damped</b>: a mode change needs two consecutive agreeing cycles and a minimum dwell, and a machine that still oscillates locks and asks for calibration instead of flipping again. Spec: <b>docs/ARBITER.md</b>.</p>
+  <button id="arbiterBtn" class="btn primary" style="width:100%;margin-top:8px">Run arbiter cycle</button>
+  <div class="statrow" style="margin-top:9px"><span>Mode</span><strong class="accent" id="arbiterMode">—</strong></div>
+  <div class="statrow"><span>Proposed</span><strong id="arbiterProposed">—</strong></div>
+  <div class="statrow"><span>Cascade</span><strong id="arbiterCascade">—</strong></div>
+  <div class="sub" id="arbiterLog" style="margin-top:6px">No cycle on record.</div>
+  <div id="arbiterDetail"></div>
+  <div class="divider"></div>
   <div class="eyebrow">Boundary probes · 𝓜</div>
   <p class="sub" style="margin-top:6px">Synthetic probe scalars whose projections land in the sparsest regions — the boundary condition of the manifold. Probes are not sample stars: no signing, no key material.</p>
   <div class="findrow" style="margin-top:8px"><input id="probeCount" class="input" type="text" inputmode="numeric" value="24" placeholder="probe count"><button id="probeBtn" class="btn primary">Generate probes</button></div>

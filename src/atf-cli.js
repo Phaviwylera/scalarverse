@@ -22,6 +22,7 @@ import { randomScalars } from './population.js';
 import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS } from './mse.js';
 import { evaluateATF, ATF_SCHEMA_ID, ATF_THRESHOLDS, assertTransition, commitSequence } from './atf.js';
 import { selectParetoCandidates, generatePerturbations } from './iroi.js';
+import { arbitrate, findHWI, cascade, deviationTest } from './arbiter.js';
 
 const argv = process.argv.slice(2);
 const arg = (name, dflt) => {
@@ -147,6 +148,40 @@ if (flag('iroi')) {
     console.log(`      falsifier: ${p.falsifier}`);
   }
   console.log('\n  excluded (moving the goalposts, not the evidence): ' + pert.excluded.params.join(', '));
+}
+
+if (flag('arbiter')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[ARBITER] Mode Arbiter Unit');
+  const sel = selectParetoCandidates({ omega, positions, model, count: 12 });
+  const pert = generatePerturbations({ positions, luminosity, bits, model, n, baseMass: mass, seed });
+  const ciLevel = ci ? ci.confidence : 0;
+  const decision = arbitrate({ measurement: { powerLaw: pert.powerLaw, ciLevel, verdict: pert.baseline.verdictLabel } });
+  const A = Float32Array.from(sel.candidates.map((c) => c.objectives.A_infoYield));
+  const B = Float32Array.from(sel.candidates.map((c) => c.objectives.B_coverage));
+  const hwi = findHWI({ selection: sel, fieldInfoYield: A, fieldCoverage: B });
+  let dev = null;
+  if (decision.mode === 'IROI' && hwi.count === 0 && ciLevel >= 0.90) {
+    dev = deviationTest({ positions, luminosity, model, seed });
+  }
+  const cas = cascade({ mode: decision.mode, hwi, ciLevel, deviation: dev });
+  console.log(`  gate     : reliable=${decision.gate.reliable}${decision.gate.reasons.length ? ' — ' + decision.gate.reasons.join('; ') : ''}`);
+  console.log(`  proposed : ${decision.proposed}`);
+  console.log(`  mode     : ${decision.mode}${decision.turnover ? ' (SWITCHED)' : ''}`);
+  console.log(`  log      : ${decision.log[0]}`);
+  if (decision.deviation) console.log(`  deviation: logged — IROI carries a standing departure from the predictive model`);
+  console.log(`  HWI      : ${hwi.count} point(s) above the operational threshold`);
+  if (dev) console.log(`  C1 test  : excess ${dev.excess.toFixed(2)} CI widths → ${dev.fragile ? 'FRAGILE' : 'survives'}`);
+  console.log(`  cascade  : ${cas.level} — ${cas.steps.map((s) => s.level + ':' + s.outcome).join(' → ')}`);
+  if (cas.brief) {
+    console.log('\n  DEFENSIVE RISK BRIEF');
+    for (const a of cas.brief.assumptionsAtRisk) {
+      console.log(`   · ${a.assumption}`);
+      console.log(`     verify: ${a.verify}`);
+    }
+    console.log(`   refused: ${cas.brief.refused.request}`);
+    console.log(`   because: ${cas.brief.refused.reason}`);
+  }
 }
 
 if (flag('json')) {

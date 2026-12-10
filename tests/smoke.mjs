@@ -203,6 +203,18 @@ assert($('iroiTests').innerHTML.includes('Next tests'), 'next-test prescriptions
 assert($('iroiTests').innerHTML.includes('falsifier'), 'every prescription carries a falsifier');
 assert($('iroiBtn').disabled === false, 'IROI button re-enabled');
 
+// 7c4) Mode Arbiter (MAU) + cascading falsification
+console.log('\n== DOM smoke: Mode Arbiter (MAU)');
+await $('arbiterBtn').onclick({ currentTarget: $('arbiterBtn') });
+assert(['POWER-LAW', 'IROI'].includes($('arbiterMode').textContent.split(' ')[0]), 'arbiter committed a mode: ' + $('arbiterMode').textContent);
+assert(['C0', 'C1', 'C2'].includes($('arbiterCascade').textContent), 'cascade level rendered: ' + $('arbiterCascade').textContent);
+assert($('arbiterLog').innerHTML.includes('·'), 'arbiter log rendered');
+assert($('arbiterDetail').innerHTML.includes('HWI'), 'HWI evaluation reported');
+assert($('arbiterBtn').disabled === false, 'arbiter button re-enabled');
+// a second cycle must reuse the history rather than cold-starting
+await $('arbiterBtn').onclick({ currentTarget: $('arbiterBtn') });
+assert($('arbiterLog').innerHTML.includes('holding') || $('arbiterLog').innerHTML.includes('pending') || $('arbiterLog').innerHTML.includes('deferred') || $('arbiterLog').innerHTML.includes('switched'), 'second cycle uses arbiter history: ' + $('arbiterLog').textContent.replace(/\s+/g, ' ').slice(0, 60));
+
 // 7d) proof-structure export (the deliverable)
 await $('exportState').onclick({ currentTarget: $('exportState') });
 assert(globalThis.__smoke.downloads.includes('Scalarverse_Proof_Structure.json'), 'proof structure downloaded');

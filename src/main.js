@@ -487,6 +487,12 @@ const ui = initUI({
   onExportAll: exportAll,
   onExportReadiness: exportReadiness,
   onExportState: exportProofStructure,
+  onArbiter: async () => {
+    if (!scalarWords) { ui.toast('Generate a manifold first'); return null; }
+    const res = await callWorker({ type: 'arbiter', baseMass: 100, count: 12 });
+    ui.toast('Arbiter: ' + res.decision.mode + ' · cascade ' + res.cascade.level);
+    return res;
+  },
   onIroi: async (baseMass) => {
     if (!scalarWords) { ui.toast('Generate a manifold first'); return null; }
     const res = await callWorker({ type: 'iroi', baseMass, count: 8 });

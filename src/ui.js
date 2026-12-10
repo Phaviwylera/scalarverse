@@ -202,6 +202,23 @@ export function initUI(handlers) {
     }
   });
 
+  // --- Mode Arbiter (MAU) + cascading falsification --------------------
+  $('arbiterBtn').onclick = async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = '⟳ Arbitrating…';
+    $('arbiterLog').textContent = 'Measuring the resolution curve, selecting the frontier, arbitrating…';
+    try {
+      const res = await handlers.onArbiter();
+      if (res) api.showArbiter(res);
+    } catch (err) {
+      console.error(err);
+      toast('Arbiter failed: ' + (err && err.message || err));
+    }
+    btn.disabled = false;
+    btn.textContent = 'Run arbiter cycle';
+  };
+
   // --- IROI (investigate protocol) -------------------------------------
   $('iroiBtn').onclick = async (e) => {
     const raw = $('iroiMass').value.replace(/[,_\s]/g, '');
@@ -482,6 +499,31 @@ export function initUI(handlers) {
         row('power φ', (100 * res.power).toFixed(2) + '%') +
         row('boundary share not reproduced', (100 * res.nullFraction).toFixed(1) + '%') +
         `<div class="coord">Ω̄ baseline ${res.baseline.Omega.toFixed(5)} · injected ${res.gapfill.injected} probes (${res.gapfill.attempted} candidates) · ${res.baseline.subsampled ? 'subsampled to ' + formatGrouped(BigInt(res.baseline.samplePoints)) : formatGrouped(BigInt(res.baseline.samplePoints)) + ' points'} · seed ${res.seed}</div>`;
+    },
+    showArbiter(res) {
+      const d = res.decision, cas = res.cascade;
+      $('arbiterMode').textContent = d.mode + (d.turnover ? ' · switched' : '');
+      $('arbiterProposed').textContent = d.proposed + (d.oscillating ? ' · oscillating' : '');
+      $('arbiterCascade').textContent = cas.level;
+      $('arbiterLog').innerHTML = d.log.map((l) => '· ' + l).join('<br>');
+      const parts = [];
+      if (d.deviation) {
+        parts.push('<div class="coord" style="margin-top:7px;color:#ffb86b">Deviation from the predictive model logged: ' +
+          d.deviation.reasons.map((r) => r.replace(/</g, '&lt;')).join('; ') + '</div>');
+      }
+      parts.push(`<div class="coord" style="margin-top:7px">HWI: <b>${res.hwi ? res.hwi.count : 0}</b> point(s) clear the operational threshold (infoYield ≥ ${res.hwi ? res.hwi.bars.infoYield.toFixed(2) : '—'}, coverage ≥ ${res.hwi ? res.hwi.bars.coverage.toFixed(2) : '—'})</div>`);
+      if (res.deviation) {
+        parts.push(`<div class="coord">C1 deviation test: adversarial excess <b>${res.deviation.excess.toFixed(2)}</b> CI widths (null ${res.deviation.nullControl.deltaWidths.toFixed(2)}) → ${res.deviation.fragile ? 'FRAGILE' : 'survives'}</div>`);
+      }
+      if (cas.brief) {
+        parts.push('<div class="signout" style="display:block;margin-top:8px"><b style="color:#ffd58a">DEFENSIVE RISK BRIEF</b>');
+        for (const a of cas.brief.assumptionsAtRisk) {
+          parts.push(`<div style="margin-top:6px"><b>${a.assumption}</b><br>${a.atRisk}<br><span style="color:#7ee7ff">verify:</span> ${a.verify}</div>`);
+        }
+        parts.push(`<div class="coord" style="margin-top:7px;color:#ffb86b">Refused: ${cas.brief.refused.request}<br>${cas.brief.refused.reason}</div>`);
+        parts.push(`<div class="coord" style="margin-top:6px">${cas.brief.disclaimer}</div></div>`);
+      }
+      $('arbiterDetail').innerHTML = parts.join('');
     },
     showIroi(res) {
       const sel = res.selection, pert = res.perturbations;

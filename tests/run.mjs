@@ -35,6 +35,10 @@ import {
   costUnits, generatePerturbations, IROI_SCHEMA_ID, RULE_PARAMS,
 } from '../src/iroi.js';
 import {
+  arbitrate, lawGate, findHWI, deviationTest, adversarialPoints, cascade,
+  ARBITER_DEFAULTS, ARBITER_SCHEMA_ID, ARBITER_MODES, CASCADE_LEVELS,
+} from '../src/arbiter.js';
+import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
   base58checkEncode, base58checkDecode, p2pkhAddressFromPubkey,
@@ -1190,6 +1194,157 @@ section('worker responsiveness — generate must yield (regression: stuck "Deriv
   const oB = computeOmega({ positions: pts, luminosity: lum, bins: 8, k: 8, rk: syncK });
   assert(oA.omega.every((v, i) => v === oB.omega[i]), 'Ω reuses a precomputed kNN without changing');
 }
+
+// ------------------------------------------- ARBITER: MAU + cascade
+section('MAU — gate and HWI definition');
+{
+  const good = lawGate({ r2: 0.95, beta: 0.8, monotonicity: 1, n: 3 });
+  assert(good.reliable && good.reasons.length === 0, 'law gate passes a well-formed curve');
+  const cases = [
+    [{ r2: 0.5, beta: 0.8, monotonicity: 1, n: 3 }, 'R²'],
+    [{ r2: 0.95, beta: -0.1, monotonicity: 1, n: 3 }, 'β'],
+    [{ r2: 0.95, beta: 0.8, monotonicity: 0.5, n: 3 }, 'monotonicity'],
+    [{ r2: 0.95, beta: 0.8, monotonicity: 1, n: 2 }, 'ladder'],
+  ];
+  for (const [law, needle] of cases) {
+    const g = lawGate(law);
+    assert(!g.reliable && g.reasons.some((r) => r.includes(needle)), 'gate rejects on ' + needle);
+  }
+
+  const n = 100;
+  const A = new Float32Array(n), Bv = new Float32Array(n);
+  for (let i = 0; i < n; i++) { A[i] = i / n; Bv[i] = i / n; }
+  const cands = [
+    { rank: 1, index: 1, objectives: { A_infoYield: 0.99, B_coverage: 0.99 } },
+    { rank: 2, index: 2, objectives: { A_infoYield: 0.99, B_coverage: 0.05 } },
+    { rank: 3, index: 3, objectives: { A_infoYield: 0.10, B_coverage: 0.99 } },
+    { rank: 4, index: 4, objectives: { A_infoYield: 0.20, B_coverage: 0.20 } },
+  ];
+  const hwi = findHWI({ selection: { candidates: cands }, fieldInfoYield: A, fieldCoverage: Bv, opts: { hwiQuantile: 0.9, minCoverageQuantile: 0.5 } });
+  assert(hwi.count === 1 && hwi.points[0].index === 1, 'HWI requires both bars, not either (got ' + hwi.count + ')');
+  assert(hwi.bars.infoYield > 0.85 && hwi.bars.coverage > 0.45, 'HWI thresholds derived from the field quantiles');
+}
+
+section('MAU — damped mode switching (no oscillation)');
+{
+  const ok = (v) => ({ powerLaw: { r2: v ? 0.95 : 0.3, beta: v ? 0.8 : -0.2, monotonicity: v ? 1 : 0.5, n: 3 } });
+
+  const first = arbitrate({ measurement: ok(false) });
+  assert(first.mode === 'IROI' && first.turnover === false, 'cold start adopts the proposal without a "switch"');
+  assert(first.deviation && first.deviation.logged, 'IROI cold start logs the deviation from the predictive model');
+
+  let h = first.history;
+  const one = arbitrate({ measurement: ok(true), history: h });
+  assert(one.mode === 'IROI' && one.turnover === false, 'one agreeing cycle does not flip the mode');
+  assert(one.streak === 1, 'streak counted');
+  h = one.history;
+  const two = arbitrate({ measurement: ok(true), history: h });
+  assert(two.mode === 'IROI', 'dwell protects the committed mode (2 cycles)');
+
+  let hist = arbitrate({ measurement: ok(false) }).history;
+  let flips = 0;
+  for (let i = 0; i < 20; i++) {
+    const r = arbitrate({ measurement: ok(i % 2 === 0), history: hist });
+    hist = r.history;
+    if (r.turnover) flips++;
+  }
+  assert(flips === 0, 'per-cycle alternation never commits a switch (flips=' + flips + ')');
+
+  let h2 = arbitrate({ measurement: ok(true) }).history;
+  let switchedAt = -1;
+  for (let i = 0; i < 8; i++) {
+    const r = arbitrate({ measurement: ok(false), history: h2 });
+    h2 = r.history;
+    if (r.turnover) { switchedAt = i; break; }
+  }
+  assert(switchedAt >= 0, 'a sustained regime change does commit a switch');
+  assert(h2[h2.length - 1].mode === 'IROI', 'committed mode follows the sustained signal');
+
+  const lk = (() => {
+    let hist3 = arbitrate({ measurement: ok(true) }).history;
+    const block = [];
+    for (let i = 0; i < 24; i++) block.push(Math.floor(i / 2) % 2 === 0);
+    let locked = 0, flips3 = 0;
+    for (const v of block) {
+      const r = arbitrate({ measurement: ok(v), history: hist3 });
+      hist3 = r.history;
+      if (r.oscillating) locked++;
+      if (r.turnover) flips3++;
+    }
+    return { locked, flips3 };
+  })();
+  assert(lk.locked > 0, 'fast oscillation engages the LOCK (' + lk.locked + ' cycles)');
+  assert(lk.flips3 <= 3, 'lock caps the number of switches (' + lk.flips3 + ')');
+  assert(ARBITER_MODES.join(',') === 'POWER-LAW,IROI', 'exactly two modes');
+}
+
+section('MAU — cascading falsification');
+{
+  const model = defaultModel();
+  const n = 1500;
+  const rnd = lcg(13);
+  const positions = new Float32Array(n * 3);
+  const luminosity = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const sc = BigInt(Math.floor(rnd() * 1e15)) + 1n;
+    const p = pointFromScalar(sc, 256, model);
+    positions[i * 3] = p.x; positions[i * 3 + 1] = p.y; positions[i * 3 + 2] = p.z;
+    luminosity[i] = p.wealth;
+  }
+
+  const adv = adversarialPoints(model);
+  assert(adv.length > 0 && adv.every((p) => p.kind), 'adversarial injection points are labelled');
+  assert(adv.some((p) => p.kind === 'void-interior'), 'void interiors included (projection excludes them by construction)');
+  assert(adv.some((p) => p.kind === 'manifold-corner'), 'manifold corners included');
+
+  const dev = deviationTest({ positions, luminosity, model, seed: 5 });
+  assert(dev.injected === Math.round(n * ARBITER_DEFAULTS.adversarialFraction), 'injection mass is a fraction of the sample, not a toy count');
+  assert(dev.nullControl && dev.nullControl.injected === dev.injected, 'equal-mass interior null control present');
+  assert(Math.abs(dev.excess - (dev.deltaWidths - dev.nullControl.deltaWidths)) < 1e-12, 'excess = adversarial − null');
+  assert(typeof dev.fragile === 'boolean', 'fragility is decided, not assumed');
+  const dev2 = deviationTest({ positions, luminosity, model, seed: 5 });
+  assert(dev2.delta === dev.delta, 'deviation test deterministic per seed');
+
+  const hwiNone = { count: 0, bars: { infoYield: 1, coverage: 0.5 } };
+  const c0 = cascade({ mode: 'IROI', hwi: { count: 2, bars: { infoYield: 1, coverage: 0.5 } }, ciLevel: 0.95 });
+  assert(c0.level === 'C0' && c0.escalated === false && c0.brief === null, 'C0 when HWI is present');
+  const na = cascade({ mode: 'POWER-LAW', hwi: hwiNone, ciLevel: 0.99 });
+  assert(na.level === 'C0' && na.escalated === false, 'cascade not applicable outside IROI');
+  const weak = cascade({ mode: 'IROI', hwi: hwiNone, ciLevel: 0.5 });
+  assert(weak.level === 'C2' && weak.escalated, 'weak CI escalates directly to C2');
+  assert(weak.steps.some((s) => s.level === 'C1' && s.outcome === 'skipped'), 'C1 is recorded as skipped, not silently omitted');
+  const fragileBrief = cascade({ mode: 'IROI', hwi: hwiNone, ciLevel: 0.99, deviation: { fragile: true, interpretation: 'x' } });
+  assert(fragileBrief.level === 'C2' && fragileBrief.brief, 'fragile deviation escalates to C2 with a brief');
+  const held = cascade({ mode: 'IROI', hwi: hwiNone, ciLevel: 0.99, deviation: { fragile: false, interpretation: 'x' } });
+  assert(held.level === 'C1' && held.brief === null, 'survived deviation holds at C1');
+
+  const b = fragileBrief.brief;
+  assert(b.assumptionsAtRisk.length >= 3, 'brief enumerates the assumptions at risk');
+  assert(b.assumptionsAtRisk.every((a) => a.verify), 'every assumption carries a way to verify it');
+  assert(b.refused && /no externally supplied points/i.test(b.refused.reason), 'brief records the refusal of external seed injection');
+  assert(/not financial risk/i.test(b.disclaimer), 'brief is scoped to model assumptions');
+  assert(Object.keys(CASCADE_LEVELS).length === 3, 'three cascade levels defined');
+}
+
+section('worker arbiter message (MAU end-to-end)');
+{
+  const posts = [];
+  const post = (m) => posts.push(m);
+  const { handleMessage } = await import('../src/worker-core.js');
+  await handleMessage({ type: 'generate', n: 900, bits: 256, id: 981 }, post);
+  posts.length = 0;
+  await handleMessage({ type: 'arbiter', baseMass: 32, count: 8, seed: 4, id: 982 }, post);
+  const res = posts.find((m) => m.type === 'result');
+  assert(res && res.decision, 'arbiter message returns a decision');
+  assert(ARBITER_MODES.includes(res.decision.mode), 'mode is one of the two');
+  assert(res.cascade && CASCADE_LEVELS[res.cascade.level], 'cascade level is valid');
+  assert(res.hwi && typeof res.hwi.count === 'number', 'HWI evaluated');
+  posts.length = 0;
+  await handleMessage({ type: 'arbiter', baseMass: 32, count: 8, seed: 4, id: 983 }, post);
+  const res2 = posts.find((m) => m.type === 'result');
+  assert(res2.decision.log.length > 0, 'worker keeps arbiter history across cycles (' + res2.decision.log[0] + ')');
+}
+
 
 // ---------------------------------------------------------------- benchmark
 section('derivation benchmark');
