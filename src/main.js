@@ -18,6 +18,7 @@ import { handleMessage } from './worker-core.js';
 import { auditScalar, derivePhraseKeys, scorePhrase } from './audit.js';
 import { buildProofStructure } from './proof.js';
 import { revealRange, locateDistance, locateSummary } from './locate.js';
+import { parseEthAddress } from './derivation.js';
 import { ATF_STATES, assertTransition, commitSequence } from './atf.js';
 
 const canvas = document.getElementById('universe');
@@ -720,8 +721,25 @@ const ui = initUI({
   },
   onLookupAddress: async (address) => {
     const a = String(address || '').trim();
-    const isEth = /^0x[0-9a-fA-F]{40}$/.test(a);
+    // EIP-55: a mixed-case Ethereum address asserts a checksum in its casing.
+    // Accepting a wrong case would resolve a typo to a different wallet, so it
+    // is refused with the offending position rather than passed to the scan.
+    const ethParsed = /^0x/i.test(a) ? parseEthAddress(a) : null;
+    const isEth = !!(ethParsed && ethParsed.ok);
     const isBtc = /^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$/.test(a);
+    if (ethParsed && !ethParsed.ok) {
+      ui.toast(ethParsed.status === 'malformed'
+        ? 'Ethereum addresses are 0x followed by 40 hex characters'
+        : 'Checksum mismatch — that address has a typo');
+      return {
+        invalid: true,
+        found: false,
+        status: ethParsed.status,
+        canonical: ethParsed.canonical,
+        errors: ethParsed.errors,
+        checksummed: false,
+      };
+    }
     if (!isEth && !isBtc) {
       ui.toast('Enter a valid Ethereum (0x…) or Bitcoin (1…) address');
       return { invalid: true, found: false };
@@ -745,7 +763,15 @@ const ui = initUI({
       placeMarker(p.x, p.y, p.z);
       const summary = locateSummary(res.index, reveal);
       ui.toast('Located star #' + formatGrouped(BigInt(res.index + 1)));
-      return { ...res, reveal, locateSummary: summary.text };
+      // Say which of the three states the supplied address was in. A lowercase
+      // match is valid but carries no checksum, and that is worth one line so
+      // the operator knows the typo-protection did not run.
+      const checksumNote = ethParsed
+        ? (ethParsed.checksummed
+          ? 'checksum: EIP-55 valid'
+          : 'checksum: none asserted (' + ethParsed.status + ') — casing did not protect this lookup')
+        : null;
+      return { ...res, reveal, locateSummary: summary.text, checksumNote, checksummed: !!(ethParsed && ethParsed.checksummed) };
     }
     return res;
   },

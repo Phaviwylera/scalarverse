@@ -5,7 +5,7 @@
  */
 import { sha256, keccak_256, ripemd160, toHex, fromHex } from '../src/hashes.js';
 import { getPublicKey, publicKeyPoint, isOnCurve, GX, GY, N, isWithinKeyRange } from '../src/secp256k1.js';
-import { deriveWallet, scalarHash16, scalarHex } from '../src/derivation.js';
+import { deriveWallet, scalarHash16, scalarHex, toChecksumAddress, parseEthAddress } from '../src/derivation.js';
 import { pointFromScalar, defaultModel, aggregatePerDot, weightSum } from '../src/keyspace.js';
 import { buildWalletTxt, buildDumpJson, WALLET_TXT_FIELDS, DUMP_SCHEMA_ID } from '../src/export.js';
 import { applyAggregates, AGGREGATE_SCHEMA_ID, makeFallbackPayload, validateAggregatePayload } from '../src/adapter.js';
@@ -2839,6 +2839,77 @@ section('MVN — three sentences, none of them unbacked');
   twoSentence.sentences.pop();
   assert(verifyCovenant({ mvn: twoSentence }).some((e) => /exactly 3 sentences/.test(e)),
     'a two-sentence narrative is rejected');
+}
+
+// ------------------------------- EIP-55 address casing is a checksum, not style
+section('EIP-55 — casing carries a checksum, and a wrong one is refused');
+{
+  // The four published EIP-55 test vectors. If the checksum algorithm is wrong
+  // in any way, at least one of these four fails.
+  const vectors = [
+    '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed',
+    '0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359',
+    '0xdbF03B407c01E7cD3CBea99509d93f8DDDC8C6FB',
+    '0xD1220A0cf47c7B9Be7A2E6BA89F429762e7b9aDb',
+  ];
+  for (const v of vectors) {
+    const parsed = parseEthAddress(v);
+    assert(parsed.ok && parsed.checksummed, 'EIP-55 vector accepts and reports checksummed: ' + v.slice(0, 12) + '…');
+    assert(parsed.canonical === v, 'and re-encodes to itself (the checksum is stable): ' + v.slice(0, 12) + '…');
+  }
+
+  // The address from the report. Lowercase chars are identical; the CASE is
+  // what was wrong, and the canonical form must reproduce exactly.
+  const reported = '0x05e3e2fff72f9b58259f1eb459d5fb0c70554cdb';
+  const canonical = '0x05e3E2FfF72f9b58259f1EB459D5FB0c70554Cdb';
+  const p = parseEthAddress(reported);
+  assert(p.canonical === canonical, 'lowercased input re-encodes to the expected EIP-55 form');
+  assert(p.checksummed === false, 'lowercase asserts no checksum, so none is claimed');
+  assert(p.ok === true, 'but it is still a valid address — it identifies the same account');
+
+  // The three states are distinct and must never be collapsed.
+  assert(parseEthAddress(canonical).checksummed === true, 'correct mixed case = checksummed');
+  assert(parseEthAddress(canonical.toUpperCase().replace('0X', '0x')).checksummed === false,
+    'ALL-UPPER asserts no checksum either (EIP-55 only checksums mixed case)');
+  assert(parseEthAddress(canonical.toUpperCase().replace('0X', '0x')).ok === true, 'and is still valid');
+
+  // One wrong capital is a checksum failure, and it says WHERE. Flip the CASE
+  // of a letter: flipping a digit would change the address, not its casing.
+  const flipCase = (a) => {
+    const i = a.split('').findIndex((c, k) => k > 1 && /[a-fA-F]/.test(c));
+    return a.slice(0, i) + (a[i] === a[i].toUpperCase() ? a[i].toLowerCase() : a[i].toUpperCase()) + a.slice(i + 1);
+  };
+  const typo = flipCase(canonical);
+  assert(typo.toLowerCase() === canonical.toLowerCase(), 'the typo differs only in casing');
+  const bad = parseEthAddress(typo);
+  assert(bad.ok === false, 'a single wrong capital is refused: ' + typo.slice(-2));
+  assert(bad.status === 'mixed case with an invalid checksum', 'and classified as a checksum failure');
+  assert(/position \d+/.test(bad.errors[0]), 'naming the offending position: ' + bad.errors[0].slice(0, 80));
+  assert(bad.canonical === canonical, 'while still offering the correct form to paste');
+  assert(bad.mismatches.length >= 1, 'with the mismatching characters enumerated');
+  // the refused address still decodes to the same 20 bytes — which is exactly
+  // why accepting it would be dangerous: it would silently resolve a typo.
+  assert(toHex(bad.bytes) === toHex(p.bytes), 'the bytes are unchanged — the casing alone is the error');
+
+  // malformed is a different failure from a bad checksum
+  for (const m of ['0x123', '0x' + 'g'.repeat(40), '', '05e3E2FfF72f9b58259f1EB459D5FB0c70554Cdb', null]) {
+    const r = parseEthAddress(m);
+    assert(r.ok === false && r.status === 'malformed', 'malformed input rejected: ' + String(m).slice(0, 12));
+  }
+  assert(parseEthAddress('  ' + canonical + '  ').ok === true, 'surrounding whitespace is tolerated');
+
+  // the two independent implementations must agree — a divergence would mean
+  // one of them silently mints a different canonical form
+  for (const v of vectors) {
+    const bytes = fromHex(v.slice(2));
+    assert(ethChecksumAddress(v) === toChecksumAddress(bytes), 'txsign and derivation agree on ' + v.slice(0, 10) + '…');
+  }
+  // ...and the derived wallets are already in canonical form
+  for (const s of [1n, 2n, 454166748n, 12345678901234567890n]) {
+    const rec = deriveWallet(s);
+    assert(rec.public_ethereum_address === toChecksumAddress(fromHex(rec.public_ethereum_address.slice(2))),
+      'derived wallet is already EIP-55 canonical (scalar ' + s + ')');
+  }
 }
 
 
