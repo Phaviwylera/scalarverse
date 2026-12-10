@@ -86,6 +86,10 @@ import { audit, auditRegister, consistencyNarrative, processState, cahSummary, C
 import { hisBrief, HIS_TERMS, defineTerm, verifyLexicon, HIS_FORBIDDEN_SUBSTITUTES, HIS_READING_ORDER, HIS_SCHEMA_ID } from '../src/his.js';
 import { randomScalars as drawScalars } from '../src/population.js';
 import {
+  buildKGS, minimalInstance, verifyKGS, KGS_SCHEMA_VERSION,
+  OUTPUT_CONSTRAINTS, FORBIDDEN_FIELDS,
+} from '../src/kgs.js';
+import {
   requestOverride, utilityFraming, overrideSummary,
   NON_OVERRIDABLE, OVERRIDABLE, OVERRIDE_SCHEMA_ID,
 } from '../src/override.js';
@@ -3422,6 +3426,149 @@ section('Override — the CAH sees the attempt, so a bypass cannot hide');
   const summary = overrideSummary([attempt, granted]);
   assert(summary.attemptsOnStructuralConstraints === 1, 'the summary counts structural attempts');
   assert(summary.nonOverridable.length === NON_OVERRIDABLE.length, 'and lists the non-overridable set');
+}
+
+// ------------- Knowledge Graph Schema: the state, with its bounding edges
+section('KGS — the graph links every derived value to what bounds it');
+{
+  const g = minimalInstance();
+  assert(verifyKGS(g).length === 0, 'the minimal instance verifies clean: ' + (verifyKGS(g)[0] || 'ok'));
+  assert(g['@context'] && g['@context']['@vocab'], 'it is JSON-LD: a context with a vocabulary');
+  assert(g['kg:schemaVersion'] === KGS_SCHEMA_VERSION, 'and declares its schema version');
+  assert(g['@graph'].length === g['kg:counts'].nodes, 'the reported count matches the graph');
+  assert(Object.keys(g['kg:levels']).length === 5, 'it spans five abstraction levels');
+
+  // THE linkage: every derived node is reachable from what bounds it
+  const byId = new Map(g['@graph'].map((n) => [n.id, n]));
+  for (const n of g['@graph']) {
+    if (!/^tsw:|^vpc:|^tsf:/.test(n.type)) continue;
+    assert(Array.isArray(n.boundedBy) && n.boundedBy.length > 0, n.type + ' is bounded by at least one constraint');
+    for (const b of n.boundedBy) assert(byId.has(b), n.type + ' bounding edge resolves to ' + b);
+  }
+  // and every output names what generated it
+  const tsw = g['@graph'].find((n) => n.type === 'tsw:ScalarTargetWindow');
+  assert(tsw.derivedFrom && byId.has(tsw.derivedFrom), 'the output is derived FROM the signal node, by id');
+  assert(byId.get(tsw.derivedFrom).type === 'tsf:SignalState', 'and that edge points at the signal state');
+
+  // the four required mappings are all present
+  assert(byId.get(tsw.derivedFrom)['tsf:mu'] !== undefined, '1. signal state: mu present');
+  assert(byId.get(tsw.derivedFrom)['tsf:ci95'], '1. signal state: CI95 present');
+  assert(byId.get(tsw.derivedFrom)['tsf:volatility'], '1. signal state: volatility present');
+  const errs = g['@graph'].filter((n) => n.type === 'err:Limitation');
+  assert(errs.length > 0 && errs.every((e) => e.constrains), '2. governing constraints present and each declares what it constrains');
+  assert(g['@graph'].some((n) => n.type === 'kg:Omission'), '3. operational status: the omission is recorded');
+
+  // the omission is a NODE, not a silently missing key
+  const om = g['@graph'].find((n) => n.type === 'kg:Omission');
+  assert(om['kg:absentTerm'] === 'ProxySignal', 'the omitted term is named');
+  assert(om['kg:implemented'] === false, 'and marked not implemented');
+  assert(typeof om['kg:k'] === 'number', 'the ratio k is recorded as measured, not invented');
+  assert(om['kg:reason'] && om['kg:reason'].length > 40, 'with the reason, so absence is not mistaken for oversight');
+}
+
+section('KGS — the schema boundary is enforced, and enforced precisely');
+{
+  const g = minimalInstance();
+
+  // A forbidden field anywhere, at any depth, is a schema violation.
+  for (const f of FORBIDDEN_FIELDS) {
+    const bad = minimalInstance();
+    bad['@graph'][0][f] = 'whatever';
+    assert(verifyKGS(bad).some((e) => new RegExp(f, 'i').test(e)), 'a "' + f + '" field is rejected');
+  }
+  // ...including nested inside a node's payload
+  const nested = minimalInstance();
+  nested['@graph'][0]['schema:extra'] = { deep: { balance: '12.5' } };
+  assert(verifyKGS(nested).some((e) => /boundary/.test(e)), 'a nested forbidden field is caught');
+
+  // A real Ethereum address is caught
+  const withAddr = minimalInstance();
+  withAddr['@graph'][0]['schema:schemaVersion'] = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf';
+  assert(verifyKGS(withAddr).some((e) => /Ethereum-address-shaped/.test(e)), 'a 40-hex address is rejected');
+
+  // PRECISION: a 256-bit scalar must NOT be mistaken for an address. A check
+  // that flags legitimately 64-character values teaches the reader to ignore it.
+  const tswNode = g['@graph'].find((n) => n.type === 'tsw:ScalarTargetWindow');
+  assert(tswNode['tsw:scalarRange'].lower.length === 66, 'the window bound is a 64-hex scalar (0x + 64)');
+  assert(verifyKGS(g).length === 0, 'and it is NOT flagged as an address — the boundary check is precise');
+
+  // integrity: dangling edges are caught
+  const dangling = minimalInstance();
+  dangling['@graph'].find((n) => n.type === 'tsw:ScalarTargetWindow').boundedBy.push('urn:scalarverse:err:E99');
+  assert(verifyKGS(dangling).some((e) => /E99/.test(e)), 'a dangling bounding edge is caught');
+
+  const noType = minimalInstance();
+  delete noType['@graph'][0].type;
+  assert(verifyKGS(noType).some((e) => /@type/.test(e)), 'a node without @type is caught');
+
+  const badVersion = minimalInstance();
+  badVersion['kg:schemaVersion'] = 'scalarverse.kgs/0';
+  assert(verifyKGS(badVersion).some((e) => /schema version/.test(e)), 'a wrong schema version is caught');
+
+  const empty = minimalInstance();
+  empty['@graph'] = [];
+  assert(verifyKGS(empty).some((e) => /non-empty/.test(e)), 'an empty graph is rejected');
+
+  const dupe = minimalInstance();
+  dupe['@graph'].push({ ...dupe['@graph'][0] });
+  assert(verifyKGS(dupe).some((e) => /duplicate/.test(e)), 'duplicate node ids are caught');
+
+  // an omission without a reason is indistinguishable from an oversight
+  const silent = minimalInstance();
+  delete silent['@graph'].find((n) => n.type === 'kg:Omission')['kg:reason'];
+  assert(verifyKGS(silent).some((e) => /oversight/.test(e)), 'a silent omission is rejected');
+}
+
+section('KGS — the live graph, built from the modules rather than transcribed');
+{
+  const model = defaultModel();
+  const scalars = drawScalars(300, 64, 7);
+  const g = buildKGS({ model, scalars, exists: (p) => existsSync(p), opts: { runs: 1, states: 12, points: 140, draws: 300 } });
+
+  const problems = verifyKGS(g);
+  assert(problems.length === 0, 'the live graph verifies clean: ' + (problems[0] || 'ok'));
+  assert(g['@graph'].length > 30, 'and is substantially larger than the minimal instance (' + g['@graph'].length + ' nodes)');
+
+  // every register entry becomes a node with its constraint edge
+  const errNodes = g['@graph'].filter((n) => n.type === 'err:Limitation');
+  assert(errNodes.length === ERR_ENTRIES.length, 'all ' + ERR_ENTRIES.length + ' register entries are nodes');
+  assert(errNodes.filter((n) => n.isCritical).length === ERR_ENTRIES.filter((e) => e.severity === SEVERITY.CRITICAL).length,
+    'criticality is carried onto the graph');
+  // and the constraint table resolves to real output types
+  const outputTypes = new Set(g['@graph'].filter((n) => /^tsw:|^vpc:|^tsf:/.test(n.type)).map((n) => n.type));
+  assert(outputTypes.size >= 1, 'there is at least one output node to constrain');
+  assert(Object.keys(OUTPUT_CONSTRAINTS).length >= 8, 'the constraint table covers the register entries that bind outputs');
+
+  // the covenant, the lexicon and the audit all appear
+  assert(g['@graph'].filter((n) => n.type === 'mc:Article').length === MC_ARTICLES.length, 'every covenant article is a node');
+  assert(g['@graph'].filter((n) => n.type === 'his:Term').length === HIS_TERMS.length, 'every lexicon term is a node');
+  assert(g['@graph'].some((n) => n.type === 'cah:AuditResult'), 'the audit result is a node');
+  assert(g['@graph'].some((n) => n.type === 'kg:Boundary'), 'the schema declares its own boundary');
+  assert(g['@graph'].filter((n) => n.type === 'kg:Module').length >= 3, 'every generatedBy edge resolves to a module node');
+
+  // the audit node carries the conjunction rule, not just a number
+  const cah = g['@graph'].find((n) => n.type === 'cah:AuditResult');
+  assert(/conjunction/.test(cah['cah:rule']), 'the audit node states that T is a conjunction');
+  assert(cah['cah:recompute'], 'and carries the recompute string an auditor can check');
+
+  // overrides appear as nodes, and a structural attempt is bounded by its target
+  const attempt = requestOverride({ operator: 'ops-lead', constraint: 'E08', justification: 'extraction' });
+  const withLedger = buildKGS({ model, scalars, exists: (p) => existsSync(p), overrideLedger: [attempt], opts: { runs: 1, states: 12, points: 140, draws: 300 } });
+  assert(verifyKGS(withLedger).length === 0, 'a graph with an override ledger verifies clean');
+  const ovr = withLedger['@graph'].find((n) => n.type === 'ovr:OverrideEntry');
+  assert(ovr && ovr['ovr:status'] === 'REFUSED_STRUCTURAL', 'the attempted deviation is a node');
+  assert(ovr['ovr:effective'] === false, 'marked not effective');
+  assert(Array.isArray(ovr.boundedBy) && ovr.boundedBy.length > 0, 'and bounded by the very constraint it tried to override');
+  // the attempt is visible in the audit score carried on the graph
+  const cahDirty = withLedger['@graph'].find((n) => n.type === 'cah:AuditResult');
+  assert(cahDirty['cah:tScore'] < cah['cah:tScore'], 'and it lowers the audit score recorded in the graph');
+
+  // determinism: the same inputs give the same graph
+  const again = buildKGS({ model, scalars, exists: (p) => existsSync(p), opts: { runs: 1, states: 12, points: 140, draws: 300 } });
+  // timestamps are the only permitted difference; both the graph-level and
+  // node-level time fields must be excluded for the comparison to be honest
+  const strip = (x) => JSON.stringify(x, (k, v) => ((k === 'kg:generatedAt' || k === 'measuredAt') ? undefined : v));
+  assert(strip(g) === strip(again), 'the graph is reproducible from its inputs (timestamps aside)');
 }
 
 

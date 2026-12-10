@@ -1,0 +1,653 @@
+{
+  "@context": {
+    "@vocab": "https://scalarverse.local/vocab#",
+    "schema": "https://schema.org/",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "scalar": "https://scalarverse.local/vocab/scalar#",
+    "tsf": "https://scalarverse.local/vocab/tsf#",
+    "dsm": "https://scalarverse.local/vocab/dsm#",
+    "vpc": "https://scalarverse.local/vocab/vpc#",
+    "err": "https://scalarverse.local/vocab/err#",
+    "cah": "https://scalarverse.local/vocab/cah#",
+    "mc": "https://scalarverse.local/vocab/mc#",
+    "his": "https://scalarverse.local/vocab/his#",
+    "tsw": "https://scalarverse.local/vocab/tsw#",
+    "ovr": "https://scalarverse.local/vocab/ovr#",
+    "kg": "https://scalarverse.local/vocab/kg#",
+    "id": "@id",
+    "type": "@type",
+    "derivedFrom": {
+      "@type": "@id"
+    },
+    "boundedBy": {
+      "@type": "@id"
+    },
+    "generatedBy": {
+      "@type": "@id"
+    },
+    "constrains": {
+      "@type": "@id"
+    },
+    "memberOf": {
+      "@type": "@id"
+    },
+    "supersedes": {
+      "@type": "@id"
+    },
+    "measuredAt": {
+      "@type": "xsd:dateTime"
+    },
+    "value": {
+      "@type": "xsd:decimal"
+    }
+  },
+  "kg:schemaVersion": "scalarverse.kgs/1",
+  "kg:run": "cli-2026-12-10140738",
+  "kg:generatedAt": "2026-12-10T14:07:38.906Z",
+  "kg:levels": {
+    "0": "signal — what was measured (tsf:SignalState)",
+    "1": "constraint — what bounds it (err:Limitation, mc:Article)",
+    "2": "status — how it was governed (cah:AuditResult, ovr:OverrideEntry)",
+    "3": "output — what may be done (tsw:ScalarTargetWindow, vpc:ValueRange)",
+    "4": "vocabulary — how it is described (his:Term)"
+  },
+  "kg:roots": [
+    "urn:scalarverse:tsf:cli-2026-12-10140738",
+    "urn:scalarverse:tsw:cli-2026-12-10140738",
+    "urn:scalarverse:cah:cli-2026-12-10140738",
+    "urn:scalarverse:boundary:aggregate-only"
+  ],
+  "@graph": [
+    {
+      "id": "urn:scalarverse:tsf:cli-2026-12-10140738",
+      "type": "tsf:SignalState",
+      "schema:schemaVersion": "scalarverse.tsf/1",
+      "available": true,
+      "tsf:mu": 0.448896,
+      "tsf:muSigned": 0.009339,
+      "tsf:ci95": {
+        "lower": 0.145316,
+        "upper": 0.763848
+      },
+      "tsf:width": 0.618532,
+      "tsf:volatility": {
+        "psi": 0.6889,
+        "threshold": 1
+      },
+      "tsf:volatilityState": "ESTIMATE",
+      "tsf:directionConsistency": 0.5167,
+      "measuredAt": "2026-12-10T14:07:38.906Z",
+      "generatedBy": "urn:scalarverse:module:scalarverse.tsf/1",
+      "boundedBy": [
+        "urn:scalarverse:err:E02",
+        "urn:scalarverse:err:E04",
+        "urn:scalarverse:mc:M01"
+      ],
+      "tsf:estimandNote": "mu is E[|TSF|], a MAGNITUDE of composite residual signal over aggregate stream profiles. It is not a probability and not a distribution over key locations."
+    },
+    {
+      "id": "urn:scalarverse:err:E01",
+      "type": "err:Limitation",
+      "err:id": "E01",
+      "err:limitation": "Frozen topology (LI constraint)",
+      "err:manifestation": "External data can re-weight a fixed family of cluster shapes but cannot create new structure in it. RWD is therefore always a re-weighting: it can say \"the world weights the interior differently\", never \"there is a new boundary here\".",
+      "err:control": "T_Eco re-exponentiation: signals enter as LI^(1+γ(J−½)) rather than as a multiplier, so they can reorder points instead of only rescaling them. Reordering is measured and reported per run (1–7% of sampled pairs).",
+      "err:controlKind": "disclosure",
+      "err:residual": "Reordering the interior is not discovering structure. Cluster centers stay anchored in adapter.js:applyAggregates, so no amount of external signal can move where the mass is.",
+      "err:severity": "critical",
+      "err:evidence": "docs/EDFP.md §1.4; src/adapter.js:applyAggregates",
+      "err:operationalImpact": "Triage speed vs. authority: the system can rank the interior quickly, but cannot be trusted to have found anything new outside it. Every \"discovery\" claim must be read as a re-weighting.",
+      "schema:schemaVersion": "scalarverse.err/1",
+      "constrains": [
+        "urn:scalarverse:tsw:*"
+      ],
+      "isCritical": true,
+      "isHardGate": false
+    },
+    {
+      "id": "urn:scalarverse:err:E02",
+      "type": "err:Limitation",
+      "err:id": "E02",
+      "err:limitation": "DCQ arithmetic ceiling",
+      "err:manifestation": "The faithful DCQ is structurally low: on a real run its four terms are typically 0.50 (IROI mode), 0.03–0.07 (power), 0.99 (precision), 0.70 (integrity), geometric mean 0.30–0.55. It can never reach the top band on a genuine sample.",
+      "err:control": "Geometric mean instead of a raw product (which evaluates to 0.024 and is a brick), plus explicit disqualifying caps so a real condition is not diluted below the noise floor.",
+      "err:controlKind": "cap",
+      "err:residual": "The score is still dominated by the power term, which is small by construction on uniform draws. A \"Well supported\" band is reachable only with a genuine boundary effect.",
+      "err:severity": "critical",
+      "err:evidence": "docs/ODAL.md §1; src/odal.js:decisionConfidenceQuotient",
+      "err:operationalImpact": "The dashboard is honest at the cost of almost never reading \"go\". An operator who needs a green light will not get one, which is the point and also the friction.",
+      "schema:schemaVersion": "scalarverse.err/1",
+      "constrains": [
+        "urn:scalarverse:tsf:*",
+        "urn:scalarverse:vpc:*"
+      ],
+      "isCritical": true,
+      "isHardGate": false
+    },
+    {
+      "id": "urn:scalarverse:err:E03",
+      "type": "err:Limitation",
+      "err:id": "E03",
+      "err:limitation": "HPA optimism (the CI is not the finding)",
+      "err:manifestation": "The optimistic proxy score sits at 0.98–0.995 on every run because it reads the confidence interval, which is high at any workable sample size. Taken literally it would override on every run, including null results.",
+      "err:control": "The optimistic score is computed and shown but may not set the headline; the override is declined when the rigorous band disagrees, and the GAP between the two is promoted to the executive signal.",
+      "err:controlKind": "hard-gate",
+      "err:residual": "The gap itself becomes a number an operator can chase. It measures the distance between \"measured precisely\" and \"found something\", not the size of an opportunity.",
+      "err:severity": "high",
+      "err:evidence": "docs/ODAL.md §2; src/odal.js:runHPA",
+      "err:operationalImpact": "Removes a whole class of false confidence at the cost of explaining, every time, why the impressive number is not the important one.",
+      "schema:schemaVersion": "scalarverse.err/1",
+      "constrains": [
+        "urn:scalarverse:vpc:*"
+      ],
+      "isCritical": false,
+      "isHardGate": true
+    },
+    {
+      "id": "urn:scalarverse:err:E04",
+      "type": "err:Limitation",
+      "err:id": "E04",
+      "err:limitation": "Residual statistic degeneracy",
+      "err:manifestation": "The mean per-point residual of the fused field is ~1e-4 by construction (the exposure field is zero-mean), while its naive standard error reports p < 1e-6. The obvious RWD would be spectacular and meaningless.",
+      "err:control": "RWD is a permutation-anchored z-score: the null re-anchors the same kernel at random points, preserving kernel shape, signal magnitude and n while destroying only location.",
+      "err:controlKind": "structural",
+      "err:residual": "The null tests location, not mechanism. A signal that happens to correlate with geometry for a reason other than the one assumed will read as significant.",
+      "err:severity": "high",
+      "err:evidence": "docs/EDFP.md §2.2; src/edfp.js:realWorldDeviation",
+      "err:operationalImpact": "Requires 200 null draws per run (cheap) and makes the statistic comparable across runs — at the cost of a statistic that is harder to explain than a p-value from a formula.",
+      "schema:schemaVersion": "scalarverse.err/1",
+      "constrains": [
+        "urn:scalarverse:tsf:*"
+      ],
+      "isCritical": false,
+      "isHardGate": false
+    },
+    {
+      "id": "urn:scalarverse:err:E05",
+      "type": "err:Limitation",
+      "err:id": "E05",
+      "err:limitation": "Direction sign inversion",
+      "err:manifestation": "As the brief specifies it, RADV is maximized by ALIGNMENT — the world confirming the model — which is the least informative direction the fusion can report, because the model already assumed it. Informational debt (anti-alignment) scores negative.",
+      "err:control": "The sign convention is declared on every vector (signNote), and rwdSign:\"information\" flips it so that insight rather than confirmation scores up.",
+      "err:controlKind": "disclosure",
+      "err:residual": "The default still points at confirmation. An operator who does not read signNote gets the wrong sign for the framework's own thesis.",
+      "err:severity": "high",
+      "err:evidence": "docs/RADV.md §1.5; src/radv.js:deploymentVector",
+      "err:operationalImpact": "Preserves fidelity to the specification at the cost of a default that contradicts the project's stated purpose.",
+      "schema:schemaVersion": "scalarverse.err/1",
+      "constrains": [
+        "urn:scalarverse:tsf:*"
+      ],
+      "isCritical": false,
+      "isHardGate": false
+    },
+    {
+      "id": "urn:scalarverse:err:E06",
+      "type": "err:Limitation",
+      "err:id": "E06",
+      "err:limitation": "Weight dialing as a licence",
+      "err:manifestation": "Adjustable weights on a linear sum let one term swallow the others: w_RWD·12 outvotes a DCQ of 0.10, reproducing the HPA failure with a slider.",
+      "err:control": "Weights are shares of one unit, capped at 70% by water-filling, normalized degrees only, and act under gates — no weighting yields a DEPLOY band while the DCQ band does not endorse the run.",
+      "err:controlKind": "hard-gate",
+      "err:residual": "Weights still change the ordering within the allowed range. Two operators with different weights will rank the same run differently, legitimately.",
+      "err:severity": "high",
+      "err:evidence": "docs/RADV.md §1.4; src/radv.js:resolveWeights",
+      "err:operationalImpact": "Prevents the operator from overriding the evidence, at the cost of the operator not fully controlling the headline.",
+      "schema:schemaVersion": "scalarverse.err/1",
+      "constrains": [
+        "urn:scalarverse:tsw:*"
+      ],
+      "isCritical": false,
+      "isHardGate": true
+    },
+    {
+      "id": "urn:scalarverse:err:E07",
+      "type": "err:Limitation",
+      "err:id": "E07",
+      "err:limitation": "Unobserved is not calm",
+      "err:manifestation": "A missing stream, if treated as zero, reads as a quiet market. Absence of data would become a confident finding of stillness.",
+      "err:control": "Below 25% stream-weight availability the fusion is declined outright with a reason; absent streams are reported as \"absent, not zero\"; j = 0 (zero observation) is warned as \"no activity observed\", never \"suppressed\".",
+      "err:controlKind": "hard-gate",
+      "err:residual": "A partial fusion at exactly 25% availability proceeds with a third of the evidence and only a warning.",
+      "err:severity": "medium",
+      "err:evidence": "docs/EDFP.md §4; src/edfp.js:EDFP_DEFAULTS.minAvailability",
+      "err:operationalImpact": "Prevents the most common silent failure in data pipelines at the cost of refusing to run on thin feeds.",
+      "schema:schemaVersion": "scalarverse.err/1",
+      "constrains": [
+        "urn:scalarverse:tsw:*"
+      ],
+      "isCritical": false,
+      "isHardGate": true
+    },
+    {
+      "id": "urn:scalarverse:err:E08",
+      "type": "err:Limitation",
+      "err:id": "E08",
+      "err:limitation": "Aggregate-only boundary",
+      "err:manifestation": "The system cannot see individual wallets, balances, or holders. The boundary is not a limitation of the measurement — it is a design contract (docs/LIVE_SYNC.md §7).",
+      "err:control": "Payload fields named address/wallet/balance/privateKey are refused at the boundary with a message rather than dropped; RWD and every narrative state that no address is identified.",
+      "err:controlKind": "hard-gate",
+      "err:residual": "Some real structure lives below the aggregate scale and is invisible here. The framework cannot claim to have seen it.",
+      "err:severity": "critical",
+      "err:evidence": "docs/EDFP.md §4; src/edfp.js:validateObservation",
+      "err:operationalImpact": "Legally and ethically defensible, and blind by construction to any phenomenon that only appears at the individual level.",
+      "schema:schemaVersion": "scalarverse.err/1",
+      "constrains": [
+        "urn:scalarverse:tsw:*",
+        "urn:scalarverse:vpc:*",
+        "urn:scalarverse:dsm:*"
+      ],
+      "isCritical": true,
+      "isHardGate": true
+    },
+    {
+      "id": "urn:scalarverse:err:E09",
+      "type": "err:Limitation",
+      "err:id": "E09",
+      "err:limitation": "Confidence is not actionability",
+      "err:manifestation": "A deviation can be statistically real and still too small to act on, or real and uniform, in which case nothing positional was learned.",
+      "err:control": "Actionability is three gates — significant (p<0.05 and |z|≥2), material (mean|ΔLI| ≥ 0.01), reordered (>1% of pairs) — and the chain requires their conjunction with the DCQ band.",
+      "err:controlKind": "hard-gate",
+      "err:residual": "The materiality threshold (0.01 LI units) is a judgement, calibrated on this manifold, not a law.",
+      "err:severity": "medium",
+      "err:evidence": "docs/EDFP.md §2.3; src/edfp.js:realWorldDeviation",
+      "err:operationalImpact": "The measured run is 3σ, material, and still refused. Correct, and it means most runs end in \"no\".",
+      "schema:schemaVersion": "scalarverse.err/1",
+      "constrains": [
+        "urn:scalarverse:tsw:*"
+      ],
+      "isCritical": false,
+      "isHardGate": true
+    },
+    {
+      "id": "urn:scalarverse:err:E10",
+      "type": "err:Limitation",
+      "err:id": "E10",
+      "err:limitation": "Mode oscillation",
+      "err:manifestation": "A system that switches between POWER-LAW and IROI on small fluctuations produces a recommendation that depends on when it was asked.",
+      "err:control": "Damped switching: two consecutive agreeing cycles, minimum dwell, and an oscillation detector (2 switches in 12 cycles) that locks the mode and demands calibration instead of flipping again.",
+      "err:controlKind": "cap",
+      "err:residual": "Locking is a refusal to decide, not a decision. A locked system returns a capped DCQ (0.45) and no preference.",
+      "err:severity": "medium",
+      "err:evidence": "docs/ARBITER.md; src/arbiter.js:ARBITER_DEFAULTS",
+      "err:operationalImpact": "Stability at the cost of responsiveness on genuine regime changes.",
+      "schema:schemaVersion": "scalarverse.err/1",
+      "constrains": [],
+      "isCritical": false,
+      "isHardGate": false
+    },
+    {
+      "id": "urn:scalarverse:err:E11",
+      "type": "err:Limitation",
+      "err:id": "E11",
+      "err:limitation": "Power-law fit unsoundness",
+      "err:manifestation": "Fitting a power law to resolution-vs-mass is unstable on small or saturated sweeps; β can be estimated with the wrong sign, making the IROI cost model prescribe the wrong next test.",
+      "err:control": "The law gate: the fit must beat a threshold R² and pass a monotonicity check before the POWER-LAW mode may be adopted; otherwise the arbiter falls back to IROI.",
+      "err:controlKind": "hard-gate",
+      "err:residual": "The gate can reject a real law on a noisy sample, biasing toward IROI — a conservative failure, but a failure.",
+      "err:severity": "medium",
+      "err:evidence": "docs/IROI.md; src/iroi.js:fitPowerLaw, src/arbiter.js:lawGate",
+      "err:operationalImpact": "Fewer wrong prescriptions, at the cost of occasionally ignoring a true scaling.",
+      "schema:schemaVersion": "scalarverse.err/1",
+      "constrains": [],
+      "isCritical": false,
+      "isHardGate": true
+    },
+    {
+      "id": "urn:scalarverse:err:E12",
+      "type": "err:Limitation",
+      "err:id": "E12",
+      "err:limitation": "Executive-layer over-simplification",
+      "err:manifestation": "One number for a non-specialist necessarily discards the four factors behind it. A reader who never opens the breakdown is trusting an abstraction they cannot audit.",
+      "err:control": "Every summary carries its terms, its caps, its band and four scope exclusions (no wallet is valuable, no price prediction, not financial advice, high score ≠ world truth) that travel with the object across the worker boundary and into the UI.",
+      "err:controlKind": "disclosure",
+      "err:residual": "Disclosure is not comprehension. The exclusions can be scrolled past.",
+      "err:severity": "high",
+      "err:evidence": "docs/ODAL.md; src/odal.js:whatThisDoesNotMean",
+      "err:operationalImpact": "Usable by a decision-maker who will not read Ω; misleading to one who reads only the first line.",
+      "schema:schemaVersion": "scalarverse.err/1",
+      "constrains": [
+        "urn:scalarverse:vpc:*"
+      ],
+      "isCritical": false,
+      "isHardGate": false
+    },
+    {
+      "id": "urn:scalarverse:err:E13",
+      "type": "err:Limitation",
+      "err:id": "E13",
+      "err:limitation": "Portability is not automatic",
+      "err:manifestation": "A new asset class cannot be reached by re-tuning constants: the projection, the population source and the external transform all encode assumptions about keys.",
+      "err:control": "FIP: eight declared seams, a validation gate that refuses a profile which marks a domain-specific seam as reusable, a genericity report, and the falsification suite re-run against the new asset's own constraints.",
+      "err:controlKind": "structural",
+      "err:residual": "Five of eight seams must be re-implemented; only the measurement, decision and aggregation layers port unchanged.",
+      "err:severity": "medium",
+      "err:evidence": "docs/FIP.md; src/fip.js:genericityReport",
+      "err:operationalImpact": "A port is a real project, not a config change — and the register says so before it starts.",
+      "schema:schemaVersion": "scalarverse.err/1",
+      "constrains": [],
+      "isCritical": false,
+      "isHardGate": false
+    },
+    {
+      "id": "urn:scalarverse:err:E14",
+      "type": "err:Limitation",
+      "err:id": "E14",
+      "err:limitation": "Register staleness",
+      "err:manifestation": "A risk register that drifts from the code becomes a document of what was once true, and an operator trusts it.",
+      "err:control": "Every entry cites the file and mechanism it describes; verifyRegister() checks that the citation resolves in the repository, and the suite fails if one does not.",
+      "err:controlKind": "structural",
+      "err:residual": "A citation check proves the code still exists, not that the prose still describes it.",
+      "err:severity": "low",
+      "err:evidence": "src/err.js:verifyRegister",
+      "err:operationalImpact": "The playbook cannot silently rot at the file level; semantics still need a human.",
+      "schema:schemaVersion": "scalarverse.err/1",
+      "constrains": [],
+      "isCritical": false,
+      "isHardGate": false
+    },
+    {
+      "id": "urn:scalarverse:mc:M01",
+      "type": "mc:Article",
+      "mc:title": "Measurement and meaning are separate objects",
+      "mc:creed": "A tight interval is not a finding, and a finding is not an interval. They are computed, reported and refused separately.",
+      "mc:enforcedBy": "src/mse.js:omegaConfidence; src/odal.js (precision factor vs signal factor cannot substitute)",
+      "schema:schemaVersion": "scalarverse.mc/1",
+      "pitchSurplus": false
+    },
+    {
+      "id": "urn:scalarverse:mc:M02",
+      "type": "mc:Article",
+      "mc:title": "No factor may rescue another",
+      "mc:creed": "Every composite in this system is a geometric mean, never a sum and never a rescue.",
+      "mc:enforcedBy": "src/odal.js (geometric mean); src/tsf.js; src/dsm.js:combineScales; src/vpc.js",
+      "schema:schemaVersion": "scalarverse.mc/1",
+      "pitchSurplus": false
+    },
+    {
+      "id": "urn:scalarverse:mc:M03",
+      "type": "mc:Article",
+      "mc:title": "Disqualification outranks arithmetic",
+      "mc:creed": "A condition that disqualifies a run caps the score. The cap is a sentence, not a penalty term.",
+      "mc:enforcedBy": "src/odal.js (caps); src/dsm.js:validateScale (refusals, never clamps); src/vpc.js:convertToRange (refusal codes)",
+      "schema:schemaVersion": "scalarverse.mc/1",
+      "pitchSurplus": false
+    },
+    {
+      "id": "urn:scalarverse:mc:M04",
+      "type": "mc:Article",
+      "mc:title": "The null is constructed, not assumed",
+      "mc:creed": "Every statistic is expressed against a null built by relocating the measurement, not by a formula.",
+      "mc:enforcedBy": "src/edfp.js:realWorldDeviation (permutation anchor); src/mse.js:stressTestSIH (null interior control)",
+      "schema:schemaVersion": "scalarverse.mc/1",
+      "pitchSurplus": true
+    },
+    {
+      "id": "urn:scalarverse:mc:M05",
+      "type": "mc:Article",
+      "mc:title": "Absence is not calm",
+      "mc:creed": "A missing stream is reported as absent. It is never read as a quiet market, and never as zero.",
+      "mc:enforcedBy": "src/edfp.js (availability gate); src/vpc.js (NO_ESTIMATE); src/dcl.js",
+      "schema:schemaVersion": "scalarverse.mc/1",
+      "pitchSurplus": true
+    },
+    {
+      "id": "urn:scalarverse:mc:M06",
+      "type": "mc:Article",
+      "mc:title": "Proximity is the null, not the goal",
+      "mc:creed": "LI measures how ordinary a point is. Ordinary is the thing the system is looking past, not the thing it is looking for.",
+      "mc:enforcedBy": "src/radv.js (LI subtracted, inside the gate); src/iroi.js (void-gap coverage); src/keyspace.js:pointFromScalar (void push-out)",
+      "schema:schemaVersion": "scalarverse.mc/1",
+      "pitchSurplus": false
+    },
+    {
+      "id": "urn:scalarverse:mc:M07",
+      "type": "mc:Article",
+      "mc:title": "Read the sign before the magnitude",
+      "mc:creed": "A large confirming number is a restatement. A modest contradicting one is the finding.",
+      "mc:enforcedBy": "src/radv.js (signed residual, signNote); src/tsf.js (signed mean and direction consistency reported separately)",
+      "schema:schemaVersion": "scalarverse.mc/1",
+      "pitchSurplus": true
+    },
+    {
+      "id": "urn:scalarverse:mc:M08",
+      "type": "mc:Article",
+      "mc:title": "Every output carries its residual",
+      "mc:creed": "No number leaves this system without the limitation that produced it and the part of that limitation the control does not fix.",
+      "mc:enforcedBy": "src/err.js:verifyRegister; src/vpc.js:registerAdvice; src/radv.js (fail-safe hierarchy)",
+      "schema:schemaVersion": "scalarverse.mc/1",
+      "pitchSurplus": false
+    },
+    {
+      "id": "urn:scalarverse:mc:M09",
+      "type": "mc:Article",
+      "mc:title": "Refusal is a deliverable",
+      "mc:creed": "When the system will not produce an answer, the reason is the answer. A refusal hands back what it knows, not an empty screen.",
+      "mc:enforcedBy": "src/vpc.js:convertToRange (refusals + advice); src/dcl.js:runReadiness (fails closed); src/dsm.js:validateScale",
+      "schema:schemaVersion": "scalarverse.mc/1",
+      "pitchSurplus": false
+    },
+    {
+      "id": "urn:scalarverse:mc:M10",
+      "type": "mc:Article",
+      "mc:title": "Nothing unreproducible may be reported",
+      "mc:creed": "If it cannot be re-derived from its stated inputs, it is not a result — it is an anecdote with a decimal point.",
+      "mc:enforcedBy": "src/population.js:randomScalars (seeded path); src/fip.js (F1b, falsification suite); src/dcl.js (D01)",
+      "schema:schemaVersion": "scalarverse.mc/1",
+      "pitchSurplus": true
+    },
+    {
+      "id": "urn:scalarverse:mc:M11",
+      "type": "mc:Article",
+      "mc:title": "No dial reaches past a gate",
+      "mc:creed": "Where a weight can be turned, a ceiling bounds it; where a decision can be flattered, a gate refuses it.",
+      "mc:enforcedBy": "src/radv.js (water-filling, gate conjunction); src/dsm.js:combineScales (maxSourceShare); src/dcl.js (operator attestation)",
+      "schema:schemaVersion": "scalarverse.mc/1",
+      "pitchSurplus": true
+    },
+    {
+      "id": "urn:scalarverse:mc:M12",
+      "type": "mc:Article",
+      "mc:title": "The pitch is under the same audit as the register",
+      "mc:creed": "Every sentence of the narrative names the articles that back it, and a claim that no article supports fails the suite.",
+      "mc:enforcedBy": "src/mc.js:verifyCovenant; tests/run.mjs (covenant section)",
+      "schema:schemaVersion": "scalarverse.mc/1",
+      "pitchSurplus": false
+    },
+    {
+      "id": "urn:scalarverse:tsw:cli-2026-12-10140738",
+      "type": "tsw:ScalarTargetWindow",
+      "available": true,
+      "tsw:driverId": "tau",
+      "tsw:driverLabel": "Placement gain",
+      "tsw:driverStandsInFor": "ΔLI (topology)",
+      "tsw:optimizedFnr": 0.18,
+      "tsw:fnrThreshold": 0.0833,
+      "tsw:bandShare": 0.82,
+      "tsw:scalarRange": {
+        "lower": "0x1753cf87bac00216ead175b748990704674fd43824dbc15cc2fd8ba402af7e60",
+        "upper": "0xe80c868e637226e0d26893d7c250681e252a3957221de2b75722ffd213cfcc7e",
+        "sampleShare": 0.82
+      },
+      "tsw:scopeOver": "the generated sample",
+      "tsw:scopeNotOver": "the keyspace — this range is a slice of the sample, and the sample is a mock population",
+      "tsw:optimization": {
+        "iterationsRun": 1,
+        "stoppedBy": "FNR threshold breached",
+        "ciWidthBefore": 0.618532,
+        "ciWidthAfter": 0.560105,
+        "boundary": {
+          "alphaRequested": 0.82,
+          "costOfOneStep": 0.18,
+          "fnrBudget": 0.0833,
+          "maxBandShare": 0.9167,
+          "fundedAlpha": 0.9167,
+          "iterationsFunded": 0,
+          "reading": "One step at alpha=0.82 discards 18.0% of placement mass; the register funds 8.33% in total. The algorithm therefore stops at iteration 1."
+        }
+      },
+      "tsw:intentVerdict": {
+        "ok": true,
+        "code": null
+      },
+      "schema:schemaVersion": "scalarverse.tsw/1",
+      "derivedFrom": "urn:scalarverse:tsf:cli-2026-12-10140738",
+      "generatedBy": "urn:scalarverse:module:scalarverse.tsw/1",
+      "boundedBy": [
+        "urn:scalarverse:err:E01",
+        "urn:scalarverse:err:E07",
+        "urn:scalarverse:err:E08",
+        "urn:scalarverse:mc:M06"
+      ],
+      "tsw:nonUse": {
+        "notFor": "deriving real keys in order to locate existing funds",
+        "reasons": [
+          "ERR E08 (critical, hard gate): the aggregate-only boundary is a design contract. Scanning a scalar window for funded addresses is the individual-level activity that contract exists to prevent.",
+          "Covenant M07: a found fund is Zero-Sum — one holder’s discovery is the mirror of another’s exposure, and the aggregate is unchanged. The system resolves informational debt; it does not move value.",
+          "The window is a slice of a MOCK sample. It carries no information about where real funds are, because the system has never observed a balance."
+        ],
+        "permitted": "in-sample analysis: prioritising which simulated points to inspect for model fidelity, placement structure, and Ω/LI behaviour"
+      }
+    },
+    {
+      "id": "urn:scalarverse:omission:ProxySignal",
+      "type": "kg:Omission",
+      "kg:absentTerm": "ProxySignal",
+      "kg:proposedFormula": "TSW × (Confidence_S / Variance_TSF)",
+      "kg:implemented": false,
+      "kg:reason": "Not a new measurement: Confidence_S and Variance_TSF are run-level scalars, so their ratio k is a positive constant and ProxySignal = k × TSW — a monotone rescaling of the window that preserves its complete ordering and adds no information.",
+      "kg:secondReason": "Dividing by variance makes the quantity unbounded as the interval narrows, so a collapsed estimate yields an infinite demand metric — the inverse of a confidence measure.",
+      "kg:k": null,
+      "kg:kIsConstantWithinRun": true,
+      "kg:replacedBy": "utilityFraming(): an artefact declaring what the record has not established",
+      "boundedBy": [
+        "urn:scalarverse:mc:M12",
+        "urn:scalarverse:mc:M07"
+      ]
+    },
+    {
+      "id": "urn:scalarverse:cah:cli-2026-12-10140738",
+      "type": "cah:AuditResult",
+      "cah:status": "DEGRADED",
+      "cah:tScore": 0.5,
+      "cah:tScoreBeforeOverrides": 0.5,
+      "cah:weakest": "ProcessState(codebase)",
+      "cah:components": {
+        "audit": 1,
+        "consistency": 1,
+        "process": 0.5
+      },
+      "cah:recompute": "min(1, 1, 0.5) = 0.5",
+      "cah:overrideNote": "No overrides are in force.",
+      "schema:schemaVersion": "scalarverse.cah/1",
+      "generatedBy": "urn:scalarverse:module:scalarverse.cah/1",
+      "cah:rule": "T_score = min(score of each in-scope component) — a conjunction, not an average",
+      "boundedBy": [
+        "urn:scalarverse:err:E13",
+        "urn:scalarverse:err:E14"
+      ]
+    },
+    {
+      "id": "urn:scalarverse:his:H01",
+      "type": "his:Term",
+      "his:term": "Triage Speed",
+      "his:oneLine": "How quickly the system can point you at a place worth looking, and how far short of \"found\" that falls.",
+      "his:misreading": "Reading Triage Speed as search coverage — believing a fast ranking means the space was explored.",
+      "his:correctReading": "A fast ranking is a fast RESTATEMENT of what the model already believes. Its speed is a function of how little it is claiming.",
+      "schema:schemaVersion": "scalarverse.his/1",
+      "memberOf": [
+        "urn:scalarverse:mc:M06"
+      ]
+    },
+    {
+      "id": "urn:scalarverse:his:H02",
+      "type": "his:Term",
+      "his:term": "Authority Gap",
+      "his:oneLine": "The distance between what the system measured and what you are permitted to do about it.",
+      "his:misreading": "Treating a small gap as clearance, and a large gap as an anomaly to be explained away.",
+      "his:correctReading": "A LARGE gap is the normal, healthy state on real data. It means the instrument is separating two things that most tools merge. A gap near zero is the suspicious case: it suggests both readings came from the same construction.",
+      "schema:schemaVersion": "scalarverse.his/1",
+      "memberOf": [
+        "urn:scalarverse:mc:M01",
+        "urn:scalarverse:mc:M03"
+      ]
+    },
+    {
+      "id": "urn:scalarverse:his:H03",
+      "type": "his:Term",
+      "his:term": "Capped Virtue",
+      "his:oneLine": "A strong result that the system deliberately refuses to headline, because a disqualifying condition outranks it.",
+      "his:misreading": "Treating a cap as a bug to be tuned, or as a weighting scheme to be adjusted until the headline improves.",
+      "his:correctReading": "The cap IS the output. \"Capped at 35 by an assumption failure\" is a complete and actionable finding — it says precisely which condition to repair, and no configuration will move the ceiling (ERR E06).",
+      "schema:schemaVersion": "scalarverse.his/1",
+      "memberOf": [
+        "urn:scalarverse:mc:M02",
+        "urn:scalarverse:mc:M03",
+        "urn:scalarverse:mc:M11"
+      ]
+    },
+    {
+      "id": "urn:scalarverse:his:H04",
+      "type": "his:Term",
+      "his:term": "Zero-Sum Signal",
+      "his:oneLine": "A finding whose informational value is real while its economic value is exactly the negative of someone else's — and therefore not a finding about value at all.",
+      "his:misreading": "Reading a zero-sum signal as alpha, and sizing to it.",
+      "his:correctReading": "The system does not seek zero-sum signals; it resolves informational debt. The measurement of a divergence is the deliverable. The process is the profit — no value is moved, so no counterparty is created.",
+      "schema:schemaVersion": "scalarverse.his/1",
+      "memberOf": [
+        "urn:scalarverse:mc:M07",
+        "urn:scalarverse:mc:M08"
+      ]
+    },
+    {
+      "id": "urn:scalarverse:module:scalarverse.tsf/1",
+      "type": "kg:Module",
+      "schema:schemaVersion": "scalarverse.tsf/1",
+      "kg:role": "the implementation that produced the nodes pointing here"
+    },
+    {
+      "id": "urn:scalarverse:module:scalarverse.tsw/1",
+      "type": "kg:Module",
+      "schema:schemaVersion": "scalarverse.tsw/1",
+      "kg:role": "the implementation that produced the nodes pointing here"
+    },
+    {
+      "id": "urn:scalarverse:module:scalarverse.cah/1",
+      "type": "kg:Module",
+      "schema:schemaVersion": "scalarverse.cah/1",
+      "kg:role": "the implementation that produced the nodes pointing here"
+    },
+    {
+      "id": "urn:scalarverse:boundary:aggregate-only",
+      "type": "kg:Boundary",
+      "kg:rule": "No node in this graph may carry an address, a private key, a balance, or a holder identity.",
+      "kg:why": "ERR E08 is a design contract, not a limitation of the measurement. A schema extension that adds such a field is a schema VIOLATION, not an addition — and verifyKGS() rejects it.",
+      "kg:enforcedBy": [
+        "urn:scalarverse:err:E08",
+        "urn:scalarverse:mc:M08"
+      ],
+      "forbids": [
+        "address",
+        "private_key",
+        "balance",
+        "holder",
+        "wallet"
+      ]
+    }
+  ],
+  "kg:counts": {
+    "nodes": 38,
+    "byType": {
+      "tsf:SignalState": 1,
+      "err:Limitation": 14,
+      "mc:Article": 12,
+      "tsw:ScalarTargetWindow": 1,
+      "kg:Omission": 1,
+      "cah:AuditResult": 1,
+      "his:Term": 4,
+      "kg:Module": 3,
+      "kg:Boundary": 1
+    }
+  },
+  "kg:standing": "Every derived node names what generates it and what bounds it. A number without its bounding edge is a dashboard value, and this schema does not admit one."
+}

@@ -40,6 +40,7 @@ import { audit, cahSummary, CAH_SCHEMA_ID, CAH_DEFAULTS } from './cah.js';
 import { hisBrief, HIS_TERMS, defineTerm, verifyLexicon, HIS_SCHEMA_ID } from './his.js';
 import { runTSW, checkIntent, REFUSED_INTENTS, SA_DRIVERS, TSW_SCHEMA_ID } from './tsw.js';
 import { requestOverride, utilityFraming, overrideSummary, NON_OVERRIDABLE, OVERRIDABLE, OVERRIDE_SCHEMA_ID } from './override.js';
+import { buildKGS, minimalInstance, verifyKGS, KGS_SCHEMA_VERSION, OUTPUT_CONSTRAINTS, FORBIDDEN_FIELDS } from './kgs.js';
 import { readFileSync as readJsonFile } from 'node:fs';
 
 const argv = process.argv.slice(2);
@@ -74,6 +75,37 @@ for (let i = 0; i < n; i++) {
 // the artifact the operator is being asked to sign.
 if (flag('audit-template')) { console.log(JSON.stringify(auditTemplate(), null, 2)); process.exit(0); }
 if (flag('shadow-template')) { console.log(JSON.stringify(shadowTemplate(), null, 2)); process.exit(0); }
+
+// The KGS graph is machine-readable output, so --kgs --write must emit ONLY the
+// JSON-LD: a banner would corrupt the artifact. Same rule as the templates
+// above, and the same trap — this short-circuit has to precede the banner.
+if (flag('kgs') && flag('write')) {
+  const scaleFile = arg('scales', null);
+  let scale = null;
+  if (scaleFile) {
+    try { scale = JSON.parse(readJsonFile(scaleFile, 'utf8')); } catch (err) {
+      process.stderr.write('could not read --scales ' + scaleFile + ': ' + (err && err.message) + '\n');
+      process.exit(2);
+    }
+  }
+  const graph = flag('minimal')
+    ? minimalInstance()
+    : buildKGS({
+      run: 'cli-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, ''),
+      model,
+      scalars: randomScalars(Math.max(64, Math.min(5000, Number(arg('sample', 600)) | 0)), bits, seed),
+      scale,
+      exists: (p) => existsSync(p),
+      opts: { runs: 1, states: 16, points: 160, draws: 300 },
+    });
+  const problems = verifyKGS(graph);
+  if (problems.length) {
+    process.stderr.write(problems.join('\n') + '\n');
+    process.exit(3);
+  }
+  process.stdout.write(JSON.stringify(graph, null, 2) + '\n');
+  process.exit(0);
+}
 
 console.log('─'.repeat(74));
 console.log('SCALARVERSE · DECISION ENGINE · Metaphysical State Enumeration');
@@ -700,6 +732,49 @@ if (flag('utility')) {
   console.log('\n  What the record says has NOT been established:');
   for (const n of uf.notEstablished) console.log('    ✗ ' + n);
   console.log('\n  ' + uf.standing);
+}
+
+if (flag('kgs')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[KGS] Knowledge Graph Schema');
+  let graph;
+  if (flag('minimal')) {
+    graph = minimalInstance();
+  } else {
+    const scaleFile = arg('scales', null);
+    let scale = null;
+    if (scaleFile) {
+      try {
+        const raw = readJsonFile(scaleFile, 'utf8');
+        scale = JSON.parse(raw);
+      } catch (err) {
+        console.log('  ! could not read --scales ' + scaleFile + ': ' + (err && err.message));
+      }
+    }
+    graph = buildKGS({
+      run: 'cli-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, ''),
+      model,
+      scalars: randomScalars(Math.max(64, Math.min(5000, Number(arg('sample', 600)) | 0)), bits, seed),
+      scale,
+      exists: (p) => existsSync(p),
+      opts: { runs: 1, states: 16, points: 160, draws: 300, ...(scale ? { scale } : {}) },
+    });
+  }
+  if (flag('write')) {
+    // Machine-readable: the graph only, so it can be piped into a store.
+    process.stdout.write(JSON.stringify(graph, null, 2) + '\n');
+  } else {
+    const problems = verifyKGS(graph);
+    console.log('  schema    ' + KGS_SCHEMA_VERSION);
+    console.log('  nodes     ' + graph['kg:counts'].nodes);
+    for (const [t, c] of Object.entries(graph['kg:counts'].byType)) console.log('    ' + String(c).padStart(3) + '  ' + t);
+    console.log('\n  levels');
+    for (const [lv, desc] of Object.entries(graph['kg:levels'])) console.log('    L' + lv + '  ' + desc);
+    console.log('\n  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
+    for (const p of problems) console.log('    ! ' + p);
+    console.log('\n  ' + graph['kg:standing']);
+    console.log('\n  tip: --kgs --write > graph.jsonld emits the JSON-LD only');
+  }
 }
 
 if (flag('json')) {

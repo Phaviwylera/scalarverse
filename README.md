@@ -505,6 +505,36 @@ computation still runs; the framing does not. Its declared non-use is hoisted
 above **every** return path, including the sample-free one, because a window
 without its non-use is a window someone will use.
 
+## The whole state, as a graph — KGS
+
+[`docs/KGS.md`](docs/KGS.md) formalises the operational state as JSON-LD
+(`scalarverse.kgs/1`), spanning five levels — **signal → constraint → status →
+output → vocabulary** — with `examples/kgs-minimal.jsonld` (8 nodes) and
+`examples/kgs-live.jsonld` (38 nodes, built from the live modules).
+
+The edge that matters is **`boundedBy`**, from an output to the register entry
+that says what the output cannot *mean*. A graph that links only values is a
+dashboard in a different syntax; this one lets a query ask **which outputs are
+downstream of a critical limitation** and get an answer. `verifyKGS()` rejects a
+graph where an output has no bounding edge — *a number without its bounding edge
+is a dashboard value*.
+
+Two things the graph states about itself:
+
+- **An absence is a node.** `ProxySignal` appears as `kg:Omission` with its
+  measured `k = 2.7846` and the reason it was not implemented, because a query
+  for a missing key returns nothing and **nothing is indistinguishable from an
+  oversight**.
+- **A refused override is bounded by what it tried to suspend.** An
+  `ovr:OverrideEntry` with `REFUSED_STRUCTURAL` carries
+  `boundedBy: [err:E08]` — the deviation is *in* the graph and *bounded by* its
+  target.
+
+The schema also forbids its own extension: no node may carry an address, key,
+balance or holder identity, and that check runs on the raw JSON at any depth
+before anything else. It is precise in both directions — a 40-hex address is
+caught; a 64-hex window bound is **not**, so the check stays trustworthy.
+
 ## Deviating, and not deviating — the override ledger
 
 An operator will sometimes want to run outside a default, and a system that
@@ -779,6 +809,7 @@ src/cah-server.js       the /audit HTTP endpoint (/schema, /health)
 src/his.js              the closed lexicon + its own drift test
 src/tsw.js              Scalar Target Window: SA, tightening, intent check
 src/override.js         operational override ledger + utility framing
+src/kgs.js              knowledge graph builder + verifier + minimal instance
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -818,6 +849,7 @@ docs/CAH.md             the external verification contract and its trust rule
 docs/HIS.md             the mandatory four-term operator lexicon
 docs/TSW.md             sensitivity map, ERR-budgeted tightening, the window
 docs/OVERRIDE.md        deviations: overridable, structural, and the ledger
+docs/KGS.md             the JSON-LD knowledge graph and its verification
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
