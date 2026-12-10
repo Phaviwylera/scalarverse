@@ -1267,6 +1267,11 @@ flies to its star with full metadata (self-custody recovery). Any other
 address returns a plain "not part of this simulation" — no key material is
 ever derived for keys this system did not create. Scans run in the engine
 worker with progress; bulk exports warm an address cache for instant hits.
+An optional one-click inverse index ("Build inverse index") derives the whole
+sampled manifold once (both key families per point, chunked, resumable) and
+reports throughput plus a collision audit of the deterministic mapping; every
+lookup after it is O(1). The index covers the sample only — the 2^256 space
+cannot be enumerated, and a miss never means "this address does not exist".
 
 **Ethereum addresses are validated by their casing.** An address is 40 hex
 characters after `0x`, and EIP-55 encodes a checksum in the capitalisation:

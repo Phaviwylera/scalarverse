@@ -23,22 +23,51 @@ import { executiveSummary, runHPA, decisionConfidenceQuotient, hpaScore } from '
 import { fuseLocality, realWorldDeviation, runAHC, validateObservation, EDFP_SCHEMA_ID } from './edfp.js';
 import { deploymentBrief } from './radv.js';
 import { signEip1559, signP2pkh, base58checkDecode } from './txsign.js';
-import { isWithinKeyRange, publicKeyPoint, getPublicKey } from './secp256k1.js';
-import {
-  sha256, keccak_256, ripemd160, toHex, fromHex, concatBytes, scalarToBytes32,
-} from './hashes.js';
+import { isWithinKeyRange } from './secp256k1.js';
 
 let model = defaultModel(); // mutable: overwritten by live-sync models
 
 // owned state for re-projection under live population models
-// addrIndex: address → sample index map, populated for free by deriveBatch
-// exports; covered = contiguous prefix [0, covered) that the map holds.
-let state = { words: null, wordCount: 8, n: 0, bits: 256, vim: null, omega: null, arbiterHistory: [], addrIndex: { map: new Map(), covered: 0 } };
+// addrIndex: address -> sample index map — the inverse of the deterministic
+// mapping, over the SAMPLED manifold only (never the raw 2^256 space: that
+// space cannot be enumerated, so the sample is the largest invertible set
+// this engine can offer). `covered` is the contiguous prefix [0, covered)
+// the map holds. Both key families are filled in the same pass — one
+// secp256k1 multiplication yields both addresses. `collisions` counts keys
+// that mapped to two different sample indices: the injectivity audit of the
+// deterministic mapping on the sample (cryptographically improbable, so the
+// expected value is 0 and anything else is a finding).
+let state = { words: null, wordCount: 8, n: 0, bits: 256, vim: null, omega: null, arbiterHistory: [], addrIndex: freshAddrIndex() };
+
+function freshAddrIndex() {
+  return { map: new Map(), covered: 0, collisions: 0, distinctEth: 0, distinctBtc: 0 };
+}
+
+function putAddr(ai, key, index) {
+  const prev = ai.map.get(key);
+  if (prev === undefined) { ai.map.set(key, index); return 'new'; }
+  if (prev === index) return 'same';
+  ai.collisions = (ai.collisions || 0) + 1;
+  return 'collision';
+}
 
 function cacheAddr(index, rec) {
-  if (!state.addrIndex) state.addrIndex = { map: new Map(), covered: 0 };
-  state.addrIndex.map.set('ethereum:' + rec.public_ethereum_address.toLowerCase(), index);
-  state.addrIndex.map.set('bitcoin:' + rec.bitcoin_address, index);
+  if (!state.addrIndex) state.addrIndex = freshAddrIndex();
+  const ai = state.addrIndex;
+  if (putAddr(ai, 'ethereum:' + rec.public_ethereum_address.toLowerCase(), index) === 'new') ai.distinctEth++;
+  if (putAddr(ai, 'bitcoin:' + rec.bitcoin_address, index) === 'new') ai.distinctBtc++;
+}
+
+// Derive one sample point and feed the inverse index. Returns null for
+// out-of-range scalars (they have no address). Shared by the indexSample
+// full pass and the findAddress incremental pass so both always agree.
+function indexOnePoint(i) {
+  const wc = state.wordCount;
+  const scalar = scalarFromWords(state.words, i * wc, wc);
+  if (!isWithinKeyRange(scalar)) return null;
+  const rec = deriveWallet(scalar);
+  cacheAddr(i, rec);
+  return rec;
 }
 
 /**
@@ -113,7 +142,7 @@ export async function handleMessage(msg, post) {
       const words = new Uint32Array(n * wordCount);
 
       const started = { id, n, bits };
-      state = { words, wordCount, n: 0, bits, arrays, vim: null, omega: null, addrIndex: { map: new Map(), covered: 0 } };
+      state = { words, wordCount, n: 0, bits, arrays, vim: null, omega: null, addrIndex: freshAddrIndex() };
 
       const CHUNK = Math.max(1000, Math.min(8000, Math.ceil(n / 24)));
       for (let from = 0; from < n; from += CHUNK) {
@@ -172,7 +201,7 @@ export async function handleMessage(msg, post) {
       };
       fillRange(arrays, scalars, 0, n, bits, model);
       const prevAddr = state.addrIndex; // addresses are model-independent — cache stays valid
-      state = { words, wordCount: wc, n, bits, arrays, vim: null, omega: null, addrIndex: prevAddr || { map: new Map(), covered: 0 } };
+      state = { words, wordCount: wc, n, bits, arrays, vim: null, omega: null, addrIndex: prevAddr || freshAddrIndex() };
       const vim = computeVimState(arrays, scalars, bits, model);
       const omega = computeOmegaState(arrays, scalars, bits, model);
       state.vim = vim;
@@ -325,51 +354,116 @@ export async function handleMessage(msg, post) {
       return;
     }
 
+    if (msg.type === 'indexStatus') {
+      const ai = state.addrIndex;
+      const n = state.n || 0;
+      const covered = ai ? Math.min(ai.covered, n) : 0;
+      post({
+        type: 'result', id,
+        n, bits: state.bits,
+        covered,
+        distinctEth: ai ? (ai.distinctEth || 0) : 0,
+        distinctBtc: ai ? (ai.distinctBtc || 0) : 0,
+        collisions: ai ? (ai.collisions || 0) : 0,
+        buildable: !!state.words && n > 0,
+        built: !!state.words && n > 0 && covered >= n,
+      });
+      return;
+    }
+
+    if (msg.type === 'indexSample') {
+      // INVERSE INDEX, full pass: one secp256k1 multiplication per sample
+      // point derives both addresses and inserts them into the map. Resumable
+      // — an already-indexed prefix is reused, never re-derived. This is the
+      // most this engine can do: the map is exact for the sample and says
+      // NOTHING about the rest of the 2^256 space.
+      if (!state.words || !state.n) throw new Error('indexSample: no generated population — generate a universe first');
+      if (!state.addrIndex) state.addrIndex = freshAddrIndex();
+      const ai = state.addrIndex;
+      const total = state.n;
+      const from = Math.min(ai.covered, total);
+      const started = Date.now();
+      const CHUNK = 300; // one point ≈ one point-multiply + two hashes
+      let skipped = 0;
+      for (let i = from; i < total;) {
+        const end = Math.min(total, i + CHUNK);
+        for (; i < end; i++) { if (!indexOnePoint(i)) skipped++; }
+        await yieldToLoop();
+        post({ type: 'progress', id, done: i - from, total: total - from });
+      }
+      ai.covered = Math.max(ai.covered, total);
+      const elapsedMs = Math.max(1, Date.now() - started);
+      const derived = Math.max(0, total - from - skipped);
+      post({
+        type: 'result', id,
+        indexed: Math.max(0, total - from),
+        derived,
+        skipped,
+        covered: ai.covered,
+        total,
+        distinctEth: ai.distinctEth || 0,
+        distinctBtc: ai.distinctBtc || 0,
+        collisions: ai.collisions || 0,
+        elapsedMs,
+        throughputPerSec: Math.round((derived / elapsedMs) * 1000),
+        reusedPrefix: from,
+        complete: true,
+      });
+      return;
+    }
+
     if (msg.type === 'findAddress') {
       // PROVENANCE-GATED LOOKUP: finds the star of a wallet THIS session
       // generated (sample-scoped). Never derives or returns anything for
       // addresses outside the sample — a miss is reported as a plain miss.
+      // The scan doubles as an incremental index build: every point derived
+      // en route is inserted into the inverse index, so the first lookup may
+      // cost a pass and every lookup after it is O(1). The pass is chunked
+      // with yields so the engine stays responsive mid-scan.
       if (!state.words || !state.n) throw new Error('findAddress: no generated population — generate a universe first');
       const kind = msg.kind === 'bitcoin' ? 'bitcoin' : 'ethereum';
       const target = String(msg.address || '').trim();
-      let targetBytes;
-      let cacheKey;
+      let targetKey;
       if (kind === 'ethereum') {
         if (!/^0x[0-9a-fA-F]{40}$/.test(target)) throw new Error('findAddress: invalid Ethereum address');
-        targetBytes = fromHex(target);
-        cacheKey = 'ethereum:' + target.toLowerCase();
+        targetKey = 'ethereum:' + target.toLowerCase();
       } else {
         if (!/^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$/.test(target)) throw new Error('findAddress: invalid Bitcoin address');
-        targetBytes = base58checkDecode(target).slice(1);
-        cacheKey = 'bitcoin:' + target;
+        // strict checksum: a corrupt address is flagged, never silently matched
+        // against a different payload than the user pasted
+        try { base58checkDecode(target); } catch { throw new Error('findAddress: invalid Bitcoin address checksum'); }
+        targetKey = 'bitcoin:' + target;
       }
+      if (!state.addrIndex) state.addrIndex = freshAddrIndex();
+      const ai = state.addrIndex;
       const total = state.n;
-      const cache = state.addrIndex || { map: new Map(), covered: 0 };
-      if (cache.map.has(cacheKey)) {
-        post({ type: 'result', id, found: true, index: cache.map.get(cacheKey), cached: true });
+      if (ai.map.has(targetKey)) {
+        post({ type: 'result', id, found: true, index: ai.map.get(targetKey), cached: true, indexedCoverage: total ? ai.covered / total : 0 });
         return;
       }
-      const start = Math.min(cache.covered, total);
-      for (let i = start; i < total; i++) {
-        if (i > start && (i & 1023) === 0) post({ type: 'progress', id, done: i - start, total: total - start });
-        const scalar = scalarFromWords(state.words, i * state.wordCount, state.wordCount);
-        if (!isWithinKeyRange(scalar)) continue;
-        const pubPoint = publicKeyPoint(scalar);
-        if (kind === 'ethereum') {
-          const h = keccak_256(concatBytes(scalarToBytes32(pubPoint.x), scalarToBytes32(pubPoint.y)));
-          if (toHex(h.slice(12)) === toHex(targetBytes)) {
-            post({ type: 'result', id, found: true, index: i });
-            return;
-          }
-        } else {
-          const h160 = ripemd160(sha256(getPublicKey(scalar, true)));
-          if (toHex(h160) === toHex(targetBytes)) {
-            post({ type: 'result', id, found: true, index: i });
+      const start = Math.min(ai.covered, total);
+      const CHUNK = 512;
+      let scanned = 0;
+      for (let i = start; i < total;) {
+        const end = Math.min(total, i + CHUNK);
+        for (; i < end; i++) {
+          scanned++;
+          const rec = indexOnePoint(i);
+          if (!rec) continue;
+          const key = kind === 'ethereum'
+            ? 'ethereum:' + rec.public_ethereum_address.toLowerCase()
+            : 'bitcoin:' + rec.bitcoin_address;
+          if (key === targetKey) {
+            ai.covered = Math.max(ai.covered, i + 1);
+            post({ type: 'result', id, found: true, index: i, scanned, indexedCoverage: total ? ai.covered / total : 0 });
             return;
           }
         }
+        await yieldToLoop();
+        if (i < total) post({ type: 'progress', id, done: i - start, total: total - start });
       }
-      post({ type: 'result', id, found: false, scanned: total - start, covered: start });
+      ai.covered = total;
+      post({ type: 'result', id, found: false, scanned: total - start, covered: total, indexedCoverage: 1 });
       return;
     }
 
