@@ -209,7 +209,17 @@ guessability). Risk classes and mitigations for key-holders:
 
 Population generation, wallet derivation, and export-file building all run
 in a **module web worker** (`src/worker.js`) — the render loop, camera
-fly-to, and point selection never block on them. The inspector shows live
+fly-to, and point selection never block on them.
+
+A worker runs **one task at a time**, so `generate` is chunked and **yields to
+the worker's event loop between chunks**, reporting progress as it goes. Without
+that, the 200k boot build monopolized the worker: a `Locate` issued during it
+waited **12,671 ms** with the inspector showing an indefinite "Deriving wallet in
+engine worker…". With chunking the same request resolves in **≈4 ms** while the
+build continues, and the panel shows an "Enumerating manifold… n%" readout. The
+main thread additionally keeps a dispatch queue that sends interactive requests
+(`deriveOne`, `vimDetail`, `omegaDetail`) ahead of a pending bulk job, and any
+derivation failure now renders an explicit error instead of a silent spinner. The inspector shows live
 **selection latency** (worker round-trip included). Derivation throughput
 is measured in the test suite (~1,000+ keys/s single-thread; full 200k dump
 runs in the worker with progress, minutes-scale by design).

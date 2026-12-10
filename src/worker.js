@@ -5,4 +5,10 @@
  */
 import { handleMessage } from './worker-core.js';
 
-self.onmessage = (e) => handleMessage(e.data, (m) => self.postMessage(m));
+self.onmessage = (e) => {
+  const msg = e.data;
+  // returns the promise so tests can await the reply; the worker ignores it
+  return Promise.resolve(handleMessage(msg, (m) => self.postMessage(m))).catch((err) => {
+    self.postMessage({ type: 'error', id: msg && msg.id, error: String(err && err.message || err) });
+  });
+};

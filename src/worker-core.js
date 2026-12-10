@@ -13,7 +13,7 @@ import { pointFromScalar, defaultModel } from './keyspace.js';
 import { randomScalars, fillRange } from './population.js';
 import { deriveWallet } from './derivation.js';
 import { buildWalletTxt, buildDumpJson, buildReadinessManifest, walletFilename } from './export.js';
-import { computeVim, VIM_DEFAULTS } from './metrics.js';
+import { computeVim, VIM_DEFAULTS, kthNeighborDistancesAsync } from './metrics.js';
 import { generateProbes } from './probes.js';
 import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS } from './mse.js';
 import { evaluateATF } from './atf.js';
@@ -44,11 +44,11 @@ function cacheAddr(index, rec) {
  * deterministic mapping 𝒟 and the observed parameter variance 𝒱,
  * localized by the Locality Index. See src/mse.js / docs/MSE.md.
  */
-function computeOmegaState(arrays, scalars, bits, model, bins = OMEGA_DEFAULTS.bins, weights = OMEGA_DEFAULTS.weights) {
+function computeOmegaState(arrays, scalars, bits, model, bins = OMEGA_DEFAULTS.bins, weights = OMEGA_DEFAULTS.weights, rk = null) {
   const n = scalars.length;
   const luminosity = new Float32Array(n);
   for (let i = 0; i < n; i++) luminosity[i] = pointFromScalar(scalars[i], bits, model).wealth;
-  const omega = computeOmega({ positions: arrays.positions, luminosity, bins, weights });
+  const omega = computeOmega({ positions: arrays.positions, luminosity, bins, weights, rk });
   omega.scalar.confidenceInterval = omegaConfidence(omega.omega, { seed: OMEGA_DEFAULTS.seed });
   return omega;
 }
@@ -79,11 +79,21 @@ function scalarFromWords(words, off, count) {
   return d;
 }
 
+/** Yield to the worker event loop so queued messages are serviced. */
+export function yieldToLoop() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 /** Handle one engine message. `post(message)` delivers the reply. */
-export function handleMessage(msg, post) {
+export async function handleMessage(msg, post) {
   const { id } = msg;
   try {
     if (msg.type === 'generate') {
+      // Async + chunked. A worker runs one task at a time, so a multi-second
+      // synchronous build here starves EVERY queued request: a deriveOne behind
+      // it was measured at 12.7s on a 200k boot generation, which the UI showed
+      // as an indefinite "Deriving wallet in engine worker…". Yielding between
+      // chunks lets a locate/pick land in well under a second.
       const n = msg.n, bits = msg.bits;
       const scalars = randomScalars(n, bits);
       const arrays = {
@@ -92,20 +102,38 @@ export function handleMessage(msg, post) {
         sizes: new Float32Array(n),
         phases: new Float32Array(n),
       };
-      fillRange(arrays, scalars, 0, n, bits, model);
       const wordCount = Math.ceil(bits / 32);
       const words = new Uint32Array(n * wordCount);
-      for (let i = 0; i < n; i++) {
-        let d = scalars[i];
-        for (let k = wordCount - 1; k >= 0; k--) { words[i * wordCount + k] = Number(d & 0xffffffffn); d >>= 32n; }
+
+      const started = { id, n, bits };
+      state = { words, wordCount, n: 0, bits, arrays, vim: null, omega: null, addrIndex: { map: new Map(), covered: 0 } };
+
+      const CHUNK = Math.max(1000, Math.min(8000, Math.ceil(n / 24)));
+      for (let from = 0; from < n; from += CHUNK) {
+        const to = Math.min(n, from + CHUNK);
+        fillRange(arrays, scalars, from, to, bits, model);
+        for (let i = from; i < to; i++) {
+          let d = scalars[i];
+          for (let k = wordCount - 1; k >= 0; k--) { words[i * wordCount + k] = Number(d & 0xffffffffn); d >>= 32n; }
+        }
+        post({ type: 'progress', id, done: to, total: n });
+        if (to < n) await yieldToLoop();
       }
-      state = { words, wordCount, n, bits, arrays, vim: null, omega: null, addrIndex: { map: new Map(), covered: 0 } };
+
+      state.n = n;
+      // The k-NN scan is ~half of the remaining cost and is also the one block
+      // that can be chunked cheaply, so it is computed here (yielding) and the
+      // Ω statistic reuses it instead of scanning a second time.
+      post({ type: 'progress', id, done: n, total: n, phase: 'statistics' });
+      const rk = await kthNeighborDistancesAsync(arrays.positions, n, OMEGA_DEFAULTS.k, { yieldFn: yieldToLoop });
+      await yieldToLoop();
       const vim = computeVimState(arrays, scalars, bits, model);
-      const omega = computeOmegaState(arrays, scalars, bits, model);
+      await yieldToLoop();
+      const omega = computeOmegaState(arrays, scalars, bits, model, OMEGA_DEFAULTS.bins, OMEGA_DEFAULTS.weights, rk);
       state.vim = vim;
       state.omega = omega;
       post({
-        type: 'result', id, n, bits, wordCount,
+        type: 'result', id: started.id, n, bits, wordCount,
         positions: arrays.positions, colors: arrays.colors,
         sizes: arrays.sizes, phases: arrays.phases, words,
         vim: { scores: vim.scores, thresholds: vim.thresholds, params: vim.params },

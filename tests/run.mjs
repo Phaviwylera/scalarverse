@@ -13,7 +13,7 @@ import { EthRpcCollector, BtcRpcCollector, FixtureCollector, rpcCall } from '../
 import { normalizeEth, normalizeBtc, payloadFingerprint } from '../src/sync/normalize.js';
 import { createSyncListener } from '../src/sync/listener.js';
 import {
-  kthNeighborDistances, median, percentileRank, quantile,
+  kthNeighborDistances, kthNeighborDistancesAsync, median, percentileRank, quantile,
   weightedGeometricMean, computeVim, VIM_DEFAULTS,
 } from '../src/metrics.js';
 import { buildReadinessManifest, READINESS_SCHEMA_ID } from '../src/export.js';
@@ -167,15 +167,15 @@ section('worker protocol (message pipeline)');
 globalThis.self = { postMessage: (m) => msgs.push(m), onmessage: null };
 await import('../src/worker.js');
 const wmsg = (data) => self.onmessage({ data });
-wmsg({ type: 'generate', id: 101, n: 40, bits: 128 });
+await wmsg({ type: 'generate', id: 101, n: 40, bits: 128 });
 let wr = msgs.find((m) => m.id === 101 && m.type === 'result');
 assert(wr && wr.n === 40 && wr.positions.length === 120 && wr.words.length === 160, 'worker generate');
-wmsg({ type: 'deriveOne', id: 102, scalarHex: '0x1c56f8a', bits: 128 });
+await wmsg({ type: 'deriveOne', id: 102, scalarHex: '0x1c56f8a', bits: 128 });
 wr = msgs.find((m) => m.id === 102 && m.type === 'result');
 assert(wr && /^Wallet_[0-9a-f]{16}\.txt$/.test(wr.filename), 'worker deriveOne filename: ' + wr.filename);
 assert(wr.txt.includes('ScalarValue=' + BigInt('0x1c56f8a').toString(10)) && wr.txt.includes('PrivateKey_Hex=0x' + '1c56f8a'.padStart(64, '0')), 'worker txt content');
 const gen = msgs.find((m) => m.id === 101 && m.type === 'result');
-wmsg({
+await wmsg({
   type: 'deriveBatch', id: 103, words: gen.words, wordCount: 4, bits: 128,
   from: 0, to: 10, scope: 'visible', requestedTotal: '1000', sampleCount: 40,
 });
@@ -389,7 +389,7 @@ section('worker protocol (VIM + readiness payload)');
   const posts = [];
   const post = (m) => posts.push(m);
   const { handleMessage } = await import('../src/worker-core.js');
-  handleMessage({ type: 'generate', n: 2000, bits: 256, id: 901 }, post);
+  await handleMessage({ type: 'generate', n: 2000, bits: 256, id: 901 }, post);
   const gen = posts.find((m) => m.id === 901 && m.type === 'result');
   assert(gen.vim && gen.vim.scores.length === 2000, 'generate returns VIM scores');
   assert(gen.vim.thresholds.p99 <= gen.vim.thresholds.p9999, 'generate VIM thresholds');
@@ -521,7 +521,7 @@ section('signTransfer provenance gate (worker)');
   const posts = [];
   const post = (m) => posts.push(m);
   const { handleMessage } = await import('../src/worker-core.js');
-  handleMessage({ type: 'generate', n: 50, bits: 256, id: 911 }, post);
+  await handleMessage({ type: 'generate', n: 50, bits: 256, id: 911 }, post);
   const gen = posts.find((m) => m.id === 911 && m.type === 'result');
   posts.length = 0;
   handleMessage({ type: 'signTransfer', index: -1, chain: 'ethereum', id: 912 }, post);
@@ -564,7 +564,7 @@ section('wallet lookup (provenance-scoped address → star)');
   const posts = [];
   const post = (m) => posts.push(m);
   const { handleMessage } = await import('../src/worker-core.js');
-  handleMessage({ type: 'generate', n: 1200, bits: 256, id: 921 }, post);
+  await handleMessage({ type: 'generate', n: 1200, bits: 256, id: 921 }, post);
   const gen = posts.find((m) => m.id === 921 && m.type === 'result');
   const idx7 = deriveWallet(scalarFromWordsTest(gen.words, 7, gen.wordCount));
   const idx3 = deriveWallet(scalarFromWordsTest(gen.words, 3, gen.wordCount));
@@ -693,7 +693,7 @@ section('worker probes message (end-to-end)');
   const posts = [];
   const post = (m) => posts.push(m);
   const { handleMessage } = await import('../src/worker-core.js');
-  handleMessage({ type: 'generate', n: 1500, bits: 256, id: 941 }, post);
+  await handleMessage({ type: 'generate', n: 1500, bits: 256, id: 941 }, post);
   posts.length = 0;
   handleMessage({ type: 'probes', count: 10, seed: 5, id: 942 }, post);
   const res = posts[0];
@@ -835,8 +835,8 @@ section('worker MSE messages (Ω + SIH end-to-end)');
   const posts = [];
   const post = (m) => posts.push(m);
   const { handleMessage } = await import('../src/worker-core.js');
-  handleMessage({ type: 'generate', n: 1200, bits: 256, id: 951 }, post);
-  const gen = posts[0];
+  await handleMessage({ type: 'generate', n: 1200, bits: 256, id: 951 }, post);
+  const gen = posts.find((m) => m.type === 'result');
   assert(gen.omega && gen.omega.omega.length === 1200, 'generate returns the Ω field');
   assert(gen.omega.scalar.confidenceInterval.confidence > 0, 'generate returns a CI');
   posts.length = 0;
@@ -950,7 +950,7 @@ section('worker ATF message (decision engine end-to-end)');
   const posts = [];
   const post = (m) => posts.push(m);
   const { handleMessage } = await import('../src/worker-core.js');
-  handleMessage({ type: 'generate', n: 1200, bits: 256, id: 961 }, post);
+  await handleMessage({ type: 'generate', n: 1200, bits: 256, id: 961 }, post);
   posts.length = 0;
   handleMessage({ type: 'atf', count: 32, seed: 4, id: 962 }, post);
   const res = posts[0];
@@ -1107,7 +1107,7 @@ section('worker IROI message (investigate protocol end-to-end)');
   const posts = [];
   const post = (m) => posts.push(m);
   const { handleMessage } = await import('../src/worker-core.js');
-  handleMessage({ type: 'generate', n: 1000, bits: 256, id: 971 }, post);
+  await handleMessage({ type: 'generate', n: 1000, bits: 256, id: 971 }, post);
   posts.length = 0;
   handleMessage({ type: 'iroi', baseMass: 32, count: 6, seed: 9, id: 972 }, post);
   const res = posts[0];
@@ -1115,6 +1115,80 @@ section('worker IROI message (investigate protocol end-to-end)');
   assert(res.selection.candidates.length === 6, 'worker selection honours count');
   assert(res.perturbations.prescriptions.length > 0, 'worker emits prescriptions');
   assert(res.perturbations.prescriptions[0].rank === 1, 'worker output is ranked');
+}
+
+// ------------------------------------- worker responsiveness (regression)
+section('worker responsiveness — generate must yield (regression: stuck "Deriving…")');
+{
+  // A Web Worker runs one task at a time. If 'generate' is fully synchronous it
+  // starves every queued request: a locate issued during the 200k boot build
+  // measured 12,671ms and the inspector sat on "Deriving wallet in engine
+  // worker…" with no progress and no error. Three invariants guard against it.
+  const { handleMessage } = await import('../src/worker-core.js');
+
+  // 1) the handler is async and defers work to the macrotask queue
+  const posts = [];
+  let deferrals = 0;
+  const realSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms) => { deferrals++; return realSetTimeout(fn, 0); };
+  let p;
+  try {
+    p = handleMessage({ type: 'generate', n: 3000, bits: 256, id: 991 }, (m) => posts.push(m));
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+  }
+  assert(p && typeof p.then === 'function', 'generate handler is async (returns a promise)');
+  assert(!posts.some((m) => m.type === 'result'), 'no result is produced synchronously — work is chunked');
+  assert(posts.some((m) => m.type === 'progress'), 'partial progress is delivered before completion');
+  assert(deferrals >= 1, 'generate yields to the event loop at least once (' + deferrals + ' deferrals)');
+  await p;
+  const progress = posts.filter((m) => m.type === 'progress');
+  assert(progress.length >= 2, 'multiple progress events over the build (' + progress.length + ')');
+  assert(progress.every((x) => x.id === 991), 'progress events carry the request id');
+  assert(posts.filter((m) => m.type === 'result').length === 1, 'exactly one result per generate');
+  const result = posts.find((m) => m.type === 'result');
+  assert(result.n === 3000 && result.positions.length === 9000, 'chunked build produced a complete population');
+  assert(result.omega && result.omega.omega.length === 3000, 'chunked build still returns the Ω field');
+
+  // 2) an interactive request interleaved with a running build is serviced
+  //    before the build finishes (FIFO event loop, like a real worker)
+  const order = [];
+  const fifo = [];
+  globalThis.setTimeout = (fn) => { fifo.push(fn); return 0; };
+  try {
+    const genRun = handleMessage({ type: 'generate', n: 4000, bits: 256, id: 992 },
+      (m) => { if (m.type === 'result') order.push('generate'); });
+    const derRun = handleMessage({ type: 'deriveOne', scalarHex: '0x1b1208dc', bits: 256, id: 993 },
+      (m) => { if (m.type === 'result') order.push('deriveOne'); });
+    // drain the patched macrotask queue
+    for (let i = 0; i < 20000 && (fifo.length || order.length < 2); i++) {
+      const fn = fifo.shift();
+      if (fn) { try { fn(); } catch (_) { /* ignore */ } }
+      if (i % 50 === 0) await new Promise((r) => realSetTimeout(r, 0));
+    }
+    await Promise.all([genRun, derRun]);
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+  }
+  assert(order.includes('deriveOne') && order.includes('generate'), 'both requests completed');
+  assert(order.indexOf('deriveOne') < order.indexOf('generate'),
+    'interactive request completes BEFORE the bulk build (order: ' + order.join(' → ') + ')');
+
+  // 3) chunked kNN must be bit-identical to the synchronous scan
+  const N = 400;
+  const pts = new Float32Array(N * 3);
+  for (let i = 0; i < pts.length; i++) pts[i] = Math.sin(i * 12.9898) * 0.5 + Math.cos(i) * 0.25;
+  const syncK = kthNeighborDistances(pts, N, 8);
+  const asyncK = await kthNeighborDistancesAsync(pts, N, 8, { chunkPoints: 64 });
+  let identical = true;
+  for (let i = 0; i < N; i++) if (syncK[i] !== asyncK[i]) identical = false;
+  assert(identical, 'async kNN is bit-identical to the synchronous scan');
+
+  // 4) the Ω statistic accepts a precomputed kNN and stays identical
+  const lum = new Float32Array(N).map((_, i) => (i % 17) / 17);
+  const oA = computeOmega({ positions: pts, luminosity: lum, bins: 8, k: 8 });
+  const oB = computeOmega({ positions: pts, luminosity: lum, bins: 8, k: 8, rk: syncK });
+  assert(oA.omega.every((v, i) => v === oB.omega[i]), 'Ω reuses a precomputed kNN without changing');
 }
 
 // ---------------------------------------------------------------- benchmark

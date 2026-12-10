@@ -151,6 +151,8 @@ export function computeOmega({
   k = OMEGA_DEFAULTS.k,
   bins = OMEGA_DEFAULTS.bins,
   weights = OMEGA_DEFAULTS.weights,
+  /** Optional precomputed k-th neighbour radii (lets callers chunk the scan). */
+  rk: rkPrecomputed = null,
 }) {
   const n = luminosity.length;
   if (n === 0) {
@@ -199,7 +201,7 @@ export function computeOmega({
   const nbMass = new Float64Array(27);
 
   // ── locality index from k-th neighbour radii ───────────────────────────
-  const rk = kthNeighborDistances(positions, n, k);
+  const rk = rkPrecomputed && rkPrecomputed.length === n ? rkPrecomputed : kthNeighborDistances(positions, n, k);
   const rMed = median(rk) || EPS;
   const locality = new Float32Array(n);
   for (let i = 0; i < n; i++) locality[i] = Math.exp(-rk[i] / rMed);

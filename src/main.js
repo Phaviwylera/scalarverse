@@ -84,6 +84,7 @@ function deliver(m) {
   pending.delete(m.id);
   if (m.type === 'error') p.reject(new Error(m.error));
   else p.resolve(m);
+  if (m.type === 'result') setTimeout(pumpWorker, 0);
 }
 
 function runLocal(msg) {
@@ -104,25 +105,45 @@ function ensureWorker() {
   return worker;
 }
 
+// The engine worker processes messages one at a time. Bulk work (generation)
+// therefore blocks interaction unless we order the queue ourselves: interactive
+// requests (locate / pick / inspect) are dispatched ahead of a pending bulk job.
+const INTERACTIVE = new Set(['deriveOne', 'vimDetail', 'omegaDetail']);
+let bulkBusy = false;
+
+const workerQueue = [];
+
+function pumpWorker() {
+  if (workerMode !== 'worker' || workerQueue.length === 0) return;
+  // interactive first, then FIFO
+  let pick = workerQueue.findIndex((q) => INTERACTIVE.has(q.msg.type));
+  if (pick < 0) pick = 0;
+  const job = workerQueue.splice(pick, 1)[0];
+  job.send();
+}
+
 function callWorker(msg, onProgress) {
   return new Promise((resolve, reject) => {
     const id = ++msgId;
     pending.set(id, { resolve, reject, onProgress });
     // envelope: the id MUST travel with the message so the reply can be routed
     const envelope = { ...msg, id };
-    if (workerMode === 'local') {
-      runLocal(envelope);
-      return;
-    }
-    try {
-      ensureWorker().postMessage(envelope);
-    } catch (err) {
-      // Worker construction/transport unavailable → run on the main thread
-      workerMode = 'local';
-      worker = null;
-      ui.toast('Engine worker unavailable — using main-thread fallback');
-      runLocal(envelope);
-    }
+    const send = () => {
+      if (workerMode === 'local') { runLocal(envelope); return; }
+      try {
+        ensureWorker().postMessage(envelope);
+      } catch (err) {
+        // Worker construction/transport unavailable → run on the main thread
+        workerMode = 'local';
+        worker = null;
+        ui.toast('Engine worker unavailable — using main-thread fallback');
+        workerQueue.length = 0;
+        runLocal(envelope);
+      }
+    };
+    if (workerMode === 'local') { send(); return; }
+    workerQueue.push({ msg: envelope, send });
+    pumpWorker();
   });
 }
 
@@ -237,10 +258,18 @@ function applyVimOverlay(on) {
 async function generate(total) {
   requestedTotal = total;
   const n = Number(total > BigInt(MAX_RENDER) ? BigInt(MAX_RENDER) : total);
+  ui.setGenerationProgress(0, n);
   sampled = n;
   visible = Math.min(n, 6000);
   const t0 = performance.now();
-  const res = await callWorker({ type: 'generate', n, bits });
+  let res;
+  try {
+    res = await callWorker({ type: 'generate', n, bits }, (done, tot) => ui.setGenerationProgress(done, tot));
+  } catch (err) {
+    ui.setGenerationProgress(0, 0);
+    ui.toast('Generation failed: ' + (err && err.message || err));
+    throw err;
+  }
   scalarWords = res.words;
   wordCount = res.wordCount;
   geo.setAttribute('position', new THREE.BufferAttribute(res.positions, 3));
@@ -254,6 +283,7 @@ async function generate(total) {
   ui.clearStar();
   setDetail();
   const ms = performance.now() - t0;
+  ui.setGenerationProgress(n, n);
   ui.toast('Universe generated · ' + formatGrouped(total) + ' mock wallets · ' + ms.toFixed(0) + 'ms (worker)');
 }
 
@@ -272,7 +302,13 @@ async function describeStar(title, scalar, index, fly = false) {
   ui.showStarLoading(title);
   pendingIndex = (index === undefined) ? null : index;
   const t0 = performance.now();
-  const res = await callWorker({ type: 'deriveOne', scalarHex: '0x' + scalar.toString(16), bits });
+  let res;
+  try {
+    res = await callWorker({ type: 'deriveOne', scalarHex: '0x' + scalar.toString(16), bits });
+  } catch (err) {
+    ui.showStarError(title, err);
+    throw err;
+  }
   pendingWallet = { txt: res.txt, filename: res.filename };
   placeMarker(res.point.x, res.point.y, res.point.z);
   if (fly) controls.flyTo(new THREE.Vector3(res.point.x, res.point.y, res.point.z), 1.15);
