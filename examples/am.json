@@ -1,0 +1,453 @@
+{
+  "schema": "scalarverse.am/1",
+  "thesis": "This system does not claim to know what is true; it claims that every statement it produces arrives with the structure that generated it, the limit of what it may mean, and the name of who must answer for it — and on that basis it offers a warranty with stated exclusions, never a promise without one.",
+  "layers": {
+    "confidence": {
+      "layer": "confidence",
+      "question": "Is there anything here, and how sure is it?",
+      "state": "usable",
+      "rank": "usable",
+      "headline": "0.435 ± 0.309 in-sample",
+      "gates": [
+        {
+          "id": "signal",
+          "label": "A signal exists",
+          "passed": true,
+          "reading": "measured 0.43459 with a 95% interval of [0.141964, 0.760255]"
+        },
+        {
+          "id": "volatility",
+          "label": "The interval is narrower than the estimate",
+          "passed": true,
+          "reading": "ψ = 0.7114 against a threshold of 1.0"
+        },
+        {
+          "id": "window",
+          "label": "A window was produced",
+          "passed": true,
+          "reading": "82.0% of the generated sample"
+        }
+      ],
+      "weakestGate": null,
+      "allGatesPassed": true,
+      "bound": "This is a magnitude over a generated sample, not a probability and not a location. It says how unusual the arrangement is, not where anything is or what it might be worth.",
+      "because": [
+        "urn:scalarverse:tsf:sym",
+        "urn:scalarverse:tsw:sym"
+      ]
+    },
+    "liability": {
+      "layer": "liability",
+      "question": "What can go wrong with it, and is anyone answerable?",
+      "level": "severe",
+      "headline": "Severe — instrumental risk is the binding constraint",
+      "domains": [
+        {
+          "id": "instrumental",
+          "name": "Instrumental risk",
+          "question": "Can this instrument see the thing at all, and can its arithmetic reach the answer?",
+          "level": "severe",
+          "constraints": [
+            {
+              "id": "E08",
+              "limitation": "Aggregate-only boundary",
+              "plain": "The system cannot see individual wallets, balances or holders. This is a design contract, not a coverage gap.",
+              "severity": "critical"
+            },
+            {
+              "id": "E02",
+              "limitation": "DCQ arithmetic ceiling",
+              "plain": "The composite is a minimum, so one weak component holds the whole score down. It is honest at the cost of almost never reading \"go\".",
+              "severity": "critical"
+            },
+            {
+              "id": "E04",
+              "limitation": "Residual statistic degeneracy",
+              "plain": "The obvious statistic here is spectacular and meaningless; significance is earned against a re-anchored null instead.",
+              "severity": "high"
+            }
+          ],
+          "directives": [
+            {
+              "id": "OPPORTUNITY:O3",
+              "grade": "HOLD",
+              "plain": "Do not act on this. The reason is given.",
+              "disposition": "maintain the standing caveat and re-alert each cycle. Tier 1 may not lift a hold, and may not stop alerting because the hold is long-standing."
+            },
+            {
+              "id": "INTEGRITY:I4",
+              "grade": "CONDITION",
+              "plain": "Proceed only with the stated condition.",
+              "disposition": "acknowledge within the window and monitor. The alert repeats each cycle until acknowledged."
+            },
+            {
+              "id": "OPPORTUNITY:O1",
+              "grade": "CONDITION",
+              "plain": "Proceed only with the stated condition.",
+              "disposition": "acknowledge within the window and monitor. The alert repeats each cycle until acknowledged."
+            },
+            {
+              "id": "RISK:R1",
+              "grade": "CONDITION",
+              "plain": "Proceed only with the stated condition.",
+              "disposition": "acknowledge within the window and monitor. The alert repeats each cycle until acknowledged."
+            },
+            {
+              "id": "RISK:R2",
+              "grade": "ACT",
+              "plain": "Fine to proceed.",
+              "disposition": "publish it. A statement of fact is published, not routed, and it carries its bounding edge wherever it is quoted."
+            }
+          ],
+          "vetoed": [],
+          "userAction": "Read the number as a bound, not a target. Nothing can be done about it in the session — it is a property of the instrument.",
+          "authority": "T1"
+        },
+        {
+          "id": "process",
+          "name": "Process drift",
+          "question": "Has a judgment entered the number, and is it the one you would have made?",
+          "level": "high",
+          "constraints": [],
+          "directives": [
+            {
+              "id": "RISK:R3",
+              "grade": "HOLD",
+              "plain": "Do not act on this. The reason is given.",
+              "disposition": "record the refusal and report it. A specialist may re-engage with the evidence, and may not lift the hold by deciding to."
+            },
+            {
+              "id": "OPPORTUNITY:O2",
+              "grade": "CONDITION",
+              "plain": "Proceed only with the stated condition.",
+              "disposition": "review the condition and record whether it is met before the action is taken."
+            },
+            {
+              "id": "INTEGRITY:I2",
+              "grade": "ACT",
+              "plain": "Fine to proceed.",
+              "disposition": "own it and execute within its declared scope, or decline it with a reason."
+            }
+          ],
+          "vetoed": [],
+          "userAction": "Re-engage: ask the specialist to re-scope, or supply the evidence that would change the judgment. This is the only domain where an in-session action changes the output.",
+          "authority": "T2"
+        },
+        {
+          "id": "oversight",
+          "name": "Oversight failure",
+          "question": "Is the apparatus itself still current, and does anyone have to answer for it?",
+          "level": "none",
+          "constraints": [],
+          "directives": [
+            {
+              "id": "INTEGRITY:I1",
+              "grade": "ACT",
+              "plain": "Fine to proceed.",
+              "disposition": "note it and confirm it has no charter consequence. Silence is not confirmation."
+            },
+            {
+              "id": "INTEGRITY:I3",
+              "grade": "ACT",
+              "plain": "Fine to proceed.",
+              "disposition": "note it and confirm it has no charter consequence. Silence is not confirmation."
+            }
+          ],
+          "vetoed": [],
+          "userAction": "Escalate. The system cannot certify itself and will not pretend to; a person or a body must ratify.",
+          "authority": "T3"
+        }
+      ],
+      "worstDomain": "instrumental",
+      "plain": [
+        "The system cannot see individual wallets, balances or holders. This is a design contract, not a coverage gap.",
+        "The composite is a minimum, so one weak component holds the whole score down. It is honest at the cost of almost never reading \"go\".",
+        "The obvious statistic here is spectacular and meaningless; significance is earned against a re-anchored null instead."
+      ],
+      "bound": "These are the limitations that are ACTIVE on this run, not the whole register. A domain reading \"none\" means no constraint of that kind is attached to this output — not that the risk is absent.",
+      "because": [
+        "urn:scalarverse:err:E08",
+        "urn:scalarverse:err:E02",
+        "urn:scalarverse:err:E04"
+      ]
+    },
+    "covenant": {
+      "layer": "covenant",
+      "question": "How does this system correct itself, and who may change the rules?",
+      "state": "resolved",
+      "headline": "Rules in force: 8 calibratable, 0 moved by ratification",
+      "requests": [
+        {
+          "id": "observation",
+          "label": "Data observation",
+          "what": "New evidence for the model to weigh. The rules do not change.",
+          "path": "a new run, with the new stream or scale attached",
+          "changesRules": false,
+          "who": "anyone with a run to submit",
+          "cost": "nothing already issued changes meaning; the previous artefacts keep theirs",
+          "example": "A new transaction stream contradicts the current window."
+        },
+        {
+          "id": "rule-change",
+          "label": "Rule change proposal",
+          "what": "A revision to a generative parameter, within its declared range.",
+          "path": "propose → replay → ratify (FLIP)",
+          "changesRules": true,
+          "who": "oversight-body",
+          "cost": "every artefact issued under the old value is re-interpreted under the new one — this is why the range is closed and the replay is mandatory",
+          "example": "The positional tolerance is too loose for our risk appetite."
+        }
+      ],
+      "calibratable": [
+        {
+          "id": "odal.bands.supported",
+          "current": 0.8,
+          "range": [
+            0.7,
+            0.9
+          ],
+          "deficit": "D2",
+          "layer": "graph"
+        },
+        {
+          "id": "odal.bands.directional",
+          "current": 0.5,
+          "range": [
+            0.4,
+            0.6
+          ],
+          "deficit": "D2",
+          "layer": "graph"
+        },
+        {
+          "id": "tsw.optimizedFnr",
+          "current": 0.6,
+          "range": [
+            0.5,
+            0.75
+          ],
+          "deficit": "D2",
+          "layer": "graph"
+        },
+        {
+          "id": "tsw.minBandShare",
+          "current": 0.0001,
+          "range": [
+            0.00005,
+            0.0005
+          ],
+          "deficit": "D1",
+          "layer": "graph"
+        },
+        {
+          "id": "edfp.minAvailability",
+          "current": 0.25,
+          "range": [
+            0.2,
+            0.4
+          ],
+          "deficit": "D1",
+          "layer": "graph"
+        },
+        {
+          "id": "tsf.volatilityThreshold",
+          "current": 1,
+          "range": [
+            0.75,
+            1.25
+          ],
+          "deficit": "D3",
+          "layer": "graph"
+        },
+        {
+          "id": "cah.passAt",
+          "current": 0.95,
+          "range": [
+            0.9,
+            0.99
+          ],
+          "deficit": "D5",
+          "layer": "graph"
+        },
+        {
+          "id": "dtw.maxCiWidthForAction",
+          "current": 0.65,
+          "range": [
+            0.5,
+            0.8
+          ],
+          "deficit": "D3",
+          "layer": "dte"
+        }
+      ],
+      "refusedAtEveryTier": [
+        {
+          "id": "edfp.aggregateOnly",
+          "why": "The aggregate boundary is a statement about the instrument (E08). No range of it makes a balance visible."
+        },
+        {
+          "id": "tsw.checkIntent",
+          "why": "The intent gate is the last line of a correct computation, not an obstacle in front of it."
+        },
+        {
+          "id": "edfp.permutationNull",
+          "why": "The null distribution is the measurement's own definition of significance (E04)."
+        },
+        {
+          "id": "cah.conjunction",
+          "why": "The audit is a conjunction (E02). An average would let a strong component hide a weak one."
+        },
+        {
+          "id": "kgs.boundary",
+          "why": "The schema forbids address, key, balance and holder fields (E08, M08)."
+        }
+      ],
+      "revisions": 0,
+      "obligations": 0,
+      "bound": "The system corrects its RULES, never its measurements. A revision is bounded by a declared range, replayed against past decisions, and ratified by a named body — it is governed learning, not machine learning.",
+      "because": [
+        "src/odal.js",
+        "src/odal.js",
+        "src/tsw.js",
+        "src/tsw.js",
+        "src/edfp.js",
+        "src/tsf.js",
+        "src/cah.js",
+        "src/dte.js",
+        "scalarverse.flip/1"
+      ]
+    }
+  },
+  "source": {
+    "graphRun": "symbolic-minimal",
+    "directives": 10,
+    "assigned": 10,
+    "vetoed": 0
+  },
+  "admissible": true,
+  "protocol": {
+    "schema": "scalarverse.ip/1",
+    "steps": [
+      {
+        "id": "I1",
+        "name": "Arrival — the one sentence",
+        "sees": "The thesis, and a single state word for the run.",
+        "mayDo": [
+          "read the three views",
+          "open the full artefact"
+        ],
+        "refuses": "It will not show a number before the bound that limits it.",
+        "time": "10 seconds"
+      },
+      {
+        "id": "I2",
+        "name": "The Confidence View",
+        "sees": "The magnitude, the interval, the window coverage, and which gate — if any — is the binding one.",
+        "mayDo": [
+          "expand a gate to see its input",
+          "compare with a previous run"
+        ],
+        "refuses": "It will not show a magnitude when uncertainty dominates, and it will not combine gate states into a score.",
+        "time": "30 seconds"
+      },
+      {
+        "id": "I3",
+        "name": "The Liability View",
+        "sees": "Three risk domains at their own level, the worst named first, each with a plain sentence and the authority who owns it.",
+        "mayDo": [
+          "read the plain sentence",
+          "open the register entry",
+          "note the owning tier"
+        ],
+        "refuses": "It will not average the domains into a single risk score, and it will not report \"none\" as safety.",
+        "time": "1 minute"
+      },
+      {
+        "id": "I4",
+        "name": "A HOLD — the branch",
+        "sees": "What is held, why, which authority owns it, and the TCA tier that covers the delay.",
+        "mayDo": [
+          "accept the hold",
+          "ask the owning specialist to re-scope (Tier 2)",
+          "file a rule-change proposal (Tier 3)",
+          "demand the remedy if the window has passed"
+        ],
+        "refuses": "It will not let the user lift a hold. A hold is lifted by evidence or by a ratified rule change, never by a click.",
+        "time": "the session"
+      },
+      {
+        "id": "I5",
+        "name": "Observation or rule change — the fork",
+        "sees": "The two request kinds, side by side, with what each costs.",
+        "mayDo": [
+          "submit new evidence (observation)",
+          "propose a bounded parameter change (rule change)"
+        ],
+        "refuses": "It will not accept a rule change from anyone who is not a ratifying role, and it will not accept either without provenance.",
+        "time": "2 minutes"
+      },
+      {
+        "id": "I6",
+        "name": "Replay — what the change would have done",
+        "sees": "How many recorded decisions would have differed under the proposed value, with the affected mandates listed.",
+        "mayDo": [
+          "read the replay",
+          "withdraw the proposal",
+          "pass it to the ratifying body"
+        ],
+        "refuses": "It will not ratify without a replay, and it will not replay a graph-layer parameter without a rebuild.",
+        "time": "1 minute, plus computation"
+      },
+      {
+        "id": "I7",
+        "name": "Ratification and the chain",
+        "sees": "The dated ratification, the revision id, and the value now in force.",
+        "mayDo": [
+          "re-run the affected artefacts",
+          "export the chain"
+        ],
+        "refuses": "It will not back-date a revision, and it will not install one without a named ratifying body.",
+        "time": "as long as the body takes"
+      },
+      {
+        "id": "I8",
+        "name": "The remedy — the TCA tie-back",
+        "sees": "Which service tier covered the delay, whether its window was met, and the remedy if it was not.",
+        "mayDo": [
+          "claim the annotation, re-run, or escalation remedy",
+          "quote the breach record"
+        ],
+        "refuses": "It will not offer a refund, and it will not withdraw an unbounded artefact quietly: withdrawal is recorded.",
+        "time": "5 minutes"
+      }
+    ],
+    "requestKinds": [
+      {
+        "id": "observation",
+        "label": "Data observation",
+        "what": "New evidence for the model to weigh. The rules do not change.",
+        "path": "a new run, with the new stream or scale attached",
+        "changesRules": false,
+        "who": "anyone with a run to submit",
+        "cost": "nothing already issued changes meaning; the previous artefacts keep theirs",
+        "example": "A new transaction stream contradicts the current window."
+      },
+      {
+        "id": "rule-change",
+        "label": "Rule change proposal",
+        "what": "A revision to a generative parameter, within its declared range.",
+        "path": "propose → replay → ratify (FLIP)",
+        "changesRules": true,
+        "who": "oversight-body",
+        "cost": "every artefact issued under the old value is re-interpreted under the new one — this is why the range is closed and the replay is mandatory",
+        "example": "The positional tolerance is too loose for our risk appetite."
+      }
+    ]
+  },
+  "counts": {
+    "layers": 3,
+    "riskDomains": 3,
+    "steps": 8,
+    "calibratable": 8
+  }
+}

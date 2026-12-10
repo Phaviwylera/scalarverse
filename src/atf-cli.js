@@ -52,6 +52,10 @@ import {
   FOUNDATION, EC_DEFAULTS, INTERNAL_NAMES, CAUSAL_MARKERS, SCT_SCHEMA_ID,
 } from './sct.js';
 import {
+  buildAM, amBrief, verifyAM, verifyIP, routeHold, buildIP, ipBrief,
+  RISK_DOMAINS, IP_STEPS, REQUEST_KINDS, AM_SCHEMA_ID, IP_SCHEMA_ID,
+} from './am.js';
+import {
   propose, replay, ratify, applyRevision, verifyFLIP, flipBrief,
   NON_CALIBRABLE, RATIFYING_ROLES, FLIP_SCHEMA_ID,
 } from './flip.js';
@@ -169,6 +173,30 @@ const flipCycle = (graph, ctx = {}) => {
   }));
   return record;
 };
+
+if (flag('ip') && flag('write')) {
+  const graph = loadGraph();
+  const ip = buildIP({ dam: assignAuthority(translate(graph)) });
+  const problems = verifyIP();
+  if (problems.length) {
+    process.stderr.write(problems.join('\n') + '\n');
+    process.exit(3);
+  }
+  process.stdout.write(JSON.stringify(ip, null, 2) + '\n');
+  process.exit(0);
+}
+
+if (flag('am') && flag('write')) {
+  const graph = loadGraph();
+  const am = buildAM({ graph });
+  const problems = [...verifyKGS(graph).map((x) => 'kgs: ' + x), ...verifyAM(am), ...verifyIP()];
+  if (problems.length) {
+    process.stderr.write(problems.join('\n') + '\n');
+    process.exit(3);
+  }
+  process.stdout.write(JSON.stringify(am, null, 2) + '\n');
+  process.exit(0);
+}
 
 if (flag('sct') && flag('write')) {
   const sct = buildSCT();
@@ -1115,6 +1143,53 @@ if (flag('sct')) {
 
   console.log('\n  negative-space rungs  ' + NEGATIVE_SPACE.length + '  ·  causal markers screened  ' + CAUSAL_MARKERS.length);
   console.log('  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
+  for (const p of problems) console.log('    ! ' + p);
+}
+
+if (flag('am')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[AM] Aggregation Model — three views, one sentence');
+  const graph = loadGraph();
+  const dte = translate(graph);
+  const dam = assignAuthority(dte);
+  const am = buildAM({ graph });
+  const problems = [...verifyKGS(graph).map((x) => 'kgs: ' + x), ...verifyAM(am), ...verifyIP()];
+  console.log(amBrief(am));
+
+  const tcaTier = arg('service', 'S2');
+  const elapsed = arg('elapsed', null);
+  const route = routeHold({ dam, tcaTier, elapsedHours: elapsed === null ? null : Number(elapsed) });
+  console.log('\n  [IP] the HOLD branch, under service tier ' + tcaTier
+    + (elapsed === null ? ' (no elapsed clock supplied)' : ' (elapsed ' + elapsed + 'h)'));
+  if (!route.holds.length) {
+    console.log('     ' + route.reading);
+  } else {
+    for (const h of route.holds) {
+      console.log('     ' + h.mandateId + '  [' + h.grade + ']  ' + (h.domainName || '') + '  → ' + h.owner);
+      console.log('        ' + h.nextAction);
+      console.log('        contract: ' + h.contract.reading);
+    }
+    console.log('     ' + route.reading);
+  }
+
+  console.log('\n  journey  ' + IP_STEPS.length + ' steps  ·  ' + RISK_DOMAINS.length + ' risk domains  ·  '
+    + REQUEST_KINDS.length + ' request kinds (observation vs rule change)');
+  console.log('  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
+  for (const p of problems) console.log('    ! ' + p);
+}
+
+if (flag('ip')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[IP] Interaction Protocol — the journey, and its refusals');
+  const graph = loadGraph();
+  const dte = translate(graph);
+  const dam = assignAuthority(dte);
+  const tcaTier = arg('service', 'S2');
+  const elapsed = arg('elapsed', null);
+  const ip = buildIP({ dam, tcaTier, elapsedHours: elapsed === null ? null : Number(elapsed) });
+  console.log(ipBrief(ip));
+  const problems = verifyIP();
+  console.log('\n  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
   for (const p of problems) console.log('    ! ' + p);
 }
 

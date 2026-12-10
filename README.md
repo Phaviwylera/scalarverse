@@ -549,6 +549,85 @@ are checkable against the live modules — **8/8 met**.
 node src/atf-cli.js --sct    # the sentence, the ladder, the criteria, and the boundary applied
 ```
 
+## Ninety seconds — AM and IP
+
+Everything above is legible and none of it is **usable by someone with ninety
+seconds**. A reader in that position asks three questions, in this order, and
+[`docs/AM.md`](docs/AM.md) answers exactly those:
+
+| Layer | Question | Aggregates | Meet over |
+|---|---|---|---|
+| **L1 Confidence** — *what* | is there anything here, and how sure is it? | L0 signal μ/CI95 + L3 window | `unavailable < dominated < conditional < usable < strong` |
+| **L2 Liability** — *why* | what can go wrong, and who answers? | FTX constraints + DAM routing | `none < low < moderate < high < severe` |
+| **L3 Covenant** — *how* | how does it fix itself? | FLIP revisions | `resolved < attention < open < blocked` |
+
+**The rule the interface rests on: an aggregate may be less precise than its
+inputs, never more confident than the weakest of them.** So all three views
+aggregate by taking the **worst** input on a declared ordinal scale — a *meet*,
+never a mean. Three good inputs and one fatal one average to "fine", and "fine" is
+a lie the reader cannot detect. That is E03 reproduced in the interface, and the
+verifier rejects a confidence view that reads `usable` while a gate failed.
+
+**The 14 entries become three domains**, chosen so each corresponds to a different
+thing the user can *do*:
+
+| Domain | Deficits | What the user can do |
+|---|---|---|
+| **Instrumental risk** | D1/D2 | nothing in-session — read the number as a bound |
+| **Process drift** | D3/D4 | re-engage: re-scope, or supply the evidence |
+| **Oversight failure** | D5 | escalate — the system cannot certify itself |
+
+Every active constraint also arrives with a **plain sentence** (`plainConstrain`),
+so the view never makes a reader open the register to understand the view. And no
+run shows a clean profile: E08 — *the system cannot see individual wallets* — is
+active on every one.
+
+**Two buttons, and the difference is the governance model**: a **data observation**
+is a new run and nothing already issued changes meaning; a **rule change** is
+`propose → replay → ratify` and every artefact issued under the old value is
+re-interpreted under the new one. The cost ships inside the button, and the
+verifier fails a rule change that does not say so.
+
+### The Interaction Protocol — eight steps, eight refusals
+
+A step that only lists affordances is a funnel, so **every step names what it
+refuses**. I1 won't show a number before its bound. I2 won't report a magnitude
+when uncertainty dominates. I3 won't average the domains into a risk score. I5
+won't accept a rule change from a non-ratifying role.
+
+**I4 is the step the protocol exists for.** A HOLD is not a queue item; it is the
+statement that the evidence does not support the action. The user may accept it,
+ask the owning specialist to re-scope (Tier 2), or file a rule-change proposal
+(Tier 3) — and the interface **refuses to let them lift it**. A hold is lifted by
+evidence or by a ratified revision, never by a click.
+
+`routeHold()` joins the three mechanisms: the **DAM** says who owns the hold, the
+**TCA** says what the user is owed while it stands, and **FLIP** says what would
+change it.
+
+```
+OPPORTUNITY:O3  [HOLD]  Instrumental risk  → duty-analyst
+   contract: The window for S1 (24h) has passed with the hold open.
+             The remedy is owed: annotation.
+
+RISK:R3  [HOLD]  Process drift  → owning specialist
+   contract: This hold is owned at S2, and the engagement is S1. The contract
+             does not cover this disposition — the hold is reported and
+             unowned, and the absence of a disposition is recorded.
+```
+
+An **uncovered** hold is reported rather than hidden — S1 does not buy judgment
+dispositions, and saying so is what stops the cheapest tier looking complete. The
+clock belongs to the **tier that was bought**, not the tier of the hold: the same
+30 hours is a breach under S1 (24h) and not under S3 (720h), and both are pinned
+by test.
+
+```bash
+node src/atf-cli.js --am                            # three views, admissibility, the HOLD branch
+node src/atf-cli.js --ip                            # the journey, with every refusal
+node src/atf-cli.js --am --service S1 --elapsed 30  # with the contract clock applied
+```
+
 ## What the product is — VSL, SNS and TCA
 
 The product is not the window. It is the **claim that the process which produced
@@ -1021,6 +1100,7 @@ src/flip.js             calibration registry, replay, ratification, revision cha
 src/vsl.js              value claims with falsifiers + the two-paragraph narrative
 src/tca.js              service tiers, breach kinds, and delivery assessment
 src/sct.js              the foundational assertion, the negative space, the exit condition
+src/am.js               the three views, the meet, and the eight-step interaction protocol
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -1068,6 +1148,7 @@ docs/FLIP.md            the protocol by which governance revises a parameter
 docs/VSL.md             the three claims, their falsifiers, and the sales narrative
 docs/TCA.md             the service contract: tiers, exclusions, remedies
 docs/SCT.md             the one sentence, the negative space, the exit condition
+docs/AM.md              three views, the meet that keeps them honest, the user journey
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate

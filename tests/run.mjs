@@ -121,6 +121,11 @@ import {
   EC_DEFAULTS, INTERNAL_NAMES, CAUSAL_MARKERS, SCT_SCHEMA_ID,
 } from '../src/sct.js';
 import {
+  buildAM, amBrief, verifyAM, verifyIP, aggregate, confidenceView, liabilityView,
+  covenantView, routeHold, plainConstrain, buildIP, ipBrief, RISK_DOMAINS, IP_STEPS, REQUEST_KINDS,
+  CONFIDENCE_RANKS, LIABILITY_RANKS, COVENANT_RANKS, AM_SCHEMA_ID, IP_SCHEMA_ID,
+} from '../src/am.js';
+import {
   sensitivityMap, tighten, targetWindow, runTSW, checkIntent,
   SA_DRIVERS, REFUSED_INTENTS, TSW_SCHEMA_ID, TSW_DEFAULTS,
 } from '../src/tsw.js';
@@ -4620,6 +4625,299 @@ section('SCT — the committed record is the synthesis the code produces');
   assert(disk.exit.criteria.length === EC_CRITERIA.length, 'with every criterion');
   assert(disk.exit.foundation.length === FOUNDATION.length, 'and the whole axiomatic set');
   assert(disk.counts.thesisWords === CORE_THESIS.sentence.trim().split(/\s+/).length, 'its own word count is honest');
+}
+
+
+// ------------- Aggregation Model: three views, and the meet that keeps them honest
+section('AM — Layer 1 aggregates L0 and L3 by meet, not by average');
+{
+  const g = minimalInstance();
+  const dte = translate(g);
+  const dam = assignAuthority(dte);
+  const cv = confidenceView(dte.facts);
+
+  assert(cv.layer === 'confidence' && cv.question, 'the confidence view names its question');
+  assert(cv.gates.length === 3, 'it aggregates the L0 signal, the volatility state, and the L3 window');
+  assert(cv.gates.some((x) => x.id === 'signal') && cv.gates.some((x) => x.id === 'window'),
+    'both source levels appear as gates');
+  assert(cv.state === 'usable', 'the minimal instance is usable: ' + cv.state);
+  assert(cv.allGatesPassed === true, 'and says so explicitly rather than leaving it to the reader');
+  assert(/0\.43459|0\.435/.test(cv.headline), 'the headline carries the magnitude: ' + cv.headline);
+  // THE MEET. The view is the weakest gate, never a blend.
+  assert(cv.rank === 'usable', 'its rank is the weakest passing gate');
+
+  // Drop the window: the view must degrade in the meet, not stay "usable with 2/3".
+  const noWindow = { ...dte.facts, window: null };
+  const c2 = confidenceView(noWindow);
+  assert(c2.state === 'conditional' && c2.weakestGate === 'window', 'a missing window makes the view conditional and names the gate');
+  assert(c2.allGatesPassed === false, 'and reports that not every gate passed');
+
+  // Uncertainty dominating is its own state, not a low score.
+  const dominated = { ...dte.facts, signal: { ...dte.facts.signal, verdict: 'UNCERTAINTY_DOMINATES' } };
+  const c3 = confidenceView(dominated);
+  assert(c3.state === 'dominated', 'an uncertainty-dominated run has its own state');
+  assert(/No magnitude is reportable/.test(c3.headline), 'and the headline refuses to report one');
+
+  // No signal at all.
+  const none = confidenceView({ ...dte.facts, signal: null });
+  assert(none.state === 'unavailable', 'no signal reads as unavailable, not as zero');
+
+  assert(cv.bound.length > 80, 'the view carries the bound — it is the view people read first, and read alone');
+  assert(cv.because.length >= 2, 'and provenance for both of its sources');
+  assert(CONFIDENCE_RANKS.includes(cv.rank), 'its rank is on the declared ordinal scale');
+}
+
+section('AM — Layer 2 turns D1-D5 into three domains a user can act on');
+{
+  const g = minimalInstance();
+  const dte = translate(g);
+  const dam = assignAuthority(dte);
+  const lv = liabilityView(dte.facts, dam);
+
+  assert(lv.layer === 'liability', 'the liability view is the second layer');
+  assert(lv.domains.length === 3, 'three risk domains, as the brief specifies');
+  const names = lv.domains.map((d) => d.name);
+  assert(names.join('|') === 'Instrumental risk|Process drift|Oversight failure', 'and they are the named domains: ' + names.join(', '));
+  assert(RISK_DOMAINS.find((d) => d.id === 'instrumental').deficits.join() === 'D1,D2', 'instrumental covers the instrument and arithmetic deficits');
+  assert(RISK_DOMAINS.find((d) => d.id === 'process').deficits.join() === 'D3,D4', 'process drift covers inference and decision');
+  assert(RISK_DOMAINS.find((d) => d.id === 'oversight').deficits.join() === 'D5', 'oversight failure covers governance');
+
+  // THE MEET: the profile is the worst domain, never a blend.
+  const worstLevel = lv.domains.reduce((a, d) => (LIABILITY_RANKS.indexOf(d.level) > LIABILITY_RANKS.indexOf(a) ? d.level : a), 'none');
+  assert(lv.level === worstLevel, 'the profile level is the worst domain, not an average of them');
+  assert(lv.worstDomain, 'and the binding domain is named');
+  assert(/binding constraint/.test(lv.headline), 'the headline says what binds: ' + lv.headline);
+
+  // Every active constraint lands in exactly one domain, with a plain sentence.
+  const placed = lv.domains.flatMap((d) => d.constraints);
+  assert(placed.length === dte.facts.activeConstraints.length, 'every active constraint is placed in a domain');
+  for (const c of placed) {
+    assert(c.plain && c.plain.length > 30, c.id + ' has a plain sentence');
+    assert(!/^ERR /.test(c.plain), c.id + ' does not read like a register entry');
+  }
+  // The plain sentences exist for every register entry, not just the active ones.
+  for (const e of ERR_ENTRIES) {
+    assert(plainConstrain({ id: e.id, limitation: e.limitation }).length > 30, e.id + ' has a plain-language reading');
+  }
+  // Each domain tells the user what they can do about it.
+  for (const d of lv.domains) assert(d.userAction && d.userAction.length > 40, d.name + ' states the user action');
+
+  // A domain at "none" is not safety.
+  assert(/not that the risk is absent/.test(lv.bound), 'the bound refuses to read "none" as safety');
+
+  // A veto escalates its domain regardless of the severity table.
+  const vetoGraphDte = { ...dte, live: dte.live.map((m) => (m.id === 'INTEGRITY:I1' ? { ...m, grade: GRADES.ESCALATE } : m)) };
+  const vetoDam = assignAuthority(vetoGraphDte);
+  const lv2 = liabilityView(vetoGraphDte.facts, vetoDam);
+  assert(lv2.domains.find((d) => d.id === 'oversight').level === 'severe', 'a live escalate makes its domain severe whatever the severity table says');
+}
+
+section('AM — Layer 3 exposes self-correction, and separates observation from rule change');
+{
+  const g = minimalInstance();
+  const dte = translate(g);
+  const dam = assignAuthority(dte);
+  const cv = covenantView({ revisions: [] });
+
+  assert(cv.layer === 'covenant', 'the covenant view is the third layer');
+  assert(cv.requests.length === 2, 'two request kinds — observation or rule change');
+  const obs = cv.requests.find((r) => !r.changesRules);
+  const rule = cv.requests.find((r) => r.changesRules);
+  assert(obs && rule, 'and the fork is real');
+  assert(obs.path === 'a new run, with the new stream or scale attached', 'observation routes to a new run');
+  assert(/propose .* replay .* ratify/.test(rule.path), 'a rule change routes through FLIP: ' + rule.path);
+  assert(/re-interpret/i.test(rule.cost), 'and states that it re-interprets past artefacts');
+  assert(!/re-interpret/i.test(obs.cost), 'while observation says nothing is re-interpreted');
+
+  // The view exposes what may be changed and what may not.
+  assert(cv.calibratable.length === PARAMETER_REGISTRY.length, 'every calibratable parameter is visible');
+  for (const p of cv.calibratable) assert(Array.isArray(p.range) && p.range.length === 2, p.id + ' shows its range');
+  assert(cv.refusedAtEveryTier.length === NON_CALIBRABLE.length, 'and every refusal is visible too');
+  assert(cv.bound.includes('never its measurements'), 'the bound says the system corrects rules, not measurements');
+
+  // A ratified revision moves the view's state and shows in the parameter list.
+  const rev = { revisionId: 'urn:scalarverse:flip:x:1', parameter: 'dtw.maxCiWidthForAction', from: 0.65, to: 0.5, status: 'RATIFIED', ratifiedBy: 'oversight-body' };
+  const cv2 = covenantView({ revisions: [rev] });
+  assert(cv2.state === 'attention', 'a revision chain puts the view at attention');
+  assert(cv2.calibratable.find((p) => p.id === 'dtw.maxCiWidthForAction').current === 0.5, 'and the value in force reflects the revision');
+  assert(cv2.because.includes(rev.revisionId), 'the revision is cited as provenance');
+  assert(COVENANT_RANKS.includes(cv2.state), 'the state is on a declared scale');
+}
+
+section('AM — the whole interface, and the admissibility rule');
+{
+  const g = minimalInstance();
+  const am = buildAM({ graph: g });
+  assert(am.schema === AM_SCHEMA_ID, 'it declares its schema');
+  assert(verifyAM(am).length === 0, 'the aggregation verifies clean: ' + (verifyAM(am)[0] || 'ok'));
+  assert(am.layers.confidence && am.layers.liability && am.layers.covenant, 'all three views are present');
+  assert(am.admissible === true, 'and the aggregation is admissible');
+  assert(am.thesis === CORE_THESIS.sentence, 'the one sentence travels with the fragment');
+  assert(am.source.directives === translate(g).live.length, 'the source counts are real, not restated');
+
+  // (a) LAUNDERING. A view without its bound is the dashboard value the KGS
+  // refuses to admit, one abstraction layer up.
+  const noBound = buildAM({ graph: g });
+  delete noBound.layers.liability.bound;
+  assert(verifyAM(noBound).some((e) => /no bound/.test(e)), 'a view without its bound is rejected');
+  const noProv = buildAM({ graph: g });
+  noProv.layers.confidence.because = [];
+  assert(verifyAM(noProv).some((e) => /no provenance/.test(e)), 'a view without provenance is rejected');
+
+  // (b) AVERAGING. A confidence view that reads usable while a gate failed.
+  const laundered = buildAM({ graph: g });
+  laundered.layers.confidence.gates[2].passed = false;
+  assert(verifyAM(laundered).some((e) => /not a meet/.test(e)), 'a confidence view better than its gates is rejected');
+  const lossy = buildAM({ graph: g });
+  lossy.layers.confidence.state = 'conditional';
+  assert(verifyAM(lossy).some((e) => /lossy/.test(e)), 'and one worse than its gates is rejected as lossy');
+  const blended = buildAM({ graph: g });
+  blended.layers.liability.level = 'moderate';
+  assert(verifyAM(blended).some((e) => /blend hides the fatal domain/.test(e)), 'a blended liability level is rejected');
+
+  // The thesis is not optional.
+  const orphan = buildAM({ graph: g });
+  orphan.thesis = '';
+  assert(verifyAM(orphan).some((e) => /lost the claim/.test(e)), 'a fragment with no thesis is rejected');
+
+  // A dropped layer.
+  const twoLayers = buildAM({ graph: g });
+  delete twoLayers.layers.covenant;
+  assert(verifyAM(twoLayers).some((e) => /layer covenant is missing/.test(e)), 'dropping a view is rejected — three questions or none');
+
+  assert(amBrief(am).includes('admissibility'), 'the brief reports admissibility');
+}
+
+// ------------- Interaction Protocol: the HOLD branch and the contract tie-back
+section('IP — eight steps, each of which refuses something');
+{
+  assert(verifyIP().length === 0, 'the protocol verifies clean: ' + (verifyIP()[0] || 'ok'));
+  assert(IP_STEPS.length === 8, 'the journey has eight steps (' + IP_STEPS.length + ')');
+  for (const s of IP_STEPS) {
+    assert(s.sees && s.mayDo.length && s.refuses, s.id + ' shows, permits and refuses');
+  }
+  const holdStep = IP_STEPS.find((s) => /hold/i.test(s.name));
+  assert(holdStep, 'there is a step for the HOLD branch');
+  assert(/will not let the user lift a hold/.test(holdStep.refuses), 'and it refuses to let the user lift it');
+  assert(holdStep.mayDo.some((a) => /remedy/i.test(a)), 'while letting them demand the specified remedy');
+  assert(holdStep.mayDo.some((a) => /rule-change/i.test(a)), 'or file a rule-change proposal');
+
+  const fork = IP_STEPS.find((s) => /fork|observation or rule/i.test(s.name));
+  assert(fork, 'the observation/rule-change fork is a step');
+
+  // The verifier rejects a funnel with no refusals, and a fork that blurs.
+  const funnel = IP_STEPS.map((s) => ({ ...s, refuses: null }));
+  assert(verifyIP({ steps: funnel }).some((e) => /no refusal/.test(e)), 'a journey with no refusals is a funnel');
+  const blurred = [{ ...REQUEST_KINDS[0], changesRules: true }, { ...REQUEST_KINDS[1], changesRules: true }];
+  assert(verifyIP({ kinds: blurred }).some((e) => /distinguish observation from rule change/.test(e)), 'a fork that blurs the two is rejected');
+  const silentRule = [{ ...REQUEST_KINDS[0] }, { ...REQUEST_KINDS[1], cost: 'a small change' }];
+  assert(verifyIP({ kinds: silentRule }).some((e) => /re-interprets past artefacts/.test(e)), 'a rule change that hides its cost is rejected');
+  const noHold = IP_STEPS.filter((s) => !/hold/i.test(s.name));
+  assert(verifyIP({ steps: noHold }).some((e) => /no step for a HOLD/.test(e)), 'a journey with no HOLD branch is rejected');
+}
+
+section('IP — a HOLD routes to an owner, and the contract decides who owes an answer');
+{
+  const g = minimalInstance();
+  const dte = translate(g);
+  const dam = assignAuthority(dte);
+
+  const r = routeHold({ dam, tcaTier: 'S1', elapsedHours: 30 });
+  assert(r.ok === true, 'the routing succeeds');
+  assert(r.holds.length === 2, 'the minimal instance has two live holds: ' + r.holds.map((h) => h.mandateId).join(', '));
+  for (const h of r.holds) {
+    assert(h.owner, h.mandateId + ' names an owner');
+    assert(h.nextAction && h.nextAction.length > 40, h.mandateId + ' states the next action');
+    assert(h.domainName, h.mandateId + ' is placed in a user-facing domain');
+    assert(h.contract.reading, h.mandateId + ' carries its contract consequence');
+  }
+
+  // The contract tie-back: an S1 engagement covering a T1 hold past its 24h window.
+  const t1Hold = r.holds.find((h) => h.tier === 'T1');
+  assert(t1Hold.contract.covered === true, 'the Tier-1 hold is covered by S1');
+  assert(t1Hold.contract.breached === true, 'and 30h exceeds its 24h window');
+  assert(/remedy is owed/.test(t1Hold.contract.reading), 'so the remedy is owed, and named: ' + t1Hold.contract.reading);
+  assert(/annotation/.test(t1Hold.contract.reading), 'the remedy is the S1 annotation remedy');
+
+  // A Tier-2 hold under an S1 engagement is reported and UNOWNED — not hidden.
+  const t2Hold = r.holds.find((h) => h.tier === 'T2');
+  assert(t2Hold.contract.covered === false, 'the Tier-2 hold is not covered by S1');
+  assert(/does not cover this disposition/.test(t2Hold.contract.reading), 'and the interface says so rather than dropping it');
+  assert(r.uncovered === 1, 'the uncovered count is reported');
+
+  // Inside the window: no remedy.
+  const inside = routeHold({ dam, tcaTier: 'S1', elapsedHours: 2 });
+  assert(inside.holds.every((h) => h.contract.breached === false), 'inside the window nothing is owed');
+  assert(inside.breached === 0, 'and the breach count is zero');
+
+  // No clock supplied: no consequence asserted.
+  const noClock = routeHold({ dam, tcaTier: 'S1' });
+  assert(noClock.holds.every((h) => h.contract.breached === false), 'without a clock no breach is asserted');
+  assert(/no contract consequence is being asserted/.test(noClock.holds[0].contract.reading) || noClock.holds.every((h) => h.contract.reading.length > 20),
+    'and the interface declines to assert one');
+
+  // A Tier-3 engagement covers everything below it — at ITS clock, not S1's.
+  // 30h past a Tier-2 hold is a breach of S1 (24h) and not of S3 (720h): the
+  // window belongs to the tier that was bought, never to the hold.
+  const s3 = routeHold({ dam, tcaTier: 'S3', elapsedHours: 30 });
+  assert(s3.holds.every((h) => h.contract.covered === true), 'S3 covers every hold in this set');
+  assert(s3.holds.every((h) => h.contract.windowHours === 720), 'and assesses them against its own 720h window');
+  assert(s3.breached === 0, 'so nothing is breached at 30h under S3 — the same holds are late only under S1');
+  const s3late = routeHold({ dam, tcaTier: 'S3', elapsedHours: 800 });
+  assert(s3late.breached === 2, 'past 720h both are breached');
+  assert(/ESCALATION|WITHDRAWAL|ANNOTATION/.test(s3late.holds[0].contract.remedy || ''), 'and names the S3 remedy: ' + String(s3late.holds[0].contract.remedy).slice(0, 40));
+
+  // No holds: nothing to route.
+  const clean = routeHold({ dam: { effective: [] }, tcaTier: 'S1' });
+  assert(clean.ok === true && clean.holds.length === 0, 'a clean assignment routes nothing, rather than inventing a step');
+  assert(routeHold({}).ok === false, 'and no assignment at all is refused');
+}
+
+section('AM and IP — the committed artefact is the interface the code builds');
+{
+  const disk = JSON.parse(readFileSync(new URL('../examples/am.json', import.meta.url), 'utf8'));
+  assert(disk.schema === AM_SCHEMA_ID, 'examples/am.json is the aggregation');
+  assert(verifyAM(disk).length === 0, 'and it verifies: ' + (verifyAM(disk)[0] || 'ok'));
+  assert(disk.admissible === true, 'it records itself as admissible');
+  assert(disk.protocol.schema === IP_SCHEMA_ID, 'it carries the interaction protocol');
+  assert(disk.protocol.steps.length === IP_STEPS.length, 'with every step');
+  assert(disk.protocol.requestKinds.length === 2, 'and both request kinds');
+  assert(disk.counts.layers === 3 && disk.counts.riskDomains === 3, 'three layers and three risk domains');
+  assert(disk.thesis === CORE_THESIS.sentence, 'and the one sentence, unchanged');
+  assert(verifyIP({ steps: disk.protocol.steps, kinds: disk.protocol.requestKinds }).length === 0, 'the serialised protocol verifies too');
+
+  const ipDisk = JSON.parse(readFileSync(new URL('../examples/ip.json', import.meta.url), 'utf8'));
+  assert(ipDisk.schema === IP_SCHEMA_ID, 'examples/ip.json is the protocol on its own');
+  assert(verifyIP({ steps: ipDisk.steps, kinds: ipDisk.requestKinds }).length === 0, 'and it verifies');
+  assert(ipDisk.counts.refusals === ipDisk.steps.length, 'every step carries its refusal into the artefact');
+  assert(ipDisk.holds && ipDisk.holds.ok, 'the artefact shows the live holds, routed');
+  assert(ipBrief(ipDisk).includes('refuses:'), 'and the brief prints the refusals, not just the affordances');
+}
+
+section('AM — the spec\'s citations resolve against the live module (ERR E14)');
+{
+  // The discipline that makes E14 enforceable: a doc that cites code fails the
+  // suite when the citation stops resolving. Checked here for this layer, so the
+  // prose cannot drift from the module the way the register cannot.
+  const doc = readFileSync(new URL('../docs/AM.md', import.meta.url), 'utf8');
+  const mod = await import('../src/am.js');
+  const cited = [...doc.matchAll(/`(src\/[a-z0-9-]+\.js|[a-zA-Z]+(?:\(\)))`/g)].map((m) => m[1]);
+  assert(cited.length > 10, 'the spec cites its own mechanism (' + cited.length + ' citations)');
+  for (const c of cited) {
+    if (c.endsWith('.js')) {
+      assert(existsSync(new URL('../' + c, import.meta.url)), 'AM.md cites ' + c + ', which exists');
+    } else {
+      const name = c.replace(/\(\)$/, '');
+      assert(typeof mod[name] === 'function' || Array.isArray(mod[name]) || typeof mod[name] === 'string' || typeof mod[name] === 'object',
+        'AM.md cites ' + name + ', which src/am.js exports');
+      assert(name in mod, 'AM.md cites ' + name + ', which src/am.js exports');
+    }
+  }
+  // Every schema id the doc names is the one the code declares.
+  for (const id of doc.match(/scalarverse\.[a-z]+\/1/g) || []) {
+    assert([AM_SCHEMA_ID, IP_SCHEMA_ID].includes(id) || existsSync(new URL('../src/' + id.split('.')[1] + '.js', import.meta.url)),
+      'AM.md names schema ' + id + ', which is declared somewhere real');
+  }
 }
 
 
