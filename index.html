@@ -205,6 +205,47 @@
   <div class="disclaimer">Simulation — scalars are randomly generated. Addresses are deterministically derived via standard secp256k1 math (Ethereum EIP-55, Bitcoin P2PKH) and are real-format addresses of NEW random keys. Never fund them. Optional Live Sync queries public RPC endpoints for aggregate block statistics only — no wallet balances, no key material.</div>
 </section>
 <div class="bottom-hint"><b>Drag</b> to orbit &nbsp;·&nbsp; <b>Scroll</b> to zoom &nbsp;·&nbsp; <b>Click</b> a star to inspect &nbsp;·&nbsp; <b>← ↑ ↓ →</b> step star to star &nbsp;·&nbsp; <b>Locate</b> any scalar</div><div class="toast" id="toast">Universe generated</div>
+<script>
+// Boot watchdog — a classic script, so it runs even when ES modules are
+// blocked (file:// protocol, module MIME mismatch, disabled JavaScript modules).
+// If the engine never signals readiness it paints a visible, dismissible
+// explanation instead of a silent page with dead controls.
+(function () {
+  var banner = null;
+  window.__scalarverseBootError = function (kind, detail) {
+    var copy = {
+      'file-protocol': 'Scalarverse cannot start from a file:// address — ES modules and workers are blocked there. Serve this folder over HTTP (for example: python3 -m http.server 8000) and open http://localhost:8000/.',
+      'webgl': 'WebGL2 is unavailable in this browser. Scalarverse renders on the GPU and cannot draw the universe without it.',
+      'boot': 'Scalarverse could not finish starting.',
+    }[kind] || 'Scalarverse could not finish starting.';
+    if (banner) {
+      if (detail) banner.querySelector('code').textContent = String(detail);
+      return;
+    }
+    banner = document.createElement('div');
+    banner.id = 'bootWatchdog';
+    banner.setAttribute('role', 'alert');
+    banner.style.cssText = 'position:fixed;z-index:9;left:50%;top:18px;transform:translateX(-50%);max-width:560px;width:calc(100vw - 40px);background:#2a1215;border:1px solid #ff6b5e88;color:#ffd9d4;padding:12px 44px 12px 14px;border-radius:12px;font:12px/1.6 system-ui,-apple-system,sans-serif;box-shadow:0 10px 40px #000a';
+    banner.innerHTML = '<b style="color:#ffb3ab">Scalarverse did not start.</b><br>' + copy +
+      '<code style="display:block;margin-top:6px;color:#ffb3ab;font-size:10px;word-break:break-all"></code>' +
+      '<button aria-label="Dismiss" style="position:absolute;right:8px;top:8px;background:none;border:0;color:#ffb3ab;font-size:16px;cursor:pointer;line-height:1;padding:2px 6px">✕</button>';
+    if (detail) banner.querySelector('code').textContent = String(detail);
+    else banner.querySelector('code').remove();
+    banner.querySelector('button').onclick = function () { banner.remove(); banner = null; };
+    document.body.appendChild(banner);
+  };
+  if (location.protocol === 'file:') { window.__scalarverseBootError('file-protocol'); return; }
+  try {
+    var probe = document.createElement('canvas');
+    if (!(probe.getContext && probe.getContext('webgl2'))) window.__scalarverseBootError('webgl');
+  } catch (_) { window.__scalarverseBootError('webgl'); }
+  var watchdog = setTimeout(function () {
+    if (!window.__scalarverseBooted) {
+      window.__scalarverseBootError('boot', 'the engine module never signalled readiness — blocked script, module MIME type, or an import failure (check the browser console / network tab)');
+    }
+  }, 8000);
+})();
+</script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 <script type="module" src="./src/main.js"></script>
 </body>
