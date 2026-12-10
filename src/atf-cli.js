@@ -44,6 +44,8 @@ import { buildKGS, minimalInstance, verifyKGS, KGS_SCHEMA_VERSION, OUTPUT_CONSTR
 import { buildTaxonomy, verifyFTX, taxonomyBrief, FTX_SCHEMA_ID, DEFICIT_CLASSES } from './ftx.js';
 import { translate, verifyDirectives, directiveBrief, DTE_SCHEMA_ID, DTE_DEFAULTS, PATHWAY_ORDER } from './dte.js';
 import { assignAuthority, verifyDAM, authorityBrief, DAM_SCHEMA_ID, AUTHORITY_TIERS } from './dam.js';
+import { buildVSL, verifyVSL, vslBrief, snsBrief, narrativeText, VSL_SCHEMA_ID, SNS_SCHEMA_ID } from './vsl.js';
+import { buildTCA, verifyTCA, contractBrief, assessContract, SERVICE_TIERS, TCA_STRUCTURAL_RULE, TCA_SCHEMA_ID } from './tca.js';
 import {
   propose, replay, ratify, applyRevision, verifyFLIP, flipBrief,
   NON_CALIBRABLE, RATIFYING_ROLES, FLIP_SCHEMA_ID,
@@ -162,6 +164,28 @@ const flipCycle = (graph, ctx = {}) => {
   }));
   return record;
 };
+
+if (flag('vsl') && flag('write')) {
+  const vsl = buildVSL();
+  const problems = verifyVSL(vsl, { exists: (p) => existsSync(p) });
+  if (problems.length) {
+    process.stderr.write(problems.join('\n') + '\n');
+    process.exit(3);
+  }
+  process.stdout.write(JSON.stringify(vsl, null, 2) + '\n');
+  process.exit(0);
+}
+
+if (flag('tca') && flag('write')) {
+  const tca = buildTCA();
+  const problems = verifyTCA(tca);
+  if (problems.length) {
+    process.stderr.write(problems.join('\n') + '\n');
+    process.exit(3);
+  }
+  process.stdout.write(JSON.stringify(tca, null, 2) + '\n');
+  process.exit(0);
+}
 
 if (flag('dam') && flag('write')) {
   const graph = loadGraph();
@@ -990,6 +1014,53 @@ if (flag('flip')) {
     console.log('\n  applied  ' + record.applied.revisionId);
     console.log('  ' + record.applied.reading);
   }
+  console.log('\n  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
+  for (const p of problems) console.log('    ! ' + p);
+}
+
+if (flag('vsl')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[VSL] Value Statement Layer — three claims, each with its falsifier');
+  const vsl = buildVSL();
+  const problems = verifyVSL(vsl, { exists: (p) => existsSync(p) });
+  console.log(vslBrief(vsl));
+  console.log('\n' + '─'.repeat(74));
+  console.log('[SNS] Sales Narrative Skeleton');
+  console.log(snsBrief(vsl.sns));
+  console.log('\n  — as read aloud —\n');
+  for (const line of narrativeText(vsl.sns).split('\n')) console.log('  ' + line);
+  console.log('\n  coverage  ' + vsl.coverage.answered + '/' + vsl.coverage.failures + ' historical failures answered'
+    + (vsl.coverage.unaddressed.length ? '  ·  UNADDRESSED: ' + vsl.coverage.unaddressed.join(', ') : ''));
+  console.log('  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
+  for (const p of problems) console.log('    ! ' + p);
+}
+
+if (flag('tca')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[TCA] Trust Contract Abstraction — the operational debt, client-facing');
+  const tca = buildTCA();
+  const problems = verifyTCA(tca);
+  console.log(contractBrief(tca));
+
+  // Assess the artefacts this repository actually ships: a contract that has
+  // never been tested against a delivery is a brochure.
+  const graph = minimalInstance();
+  const dte = translate(graph);
+  const dam = assignAuthority(dte);
+  const delivery = [{
+    id: 'examples/kgs-minimal.jsonld + directives-minimal.json',
+    tiers: Array.from(new Set(dam.effective.map((r) => r.deficitClass))),
+    directives: dam.effective.map((r) => ({ mandateId: r.mandateId, deficitClass: r.deficitClass })),
+    hasBounds: graph['@graph'].filter((n) => /^tsw:|^vpc:|^tsf:/.test(n.type)).every((n) => Array.isArray(n.boundedBy) && n.boundedBy.length),
+    hasProvenance: dte.live.every((m) => m.because.length > 0),
+  }];
+  for (const svc of SERVICE_TIERS) {
+    const a = assessContract({ serviceTier: svc.id, corpus: delivery });
+    console.log('\n  ' + svc.id + '  ' + a.status.padEnd(9) + '  ' + a.reading);
+    for (const b of a.breaches) console.log('    ! ' + (b.kind || b.verdict) + '  ' + b.artefact + '  ' + b.detail);
+  }
+
+  console.log('\n  ' + TCA_STRUCTURAL_RULE.rule);
   console.log('\n  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
   for (const p of problems) console.log('    ! ' + p);
 }
