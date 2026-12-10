@@ -1,0 +1,272 @@
+{
+  "schema": "scalarverse.sct/1",
+  "thesis": {
+    "schema": "scalarverse.sct/1",
+    "sentence": "This system does not claim to know what is true; it claims that every statement it produces arrives with the structure that generated it, the limit of what it may mean, and the name of who must answer for it — and on that basis it offers a warranty with stated exclusions, never a promise without one.",
+    "carries": [
+      {
+        "layer": "KGS",
+        "role": "structural provenance",
+        "phrase": "the structure that generated it"
+      },
+      {
+        "layer": "KGS",
+        "role": "the bound",
+        "phrase": "the limit of what it may mean"
+      },
+      {
+        "layer": "TCA",
+        "role": "conditional commitment",
+        "phrase": "the name of who must answer for it"
+      },
+      {
+        "layer": "TCA",
+        "role": "the warranty shape",
+        "phrase": "a warranty with stated exclusions"
+      },
+      {
+        "layer": "VSL",
+        "role": "warranty over guarantee",
+        "phrase": "never a promise without one"
+      },
+      {
+        "layer": "SCT",
+        "role": "the refusal, stated first",
+        "phrase": "does not claim to know what is true"
+      }
+    ],
+    "selfContainedMeans": "An outsider can check this claim without learning our vocabulary: ask for the structure, ask for the limit, ask who answers. All three either arrive or the claim has failed in front of them.",
+    "doesNotClaim": "It does not claim the statement is true, or useful, or better than an alternative. It claims the statement is ARGUABLE — that a reader can locate its production and its bound and then disagree with it precisely."
+  },
+  "negativeSpace": [
+    {
+      "id": "N1",
+      "rung": "counterfactual",
+      "causalQuantity": "the effect of an action",
+      "cannot": "It cannot tell you what would have happened had you acted. It observes one world and reports how unusual that world is; a counterfactual requires a second world that was never observed.",
+      "whyStructural": "This is not a sample-size problem. No amount of additional data from the same world yields the world where you acted differently, so the deficit is in the logic of the inference, not in its coverage.",
+      "wouldRequire": "An intervention: a randomised or otherwise identified assignment of the action, with a control arm observed under the same conditions.",
+      "warrantyCannotCover": "To warrant a counterfactual the warranty would have to promise a claim about an unobserved world. That promise is not hard to keep — it is unkeepable, because there is nothing to check it against.",
+      "language": [
+        "would cause",
+        "will cause",
+        "the effect of",
+        "would have happened",
+        "if you act"
+      ]
+    },
+    {
+      "id": "N2",
+      "rung": "reflexivity",
+      "causalQuantity": "the effect of the reading on the thing read",
+      "cannot": "It cannot separate the population it measured from the population that changed because the measurement was published. A reader who acts on the window alters the aggregate the next window is computed from.",
+      "whyStructural": "The system is inside the system it measures. An observing instrument that is also an input has no fixed point to report, and no re-run recovers it: the second run measures the first run's consequences.",
+      "wouldRequire": "A design in which the report cannot reach the reported population — which is not a data problem but an institutional one, and outside the instrument.",
+      "warrantyCannotCover": "A warranty on a reflexive quantity would have to promise that the act of reading has no effect. That is a promise about the reader, not about the system, and no process can make it.",
+      "language": [
+        "the market will",
+        "participants will react",
+        "once published",
+        "as readers act"
+      ]
+    },
+    {
+      "id": "N3",
+      "rung": "attribution",
+      "causalQuantity": "which decision produced which outcome",
+      "cannot": "It cannot attribute an outcome to a decision. It produces a ranked order and a liability ledger; it does not assign treatments, and without assignment an outcome cannot be credited or blamed on a specific act.",
+      "whyStructural": "Attribution requires variation the system did not control and did not choose. Correlational rank and causal credit are different objects, and the first does not contain the second even in principle.",
+      "wouldRequire": "Instrumented action: every decision logged with a counterfactual comparison group, which makes the client's operations the experiment.",
+      "warrantyCannotCover": "A warranty on attribution would have to promise that a result followed from our advice, and the system never observed the advice being taken — only the order it printed. That promise is unkeepable for a reason inside the claim, not merely hard to verify after the fact.",
+      "language": [
+        "we caused",
+        "led to the",
+        "as a result of our",
+        "attributable to the window",
+        "our recommendation produced"
+      ]
+    },
+    {
+      "id": "N4",
+      "rung": "mechanism",
+      "causalQuantity": "the mechanism behind the co-variation",
+      "cannot": "It cannot tell you the mechanism behind a deviation. The null it uses destroys location while preserving magnitude and shape, so it can say a deviation is not an artefact of geometry — and nothing about the process that produced it.",
+      "whyStructural": "A permutation null tests whether an arrangement is special, not what generates the arrangement. Every mechanism consistent with the same arrangement produces the same statistic.",
+      "wouldRequire": "Competing mechanistic models with distinguishable predictions, and a design that separates them — not a better null.",
+      "warrantyCannotCover": "A warranty on mechanism would have to promise an explanation. Explanations are underdetermined by the statistic, so the promise would be true or false for reasons the system cannot see.",
+      "language": [
+        "because of",
+        "driven by",
+        "the reason is",
+        "explained by",
+        "due to the"
+      ]
+    },
+    {
+      "id": "N5",
+      "rung": "individual",
+      "causalQuantity": "what happens to any one holder",
+      "cannot": "It cannot say what happened, will happen, or should happen to any individual. The aggregate boundary is a design contract, not a coverage gap: the pipeline has never observed a balance and cannot be made to.",
+      "whyStructural": "Individual causation requires individual units. The system reads aggregate stream profiles; a per-holder causal claim is not a finer-grained version of what it does, it is a different instrument.",
+      "wouldRequire": "Individual-level observation — which the system refuses on principle, and which a warranty could not make acceptable by being more precise about it.",
+      "warrantyCannotCover": "A warranty covering an individual-level claim would have to promise a finding about real funds. That is the one thing this system has refused since its first register entry, and a warranty is not a way around a refusal.",
+      "language": [
+        "this wallet",
+        "that holder",
+        "their funds",
+        "you will find",
+        "the address"
+      ]
+    }
+  ],
+  "exit": {
+    "criteria": [
+      {
+        "id": "EC1",
+        "name": "The register is fully classified",
+        "measures": "every limitation has a class, and no class is empty"
+      },
+      {
+        "id": "EC2",
+        "name": "Every output is bounded",
+        "measures": "no output node can exist in a delivered graph without a bounding edge"
+      },
+      {
+        "id": "EC3",
+        "name": "Every claim is falsifiable",
+        "measures": "each value claim names an assertion whose failure would break it"
+      },
+      {
+        "id": "EC4",
+        "name": "Every calibratable parameter is bounded",
+        "measures": "no threshold can be moved without a declared range and a stated cost"
+      },
+      {
+        "id": "EC5",
+        "name": "Every authority owes something back",
+        "measures": "no tier may act without a recorded duty"
+      },
+      {
+        "id": "EC6",
+        "name": "Every deficit has a home",
+        "measures": "the taxonomy and the routing agree about the whole register"
+      },
+      {
+        "id": "EC7",
+        "name": "The thesis is self-contained",
+        "measures": "the foundational sentence survives an outsider reading it"
+      },
+      {
+        "id": "EC8",
+        "name": "The negative space is causally stated",
+        "measures": "the boundary is a limit of inference, not of coverage"
+      }
+    ],
+    "foundation": [
+      {
+        "id": "A1",
+        "axiom": "The aggregate boundary (E08, src/edfp.js validateObservation)",
+        "whyUnbounded": "It is the premise that makes an individual-level claim impossible. Relax it and every past artefact is retroactively re-interpreted as a statement about data the system said it never had."
+      },
+      {
+        "id": "A2",
+        "axiom": "The audit is a conjunction (E02, src/cah.js audit minimum rule)",
+        "whyUnbounded": "Every historical trust score was computed as a minimum. An average re-scores the entire archive upward, retroactively, without a single new measurement."
+      },
+      {
+        "id": "A3",
+        "axiom": "The permutation null defines significance (E04, src/edfp.js permutation null)",
+        "whyUnbounded": "Every published significance was earned against that null. Re-tuning it retroactively changes which past findings were findings, without a single new observation."
+      },
+      {
+        "id": "A4",
+        "axiom": "The intent gate (src/tsw.js checkIntent)",
+        "whyUnbounded": "Every refused framing was refused by it. Bypassing it retroactively makes the refusal record unfalsifiable: the archive would contain outputs the gate would have refused."
+      },
+      {
+        "id": "A5",
+        "axiom": "A number without a bounding edge is not admissible (KGS)",
+        "whyUnbounded": "The graph is what makes an artefact citable. Remove the rule and the archive is retroactively a set of numbers with no recoverable meaning."
+      }
+    ],
+    "defaults": {
+      "refinementFloor": 0.02,
+      "foundationDistanceFloor": 0
+    },
+    "saturation": {
+      "schema": "scalarverse.sct/1",
+      "criteria": [
+        {
+          "id": "EC1",
+          "name": "The register is fully classified",
+          "measures": "every limitation has a class, and no class is empty",
+          "met": true,
+          "detail": "14/14 entries in 5 classes"
+        },
+        {
+          "id": "EC2",
+          "name": "Every output is bounded",
+          "measures": "no output node can exist in a delivered graph without a bounding edge",
+          "met": true,
+          "detail": "2 output node(s), all bounded"
+        },
+        {
+          "id": "EC3",
+          "name": "Every claim is falsifiable",
+          "measures": "each value claim names an assertion whose failure would break it",
+          "met": true,
+          "detail": "3 claims, 3 with falsifiers"
+        },
+        {
+          "id": "EC4",
+          "name": "Every calibratable parameter is bounded",
+          "measures": "no threshold can be moved without a declared range and a stated cost",
+          "met": true,
+          "detail": "8 parameters, 5 refused at every tier"
+        },
+        {
+          "id": "EC5",
+          "name": "Every authority owes something back",
+          "measures": "no tier may act without a recorded duty",
+          "met": true,
+          "detail": "T1, T2, T3"
+        },
+        {
+          "id": "EC6",
+          "name": "Every deficit has a home",
+          "measures": "the taxonomy and the routing agree about the whole register",
+          "met": true,
+          "detail": "5 classes, 5 routed, 14 entries placed"
+        },
+        {
+          "id": "EC7",
+          "name": "The thesis is self-contained",
+          "measures": "the foundational sentence survives an outsider reading it",
+          "met": true,
+          "detail": "57 words, no internal names"
+        },
+        {
+          "id": "EC8",
+          "name": "The negative space is causally stated",
+          "measures": "the boundary is a limit of inference, not of coverage",
+          "met": true,
+          "detail": "5 rungs of the causal ladder"
+        }
+      ],
+      "met": 8,
+      "total": 8,
+      "saturated": true,
+      "proposals": [],
+      "tampering": 0,
+      "refinable": 0,
+      "standing": "Saturated: every criterion is met, and every remaining refinement is at the edges. Further work on the mechanism lowers the return below the risk of touching a working premise."
+    }
+  },
+  "counts": {
+    "thesisWords": 57,
+    "negativeSpaceRungs": 5,
+    "axioms": 5,
+    "criteria": 8
+  },
+  "standing": "A thesis with no negative space is a slogan; a negative space with no exit condition is an invitation to refine until the foundation moves. Neither is offered here."
+}

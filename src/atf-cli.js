@@ -47,6 +47,11 @@ import { assignAuthority, verifyDAM, authorityBrief, DAM_SCHEMA_ID, AUTHORITY_TI
 import { buildVSL, verifyVSL, vslBrief, snsBrief, narrativeText, VSL_SCHEMA_ID, SNS_SCHEMA_ID } from './vsl.js';
 import { buildTCA, verifyTCA, contractBrief, assessContract, SERVICE_TIERS, TCA_STRUCTURAL_RULE, TCA_SCHEMA_ID } from './tca.js';
 import {
+  buildSCT, sctBrief, verifyThesis, verifyNegativeSpace, verifyEC, assessRefinement,
+  assessSaturation, outsideWarranty, CORE_THESIS, NEGATIVE_SPACE, EC_CRITERIA,
+  FOUNDATION, EC_DEFAULTS, INTERNAL_NAMES, CAUSAL_MARKERS, SCT_SCHEMA_ID,
+} from './sct.js';
+import {
   propose, replay, ratify, applyRevision, verifyFLIP, flipBrief,
   NON_CALIBRABLE, RATIFYING_ROLES, FLIP_SCHEMA_ID,
 } from './flip.js';
@@ -164,6 +169,17 @@ const flipCycle = (graph, ctx = {}) => {
   }));
   return record;
 };
+
+if (flag('sct') && flag('write')) {
+  const sct = buildSCT();
+  const problems = [...verifyThesis(), ...verifyNegativeSpace(), ...verifyEC()];
+  if (problems.length) {
+    process.stderr.write(problems.join('\n') + '\n');
+    process.exit(3);
+  }
+  process.stdout.write(JSON.stringify(sct, null, 2) + '\n');
+  process.exit(0);
+}
 
 if (flag('vsl') && flag('write')) {
   const vsl = buildVSL();
@@ -1062,6 +1078,43 @@ if (flag('tca')) {
 
   console.log('\n  ' + TCA_STRUCTURAL_RULE.rule);
   console.log('\n  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
+  for (const p of problems) console.log('    ! ' + p);
+}
+
+if (flag('sct')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[SCT] The foundational assertion, its negative space, and the exit condition');
+  const sct = buildSCT();
+  const problems = [...verifyThesis(), ...verifyNegativeSpace(), ...verifyEC()];
+  console.log(sctBrief(sct));
+
+  // The boundary is not just announced; it is runnable. Two statements, one
+  // inside the warranty and one outside it.
+  console.log('\n  the boundary, applied:');
+  for (const line of [
+    'The window covers 82% of the generated sample.',
+    'Acting on the window will cause a measurable rise in flows.',
+  ]) {
+    const r = outsideWarranty(line);
+    console.log('    ' + (r.outside ? 'OUTSIDE' : 'inside ') + '  "' + line + '"');
+    if (r.outside) console.log('             markers: ' + r.markers.join(', '));
+  }
+
+  // Refinement proposals, judged by the exit condition.
+  const demo = [
+    { id: 'add a second bounding edge to the window node', gain: 0.015, foundationDistance: 1 },
+    { id: 'tighten the FNR ceiling by one declared step', gain: 0.06, foundationDistance: 1 },
+    { id: 'average the audit components instead of conjoining them', gain: 0.40, foundationDistance: 0 },
+  ];
+  console.log('\n  refinement proposals:');
+  for (const p of demo) {
+    const v = assessRefinement(p);
+    console.log('    ' + v.verdict.padEnd(10) + p.id + '  (gain ' + p.gain + ')');
+    if (v.verdict !== 'REFINE') console.log('               ' + v.because);
+  }
+
+  console.log('\n  negative-space rungs  ' + NEGATIVE_SPACE.length + '  ·  causal markers screened  ' + CAUSAL_MARKERS.length);
+  console.log('  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
   for (const p of problems) console.log('    ! ' + p);
 }
 
