@@ -126,6 +126,11 @@ import {
   CONFIDENCE_RANKS, LIABILITY_RANKS, COVENANT_RANKS, AM_SCHEMA_ID, IP_SCHEMA_ID,
 } from '../src/am.js';
 import {
+  buildUVG, uvgBrief, generateVerdict, verifyUVG, riskQuotient, fallback, breachCheck,
+  refusesFundsQuestion, actionMandate, VERDICTS, VERDICT_BY_ID, CASCADE, QUESTION,
+  RQ_DEFAULTS, UVG_SCHEMA_ID, FM_SCHEMA_ID,
+} from '../src/uvg.js';
+import {
   buildSTL, stlBrief, triangulate, allocate, strategicMode, momentum, turbulence,
   verifySTL, verifyRAM, verifySFH, registerAction, observeCycle, calibrationLedger,
   outcomeLedger, referenceClassUpdate, recalibrationProposal, MODES, UNLICENSED,
@@ -5626,6 +5631,311 @@ section('STL — the specification\'s citations resolve against the live modules
   assert(PARAMETER_REGISTRY.find((x) => x.id === 'exe.horizonCycles').range.join(',') === '0.5,2', 'and the horizon range');
   // The exit condition is unaffected by a layer that adds a state rather than a premise.
   assert(assessSaturation().saturated === true, 'the exit condition still holds: ' + assessSaturation().total + '/' + EC_CRITERIA.length);
+}
+
+// ------------- The single answer: verdict, quotient, mandate
+section('UVG — the question the user asked, and the one the system answers');
+{
+  // THE SUBSTITUTION, stated as data and checked as one.
+  assert(QUESTION.asked === 'When will I get the funds?', 'the refused question is the one the brief names');
+  assert(QUESTION.refused === true, 'and it is refused, not deferred');
+  assert(QUESTION.refusedBecause.length === 3, 'for three structural reasons, not a coverage gap');
+  const ids = QUESTION.refusedBecause.map((r) => r.id).sort().join(',');
+  assert(ids === 'E08,M07,N5', 'and they are the three the architecture already carries: ' + ids);
+  assert(QUESTION.answered.includes('enforceable commitment'), 'the answered question is the enforceable one');
+
+  // The boundary is runnable, not announced.
+  for (const bad of ['You will receive the funds in 3 days.', 'The funds will arrive at the close of the cycle.', 'Expected value is 0.4.']) {
+    const r = refusesFundsQuestion(bad);
+    assert(r.clean === false && r.phrase, 'the screen catches: ' + bad);
+    assert(r.reading, 'and says why: ' + r.phrase);
+  }
+  for (const ok of ['Owning specialist owes you an answer inside 72h.', 'The observed magnitude is 0.451 with a band of [0.43, 0.49].']) {
+    assert(refusesFundsQuestion(ok).clean === true, 'and passes a statement it can support: ' + ok.slice(0, 40));
+  }
+}
+
+section('UVG — the verdict ladder is ranked by commitment, not by optimism');
+{
+  assert(VERDICTS.length === 6, 'six rungs (' + VERDICTS.length + ')');
+  const ranks = VERDICTS.map((v) => v.rank);
+  assert(ranks.join(',') === '1,2,3,4,5,6', 'ranked 1..6 with no ties');
+  assert(VERDICT_BY_ID.COVERED_BREACH.rank === 1, 'the rung with an owed remedy outranks everything');
+  assert(VERDICT_BY_ID.COVERED_UNKNOWN.rank === 2, 'and a covered unknown outranks every confident claim about a signal');
+  assert(VERDICT_BY_ID.COVERED_BREACH.enforceable === true && VERDICT_BY_ID.COVERED_UNKNOWN.enforceable === true,
+    'the top two rungs are the two that create an obligation');
+  assert(VERDICT_BY_ID.LICENSED_ACT.enforceable === false, 'and a licensed action is operational, not enforceable');
+  // Rank 2 above rank 4 is the whole claim: "we do not know, and it is covered"
+  // is worth more to a user than "trend is up", because one of them is owed.
+  assert(VERDICT_BY_ID.COVERED_UNKNOWN.rank < VERDICT_BY_ID.LICENSED_ACT.rank,
+    'a covered unknown ranks above a licensed action — more enforceable, not more known');
+  for (const v of VERDICTS) {
+    assert(v.headline && v.means && v.commitment, v.id + ' is stated, explained and rated');
+    assert(refusesFundsQuestion(v.headline + ' ' + v.means).clean, v.id + ' carries no funds promise');
+  }
+  assert(CASCADE.length === 4, 'four checks');
+  assert(CASCADE.map((c) => c.id).join(',') === 'TCA,ND,ExE,STL', 'in the order the brief specifies');
+  assert(CASCADE[0].why.includes('creates an obligation owed TO the user'), 'and the first is first for a stated reason');
+}
+
+section('UVG — the cascade: contract, then novelty, then envelope, then mode');
+{
+  const cyc = (mu) => ({ cycle: 'c', signal: { available: true, mu }, constraints: ['E08'] });
+  const series = [0.402, 0.418, 0.431, 0.437, 0.451];
+  const facts = translate(minimalInstance()).facts;
+  const dam = assignAuthority(translate(minimalInstance()));
+  const cleanL5 = buildL5(series.map((m) => cyc(m)), { state: { signal: { mu: 0.452 } } });
+  const novelL5 = buildL5(series.map((m) => cyc(m)), { state: { signal: { mu: 0.60 } } });
+
+  // Step 1 — a live breach terminates before any vector is read.
+  const bad = [{ id: 'run-1', tiers: ['D1', 'D2'], directives: [], hasBounds: false, hasProvenance: true }];
+  const breach = generateVerdict({ facts, l5: cleanL5, stl: triangulate({ exe: cleanL5.exe, nd: cleanL5.nd }), dam, tca: 'S1', corpus: bad });
+  assert(breach.verdict.id === 'COVERED_BREACH' && breach.verdict.rank === 1, 'an unbounded delivery yields rung 1');
+  assert(breach.cascade.length === 1, 'and the cascade stops at step 1: ' + breach.cascade.length);
+  assert(breach.mandate.from === 'TCA' && breach.mandate.supersedes === true, 'with a TCA mandate that supersedes the strategy');
+  assert(/annotation|withdraw/i.test(breach.verdict.statement), 'and the remedy is named in the sentence the user reads');
+  assert(verifyUVG(breach).length === 0, 'and it verifies: ' + (verifyUVG(breach)[0] || 'ok'));
+
+  // A clean delivery does not stop the cascade.
+  const good = [{ id: 'run-1', tiers: ['D1', 'D2'], directives: [{ mandateId: 'I1', deficitClass: 'D1' }], hasBounds: true, hasProvenance: true }];
+  const passed = generateVerdict({ facts, l5: cleanL5, stl: triangulate({ exe: cleanL5.exe, nd: cleanL5.nd }), dam, tca: 'S1', corpus: good });
+  assert(passed.verdict.id !== 'COVERED_BREACH', 'a met contract does not yield a breach verdict');
+  assert(passed.cascade.length === 4, 'and the cascade runs to step 4');
+
+  // No corpus is not a pass.
+  const unassessed = breachCheck({ tca: 'S1', corpus: null });
+  assert(unassessed.checked === false && unassessed.status === 'UNASSESSED', 'no corpus means unassessed, not clean');
+  assert(/a check that passes because nothing was examined/.test(unassessed.reading), 'and it says why that matters');
+
+  // Step 2 — a fired detector is covered rather than refused.
+  const fm = generateVerdict({ facts, l5: novelL5, stl: triangulate({ exe: novelL5.exe, nd: novelL5.nd }), dam, tca: 'S2' });
+  assert(fm.verdict.id === 'COVERED_UNKNOWN' && fm.verdict.rank === 2, 'a fired detector yields rung 2, not rung 6');
+  assert(fm.cascade.map((c) => c.step).join(',') === '1,2', 'the cascade stops at step 2');
+  assert(fm.fallback && fm.fallback.triggered === true, 'with the fallback engaged');
+  assert(fm.verdict.statement.includes('72h'), 'and the sentence carries the clock: ' + fm.verdict.statement);
+  assert(verifyUVG(fm).length === 0, 'and it verifies: ' + (verifyUVG(fm)[0] || 'ok'));
+
+  // Step 3 — no envelope, no trajectory.
+  const flat = buildL5([0.43, 0.43, 0.43, 0.43].map((m) => cyc(m)), { state: { signal: { mu: 0.43 } } });
+  const noEnv = generateVerdict({ facts, l5: flat, dam, tca: 'S1' });
+  assert(noEnv.verdict.id === 'COVERED_UNKNOWN', 'a refused envelope yields rung 2 when covered');
+  assert(noEnv.cascade.some((c) => c.step === 3 && c.defined === false), 'and the cascade says the envelope failed');
+
+  // ...and without a tier it is the one rung that answers nothing.
+  const noTier = generateVerdict({ facts, l5: novelL5, dam });
+  assert(noTier.verdict.id === 'COVERED_UNKNOWN', 'the verdict is still the covered-unknown rung');
+  assert(noTier.fallback.coverage.tier === null, 'but no tier is named');
+  assert(/NOT COVERED/.test(noTier.fallback.coverage.entitlement), 'and the absence of a party is the finding');
+  assert(/Nobody has been named/.test(noTier.verdict.statement), 'which reaches the sentence, not just the annex');
+  assert(verifyUVG(noTier).length === 0, 'and it verifies');
+
+  // Step 4 — gated, licensed, tactical.
+  const gated = generateVerdict({ facts, l5: cleanL5, stl: triangulate({ exe: cleanL5.exe, nd: cleanL5.nd, dam }), dam });
+  assert(gated.verdict.id === 'GATED_ACT', 'a licensed mode under a live finding yields rung 3');
+  assert(gated.mandate.steps.includes('prepare — do not commit'), 'and the mandate is preparation');
+  const free = generateVerdict({ facts, l5: cleanL5, stl: triangulate({ exe: cleanL5.exe, nd: cleanL5.nd }), dam: null });
+  assert(free.verdict.id === 'LICENSED_ACT' && free.verdict.rank === 4, 'an ungated Mode A yields rung 4');
+  assert(free.mandate.from === 'STL:A' && free.mandate.supersedes === false, 'with the mode\'s own actions, not a paraphrase');
+
+  // The halt is not gated: a gate cannot soften a halt.
+  const halt = generateVerdict({ facts, l5: novelL5, stl: triangulate({ exe: novelL5.exe, nd: novelL5.nd, dam }), dam, tca: 'S2' });
+  assert(halt.verdict.id === 'COVERED_UNKNOWN', 'Mode C resolves to the covered-unknown rung');
+  assert(halt.mandate.from === 'STL:C', 'and the mandate comes from Mode C');
+  assert(halt.mandate.steps.some((x) => /halt commitments/.test(x)), 'so the halt survives: ' + halt.mandate.steps.join(' | '));
+  assert(!halt.mandate.steps.includes('prepare — do not commit'), 'and is NOT softened into preparation by the gate');
+}
+
+section('UVG — the risk quotient is arithmetic a reader can check');
+{
+  const facts = translate(minimalInstance()).facts;
+  const dam = assignAuthority(translate(minimalInstance()));
+  const cyc = (mu) => ({ cycle: 'c', signal: { available: true, mu }, constraints: ['E08'] });
+  const h = [0.402, 0.418, 0.431, 0.437, 0.451].map((m) => cyc(m));
+  const l5 = buildL5(h, { current: h[h.length - 1] });
+  const stl = triangulate({ exe: l5.exe, nd: l5.nd });
+  const rq = riskQuotient({ facts, stl, nd: l5.nd, dam });
+
+  assert(rq.value >= 0 && rq.value <= 1, 'the quotient is in [0,1]: ' + rq.value);
+  const weights = Object.values(rq.terms).reduce((s, t) => s + t.weight, 0);
+  assert(Math.abs(weights - 1) < 1e-9, 'the three weights sum to 1 (' + weights + ')');
+  // The arithmetic is printed and must reproduce the value.
+  const recomputed = RQ_DEFAULTS.wStatic * rq.terms.static.value + RQ_DEFAULTS.wDynamic * rq.terms.dynamic.value + RQ_DEFAULTS.wNovelty * rq.terms.novelty.value;
+  assert(Math.abs(recomputed - rq.value) < 2e-3, 'the printed arithmetic reproduces the value: ' + rq.arithmetic);
+  assert(rq.arithmetic.includes('='), 'and it is shown, not summarised');
+
+  // The static term reads the taxonomy, so a moved entry moves the quotient.
+  assert(rq.terms.static.dominant === 'D1', 'E08 is a D1 deficit: ' + rq.terms.static.dominant);
+  assert(rq.terms.static.domain === 'Instrumental risk', 'and lands in the domain a user can reason about');
+
+  // The dynamic term: turbulence is worse than speed.
+  const calm = riskQuotient({ facts, stl: { momentum: 5, turbulence: 0 }, nd: l5.nd });
+  const rough = riskQuotient({ facts, stl: { momentum: 0, turbulence: 0.9 }, nd: l5.nd });
+  assert(rough.value > calm.value, 'turbulence outweighs momentum at equal magnitude');
+  const none = riskQuotient({ facts, stl: { momentum: null, turbulence: null }, nd: null });
+  assert(none.terms.dynamic.value === 0.5, 'no projection scores 0.5, never 0 — absence is not calm');
+  assert(none.terms.novelty.value === 0.5, 'and an absent detector is not a pass either');
+
+  // The novelty term is its own term, not a multiplier on the others.
+  const fired = riskQuotient({ facts, stl, nd: { fired: true, status: 'novel' } });
+  assert(fired.terms.novelty.value === 1, 'a fired detector scores the novelty term at 1');
+  assert(fired.value > rq.value, 'and raises the quotient');
+  assert(fired.terms.static.value === rq.terms.static.value, 'without changing the static term — a coverage failure is a different kind of risk');
+
+  // What it refuses to be.
+  assert(rq.notAProbability && /not a probability/.test(rq.notAProbability), 'the quotient refuses the probability reading');
+  assert(rq.notAPrice && rq.notPriced === undefined, 'and refuses the monetary one');
+  assert(rq.band && ['low', 'moderate', 'high', 'severe'].includes(rq.band), 'and reports a band, not a precise number: ' + rq.band);
+}
+
+section('UVG — the fallback is a safe failure, not a shrug and not a permission');
+{
+  const facts = translate(minimalInstance()).facts;
+  const fm = fallback({ reason: 'the detector fired', tcaTier: 'S2', facts });
+  assert(fm.state === 'SAFE_FAILURE' && fm.triggered === true, 'the state is codified and named');
+  assert(fm.verdictId === 'COVERED_UNKNOWN', 'and it resolves to the covered-unknown rung');
+  assert(fm.coverage.who && fm.coverage.windowHours === 72, 'a named party and a clock: ' + fm.coverage.who);
+  assert(fm.coverage.remedy, 'and a remedy if the clock is missed');
+  assert(/does not have to establish entitlement/.test(fm.coverage.entitlement), 'the user is not asked to prove they are owed');
+  assert(fm.guarantees.length >= 3, 'it guarantees at least three things regardless of the science: ' + fm.guarantees.length);
+  assert(/never upgrades an unresolved state to an actionable one/.test(fm.mayNotProceedSilently), 'and it refuses to proceed silently');
+  assert(fm.humanIntervention.toAct.includes('always'), 'while stating what still needs a person: acting');
+  assert(/covered unknown is still unknown/.test(fm.bound), 'and the bound keeps it from reading as a clean bill');
+
+  // "Least human intervention" is about the REMEDY, not the acting.
+  assert(/none/.test(fm.humanIntervention.toEstablishEntitlement), 'the remedy needs no human intervention');
+  assert(fm.humanIntervention.toAct.includes('person'), 'but acting does, always');
+
+  // With no tier, the fallback still answers and does not pretend a contract exists.
+  const bare = fallback({ reason: 'no envelope', tcaTier: null });
+  assert(bare.coverage.tier === null && /NOT COVERED/.test(bare.coverage.entitlement), 'without a tier the absence of a party is the finding');
+  assert(bare.guarantees.some((g) => /absence of a named party/.test(g)), 'and it is one of the guarantees, not a footnote');
+
+  // The verifier's own failures.
+  const silent = { ...fm }; delete silent.mayNotProceedSilently;
+  const d = { schema: UVG_SCHEMA_ID, verdict: { id: 'COVERED_UNKNOWN' }, riskQuotient: null, mandate: null, fallback: silent, cascade: [] };
+  assert(verifyUVG(d).some((e) => /does not refuse to proceed silently/.test(e)), 'a fallback that may proceed silently is rejected');
+}
+
+section('UVG — the declaration is tripartite, and the contract outranks the signal');
+{
+  const cyc = (mu) => ({ cycle: 'c', signal: { available: true, mu }, constraints: ['E08'] });
+  const facts = translate(minimalInstance()).facts;
+  const dam = assignAuthority(translate(minimalInstance()));
+  const h = [0.402, 0.418, 0.431, 0.437, 0.451].map((m) => cyc(m));
+  const l5 = buildL5(h, { current: h[h.length - 1] });
+  const d = buildUVG({ facts, l5, stl: triangulate({ exe: l5.exe, nd: l5.nd }), dam });
+
+  assert(d.verdict && d.riskQuotient && d.mandate, 'verdict, quotient, mandate');
+  assert(d.ladder.length === 6 && d.cascadeDefinition.length === 4, 'the artefact carries the ladder and the cascade definition');
+  assert(d.question.refused === true && d.question.asked === QUESTION.asked, 'and the refused question, in the declaration');
+  assert(d.refuses.because.length === 3, 'with the three reasons');
+  assert(d.verdict.rank >= 1 && d.verdict.rank <= 6, 'and a rank on the ladder');
+  assert(verifyUVG(d).length === 0, 'the declaration verifies: ' + (verifyUVG(d)[0] || 'ok'));
+
+  // (a) A missing part is rejected — a pair is not a declaration.
+  const noRq = { ...d }; delete noRq.riskQuotient;
+  assert(verifyUVG(noRq).some((e) => /tripartite/.test(e)), 'a declaration missing its quotient is rejected');
+
+  // (b) THE RANKING RULE, enforced rather than described: a live breach may not
+  // be outranked by a confident signal.
+  const demoted = { ...d, contract: { ...d.contract, live: true }, verdict: d.verdict };
+  assert(verifyUVG(demoted).some((e) => /signal was allowed to outrank the contract/.test(e)),
+    'a live breach that did not terminate the cascade is rejected');
+
+  // (c) A funds promise anywhere in the verdict is rejected.
+  const promising = { ...d, verdict: { ...d.verdict, headline: 'You will receive the funds within one cycle.' } };
+  assert(verifyUVG(promising).some((e) => /promises an outcome on funds/.test(e)), 'a funds promise is rejected, wherever it appears');
+
+  // (d) The refusal may not be dropped.
+  const mute = { ...d, refuses: undefined };
+  assert(verifyUVG(mute).some((e) => /refused question is not on the artefact/.test(e)), 'a verdict without the refusal is rejected');
+
+  // (e) The cascade may not run out of order.
+  const scrambled = { ...d, cascade: [d.cascade[2], d.cascade[0]].filter(Boolean) };
+  assert(verifyUVG(scrambled).some((e) => /out of order|did not begin with the contract/.test(e)), 'a cascade out of order is rejected');
+
+  // (f) A quotient that does not show its arithmetic is a number to be trusted.
+  const opaque = { ...d, riskQuotient: { ...d.riskQuotient, arithmetic: null } };
+  assert(verifyUVG(opaque).some((e) => /does not show its arithmetic/.test(e)), 'an unarguable quotient is rejected');
+  const unnormalised = { ...d, riskQuotient: { ...d.riskQuotient, terms: { ...d.riskQuotient.terms, static: { ...d.riskQuotient.terms.static, weight: 0.9 } } } };
+  assert(verifyUVG(unnormalised).some((e) => /not normalised/.test(e)), 'weights that do not sum to 1 are rejected');
+
+  // (g) An unanswerable verdict with no fallback is a shrug with a schema.
+  const covered = generateVerdict({ facts, l5: buildL5([0.402, 0.418, 0.431, 0.437, 0.451].map((m) => cyc(m)), { state: { signal: { mu: 0.60 } } }), dam, tca: 'S2' });
+  assert(covered.verdict.id === 'COVERED_UNKNOWN' && covered.fallback, 'the covered-unknown rung carries a fallback');
+  const stripped = { ...covered }; delete stripped.fallback;
+  assert(verifyUVG(stripped).some((e) => /shrug with a schema/.test(e)), 'an unanswerable verdict without its fallback is rejected');
+  // A fallback that promises to act on its own is rejected too.
+  const acting = { ...covered, fallback: { ...covered.fallback } };
+  delete acting.fallback.mayNotProceedSilently;
+  assert(verifyUVG(acting).some((e) => /does not refuse to proceed silently/.test(e)), 'a fallback that may act is rejected');
+
+  // (h) No reference class at all: the cascade stops at step 3 and the answer
+  // is the fallback, not a mode.
+  const bare = buildUVG({ facts, dam });
+  assert(bare.verdict.id === 'COVERED_UNKNOWN', 'with no envelope the verdict is the covered-unknown rung');
+  assert(bare.cascade.every((c) => c.step <= 3), 'and the cascade stopped before the mode');
+  assert(verifyUVG(bare).length === 0, 'and it verifies: ' + (verifyUVG(bare)[0] || 'ok'));
+}
+
+section('UVG — the committed artefact is the verdict the code produces');
+{
+  const disk = JSON.parse(readFileSync(new URL('../examples/uvg.json', import.meta.url), 'utf8'));
+  assert(disk.schema === UVG_SCHEMA_ID, 'examples/uvg.json is the declaration');
+  assert(verifyUVG(disk).length === 0, 'it verifies: ' + (verifyUVG(disk)[0] || 'ok'));
+  assert(disk.admissible === true, 'and records itself as admissible');
+  assert(VERDICT_BY_ID[disk.verdict.id], 'it carries a rung from the ladder');
+  assert(disk.refuses.question === QUESTION.asked, 'and the question it refused');
+  assert(disk.riskQuotient.value >= 0 && disk.riskQuotient.value <= 1, 'and a quotient in range');
+  assert(disk.cascade.map((c) => c.step).join(',').startsWith('1'), 'and a cascade that began with the contract');
+  assert(ufgHasNoPromise(disk), 'carrying no funds promise anywhere in the declaration');
+  assert(uvgBrief(disk).includes('ASKED'), 'the brief prints the refusal before the verdict');
+}
+
+section('UVG — the specification\'s citations and numbers resolve (ERR E14)');
+{
+  const doc = readFileSync(new URL('../docs/UVG.md', import.meta.url), 'utf8');
+  const mod = await import('../src/uvg.js');
+  const tca = (await import('../src/tca.js')).BREACH_KINDS;
+  const cited = [...new Set([...doc.matchAll(/`([^`]+)`/g)].map((m) => m[1])
+    .filter((t) => /^(src\/[a-z0-9-]+\.js|[A-Za-z_][A-Za-z0-9_]*\(\)|[A-Z][A-Z0-9_]{3,})$/.test(t)))]
+    .filter((t) => !(t in VERDICT_BY_ID) && !['E08', 'N5', 'M07', 'TCA', 'DAM', 'FTX', 'ExE', 'STL', 'SCT', 'COVERED_BREACH', 'COVERED_UNKNOWN'].includes(t));
+  assert(cited.length >= 10, 'the spec cites its own mechanism (' + cited.length + ' citations)');
+  for (const c of cited) {
+    if (c.endsWith('.js')) {
+      assert(existsSync(new URL('../' + c, import.meta.url)), 'UVG.md cites ' + c + ', which exists');
+      continue;
+    }
+    const name = c.replace(/\(\)$/, '');
+    assert(name in mod, 'UVG.md cites ' + name + ', which src/uvg.js exports');
+  }
+  // The numbers the doc prints are the numbers the code applies.
+  assert(RQ_DEFAULTS.wStatic === 0.4 && RQ_DEFAULTS.wDynamic === 0.4 && RQ_DEFAULTS.wNovelty === 0.2,
+    'the weights the doc prints are the weights the code uses');
+  assert(RQ_DEFAULTS.deficitWeight.D1 === 0.9 && RQ_DEFAULTS.deficitWeight.D5 === 1.0, 'and the deficit weights');
+  // The worked example in the doc is a real computation, not a transcription.
+  const facts = translate(minimalInstance()).facts;
+  const cyc = (mu) => ({ cycle: 'c', signal: { available: true, mu }, constraints: ['E08'] });
+  const h = [0.402, 0.418, 0.431, 0.437, 0.451].map((m) => cyc(m));
+  const l5 = buildL5(h, { current: h[h.length - 1] });
+  const rq = riskQuotient({ facts, stl: triangulate({ exe: l5.exe, nd: l5.nd }), nd: l5.nd });
+  assert(/0\.4×0\.90 \+ 0\.4×0\.27 \+ 0\.2×0\.00 = 0\.467/.test(doc), 'the doc prints the example the code produces: ' + rq.arithmetic);
+  assert(rq.arithmetic === '0.4×0.90 + 0.4×0.27 + 0.2×0.00 = 0.467', 'and it is still right: ' + rq.arithmetic);
+  // The ladder the doc tabulates is the ladder the code declares.
+  for (const v of VERDICTS) assert(doc.includes(v.id), 'the doc tabulates ' + v.id);
+  assert(tca.length === 4, 'the four original breach kinds are untouched by the verdict layer');
+}
+
+/** Every string in the declaration, screened at once. */
+function ufgHasNoPromise(node) {
+  if (typeof node === 'string') return refusesFundsQuestion(node).clean;
+  if (Array.isArray(node)) return node.every(ufgHasNoPromise);
+  if (node && typeof node === 'object') {
+    return Object.entries(node)
+      .filter(([k]) => !['question', 'questionBank', 'refuses'].includes(k))
+      .every(([, v]) => ufgHasNoPromise(v));
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------- benchmark

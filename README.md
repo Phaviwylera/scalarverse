@@ -767,8 +767,98 @@ node src/atf-cli.js --l5 --series 0.402,0.418,0.431,0.437,0.451 --state-mu 0.60 
 node src/atf-cli.js --l5 --cycles 6 --sample 120          # a live reference class: one design, six seeds
 ```
 
+## The destination — UVG and FM
+
+Everything above is a layer. [`docs/UVG.md`](docs/UVG.md) is the **one sentence a
+user needs**, and it begins by refusing the question they actually asked.
+
+**The refusal, stated as data.** *"When will I get the funds?"* is unanswerable
+here, for three reasons that predate this layer: **E08** (no balance, key or holder
+has ever been observed — there is no funds datum to be the subject of a
+statement), **N5** (no per-holder causal claim at any sample size), and **M07** (a
+found fund is zero-sum: one holder's discovery is another's exposure). A generator
+that answered it would be the first artefact in the repository produced by deleting
+the reason the rest of it exists.
+
+So it answers the strongest question it can, and says which one:
+
+| | |
+|---|---|
+| **ASKED** | *"When will I get the funds?"* — **refused** |
+| **ANSWERED** | *"What is the most enforceable commitment available about this state, who owes it, and by when?"* — computed |
+
+The boundary is runnable: `refusesFundsQuestion()` screens every string in the
+declaration against the forbidden phrasings, *including the headline*, where a
+reader will quote it.
+
+**The verdict ladder is ranked by commitment, not by certainty.** Ranking it by
+certainty would put "the signal is up" on top and "someone owes you a remedy"
+below it — exactly backwards for a user. Two rungs that create an **obligation**
+outrank every confident claim about a signal:
+
+| | Verdict | Commitment | Means |
+|---|---|---|---|
+| **1** | `COVERED_BREACH` | contractual, **in remedy** | an obligation is owed and the clock has run out; the remedy is already due |
+| **2** | `COVERED_UNKNOWN` | contractual, **in coverage** | *we do not know, and the not-knowing is covered* — a named party owes an answer in a stated window |
+| **3** | `GATED_ACT` | operational, withheld | the evidence supports action; authority does not permit it yet |
+| **4** | `LICENSED_ACT` | operational, licensed | execute the standing plan for one cycle |
+| **5** | `LICENSED_PREPARE` | operational, tactical | short, reversible steps; do not commit |
+| **6** | `UNLICENSED` | none | no projection exists, so there is no verdict about the trajectory |
+
+Rung 2 **above** rung 4 is the claim: *"we do not know, and it is covered"* is
+worth more than *"trend is up"*, because one of them is **owed**. That inversion is
+a test.
+
+**The Risk Quotient is arithmetic a reader can check.** `RQ = .4·static +
+.4·dynamic + .2·novelty`, and the artefact prints `0.4×0.90 + 0.4×0.27 + 0.2×0.00 =
+0.467` with its terms, because *a composite you cannot check is a number to be
+trusted rather than used*. Turbulence outweighs momentum — speed is a fact about
+the signal, turbulence a fact about the apparatus's ability to describe its own
+failures — and **no projection scores 0.5, never 0**: absence of evidence is not
+calm. It carries `notAProbability` and `notAPrice` as fields, because a composite
+in a decision interface is read as a forecast within one conversation.
+
+**The cascade is the argument, and it runs contract-first:**
+
+```
+1 TCA  live breach? ───────────────→ COVERED_BREACH, stop (no vector is read)
+2 ND   outside the envelope? ──────→ COVERED_UNKNOWN + fallback, stop
+3 ExE  both vectors defined? ──────→ COVERED_UNKNOWN + fallback, stop
+4 STL  which mode, and does authority permit it? → GATED_ACT / LICENSED_ACT /
+                                                     LICENSED_PREPARE / UNLICENSED
+```
+
+A breach is the only fact in the system that creates an obligation **owed to the
+user**; a magnitude over a generated sample is a claim nobody owes you anything
+for. So a live breach terminates before a vector is read. The meet, again: **the
+verdict may not be more confident than the most enforceable thing that is true.**
+And **no corpus ⇒ `UNASSESSED`, not clean** — a check that passes because nothing
+was examined is the failure this system exists to prevent.
+
+**The Fallback Mechanism is the safe failure**, and it is small on purpose:
+
+> **Safe failure** means the user is not left without recourse. It does not mean
+> the system knows more than it said, and it does not mean the state is safe. A
+> covered unknown is still unknown.
+
+It honours *"least human intervention"* **for the remedy and refuses it for the
+acting**: establishing entitlement needs **nobody** (the clock and the breach
+record are automatic), but acting needs **a person, always**. And when no service
+tier exists it says so as the finding: *"Nobody has been named, and that absence is
+the finding."* The fallback delivers a remedy, **not a permission** — it never
+upgrades an unresolved state to an actionable one, because an automatic answer
+that acted on its own would run exactly when nobody understands what happened.
+
+```bash
+node src/atf-cli.js --uvg --series 0.402,0.418,0.431,0.437,0.451
+node src/atf-cli.js --uvg --series … --state-mu 0.60 --tca S2      # the fallback, covered
+node src/atf-cli.js --uvg --series … --tca S1 --corpus corpus.json # the breach check, for real
+node src/atf-cli.js --uvg --write --series … > uvg.json            # exit 3 on verify failure
+```
+
 ## Ninety seconds — AM and IP
 
+```bash
 node src/atf-cli.js --ip                            # the journey, with every refusal
 node src/atf-cli.js --am --service S1 --elapsed 30  # with the contract clock applied
 ```
@@ -1248,6 +1338,7 @@ src/sct.js              the foundational assertion, the negative space, the exit
 src/am.js               the three views, the meet, and the eight-step interaction protocol
 src/exe.js              the dual extrapolation vector, the novelty detector, the L5 contract
 src/stl.js              the strategic modes, the capacity model, the two feedback ledgers
+src/uvg.js              the verdict ladder, the risk quotient, the cascade, the safe failure
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -1298,6 +1389,7 @@ docs/SCT.md             the one sentence, the negative space, the exit condition
 docs/AM.md              three views, the meet that keeps them honest, the user journey
 docs/ExE.md             the extrapolation envelope, the novelty detector, and the L5 contract
 docs/STL.md             three modes, the resource model, and the feedback hook
+docs/UVG.md             the one sentence, the refusal it is built on, and the safe failure
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate

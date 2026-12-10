@@ -120,7 +120,7 @@ Measurable against the live modules. Not one of them is an opinion:
 | EC1 | The register is fully classified | 14/14 entries in 5 classes |
 | EC2 | Every output is bounded | every output node carries a bounding edge |
 | EC3 | Every claim is falsifiable | 3 claims, 3 falsifiers |
-| EC4 | Every calibratable parameter is bounded | 8 parameters, 5 refused at every tier |
+| EC4 | Every calibratable parameter is bounded | 9 parameters, 5 refused at every tier |
 | EC5 | Every authority owes something back | T1, T2, T3 |
 | EC6 | Every deficit has a home | 5 classes, 5 routed, 14 entries placed |
 | EC7 | The thesis is self-contained | 57 words, no internal names |
