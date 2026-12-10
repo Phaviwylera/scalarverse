@@ -1,0 +1,252 @@
+{
+  "schema": "scalarverse.uvg/1",
+  "question": {
+    "asked": "When will I get the funds?",
+    "refused": true,
+    "answered": "What is the most enforceable commitment available about this state, who owes it, and by when?"
+  },
+  "verdict": {
+    "id": "GATED_ACT",
+    "rank": 3,
+    "commitment": "operational, withheld",
+    "headline": "The evidence supports action, and the authority does not permit it yet.",
+    "means": "A mode is licensed by the projection and a live finding gates it. The named condition is what has to move; until it does, the licensed action is preparation.",
+    "enforceable": false,
+    "requiresHumanInLoop": true,
+    "reading": "Mode A is licensed and 2 live finding(s) withhold it. The condition to clear is on the artifact; until it clears, the action is preparation.",
+    "statement": "The evidence supports action, and the authority does not permit it yet."
+  },
+  "riskQuotient": {
+    "value": 0.467,
+    "range": [
+      0,
+      1
+    ],
+    "band": "moderate",
+    "terms": {
+      "static": {
+        "value": 0.9,
+        "weight": 0.4,
+        "from": [
+          "E08",
+          "E02",
+          "E04"
+        ],
+        "dominant": "D1",
+        "domain": "Instrumental risk",
+        "rule": "the heaviest active deficit class"
+      },
+      "dynamic": {
+        "value": 0.268,
+        "weight": 0.4,
+        "momentum": 0.765,
+        "turbulence": 0.15,
+        "rule": "max(turbulence, 0.35 × momentum); no projection scores 0.5, never 0"
+      },
+      "novelty": {
+        "value": 0,
+        "weight": 0.2,
+        "state": "inside",
+        "rule": "fired 1.0, edge 0.6, insufficient 0.5, inside 0.0"
+      }
+    },
+    "arithmetic": "0.4×0.90 + 0.4×0.27 + 0.2×0.00 = 0.467",
+    "gates": 2,
+    "notAProbability": "It is an ordinal composite in [0,1], not a probability of anything. Two states one band apart are not twice as risky; the terms and the arithmetic are printed so the ordering can be argued with, and the ordering is all it is for.",
+    "notAPrice": "No term is monetary and no term is a forecast of loss. Converting this to money requires a scale the system does not hold."
+  },
+  "mandate": {
+    "from": "STL:A",
+    "steps": [
+      "observe",
+      "answer the live finding",
+      "prepare — do not commit"
+    ],
+    "supersedes": false,
+    "why": "Mode A is licensed and withheld. The first step is the finding, not the plan.",
+    "capabilities": [
+      "instrument-review",
+      "judgment-review"
+    ]
+  },
+  "fallback": null,
+  "contract": {
+    "checked": false,
+    "live": false,
+    "status": "UNASSESSED",
+    "reading": "No delivery corpus was supplied, so no breach can be found and none can be ruled out. An unassessed contract is reported as unassessed: a check that passes because nothing was examined is the failure this system exists to prevent."
+  },
+  "cascade": [
+    {
+      "step": 1,
+      "id": "TCA",
+      "checked": false,
+      "status": "UNASSESSED",
+      "live": false
+    },
+    {
+      "step": 2,
+      "id": "ND",
+      "status": "inside",
+      "fired": false
+    },
+    {
+      "step": 3,
+      "id": "ExE",
+      "defined": true,
+      "reason": null
+    },
+    {
+      "step": 4,
+      "id": "STL",
+      "mode": "A",
+      "gated": true
+    }
+  ],
+  "mode": "A",
+  "because": [
+    "stl:A",
+    "dam:OPPORTUNITY:O3",
+    "dam:RISK:R3"
+  ],
+  "refuses": {
+    "question": "When will I get the funds?",
+    "because": [
+      {
+        "id": "E08",
+        "why": "the pipeline has never observed a balance, a key or a holder; it reads aggregate stream profiles"
+      },
+      {
+        "id": "N5",
+        "why": "no per-holder causal claim is available at any sample size — it is a different instrument, not a finer reading of this one"
+      },
+      {
+        "id": "M07",
+        "why": "a found fund is zero-sum: one holder's discovery is another holder's exposure, so the aggregate is unchanged by the answer"
+      }
+    ],
+    "cannot": "The system can commit to a party, a clock and a remedy. It cannot commit to a date on which money moves, because it has never observed money move."
+  },
+  "bound": "A verdict is a statement about what the evidence supports and what the contract owes for one cycle. It is not a prediction of an outcome, not an assessment of any holder, and not a promise of funds. A higher rung means more is enforceable, not that more is known.",
+  "admissible": true,
+  "ladder": [
+    {
+      "rank": 1,
+      "id": "COVERED_BREACH",
+      "commitment": "contractual, in remedy",
+      "headline": "The answer to your question is owed to you, and the clock has run out.",
+      "means": "A service tier covered this state and a breach is live. The remedy is specified, the party is named, and the remedy is already due — the user does not need to establish entitlement, only to cite the breach record.",
+      "enforceable": true,
+      "requiresHumanInLoop": false
+    },
+    {
+      "rank": 2,
+      "id": "COVERED_UNKNOWN",
+      "commitment": "contractual, in coverage",
+      "headline": "We do not know, and the not-knowing is covered.",
+      "means": "The state cannot be resolved — the detector fired, or no envelope exists — and a service tier covers that. A named party owes an answer inside a stated window, and the remedy is specified if they miss it. The user is not being asked to wait on a promise; they are holding a dated obligation.",
+      "enforceable": true,
+      "requiresHumanInLoop": false
+    },
+    {
+      "rank": 3,
+      "id": "GATED_ACT",
+      "commitment": "operational, withheld",
+      "headline": "The evidence supports action, and the authority does not permit it yet.",
+      "means": "A mode is licensed by the projection and a live finding gates it. The named condition is what has to move; until it does, the licensed action is preparation.",
+      "enforceable": false,
+      "requiresHumanInLoop": true
+    },
+    {
+      "rank": 4,
+      "id": "LICENSED_ACT",
+      "commitment": "operational, licensed",
+      "headline": "Execute the standing plan for one cycle.",
+      "means": "The reference class is stationary enough that the standing plan still describes the next cycle, no novelty event fired, and nothing is gated. This is a statement about the plan, not about the world.",
+      "enforceable": false,
+      "requiresHumanInLoop": false
+    },
+    {
+      "rank": 5,
+      "id": "LICENSED_PREPARE",
+      "commitment": "operational, tactical",
+      "headline": "Do not commit; the evidence supports short, reversible steps.",
+      "means": "The failure landscape is moving faster than the signal. The plan is not wrong, it is not specific enough, so commitments are shortened and the next cycle is bought better inputs.",
+      "enforceable": false,
+      "requiresHumanInLoop": false
+    },
+    {
+      "rank": 6,
+      "id": "UNLICENSED",
+      "commitment": "none",
+      "headline": "No projection exists, so there is no verdict to give about the trajectory.",
+      "means": "The envelope was refused. The observed state stands and is reported; nothing about the next cycle is claimed. This is the one rung that answers nothing, and it exists so the other five are not guessed at.",
+      "enforceable": false,
+      "requiresHumanInLoop": true
+    }
+  ],
+  "cascadeDefinition": [
+    {
+      "step": 1,
+      "id": "TCA",
+      "name": "Contractual breach check",
+      "asks": "Has a service tier been breached on this delivery?",
+      "terminalWhen": "a breach is live",
+      "why": "A breach is the only fact here that creates an obligation owed TO the user. It outranks every claim about the signal, because a claim about the signal creates no obligation at all."
+    },
+    {
+      "step": 2,
+      "id": "ND",
+      "name": "Novelty detector",
+      "asks": "Is the state outside the envelope the reference class defines?",
+      "terminalWhen": "the detector fired, or no envelope exists to fire against",
+      "why": "A fired event is a coverage failure. The answer is not \"no\" and not \"unknown\" — it is \"not covered, and here is who owes you a disposition\"."
+    },
+    {
+      "step": 3,
+      "id": "ExE",
+      "name": "Envelope admissibility",
+      "asks": "Did both vectors survive their own checks?",
+      "terminalWhen": "the envelope is undefined",
+      "why": "Without an envelope there is no trajectory to be confident or diffident about. The observed state is still reported."
+    },
+    {
+      "step": 4,
+      "id": "STL",
+      "name": "Strategic mode",
+      "asks": "Which mode does the pair license, and does authority permit it?",
+      "terminalWhen": "never — this step always terminates",
+      "why": "The operational statement, fused with the DAM so a true projection under a live finding reads as preparation rather than permission."
+    }
+  ],
+  "questionBank": {
+    "asked": "When will I get the funds?",
+    "refused": true,
+    "refusedBecause": [
+      {
+        "id": "E08",
+        "why": "the pipeline has never observed a balance, a key or a holder; it reads aggregate stream profiles"
+      },
+      {
+        "id": "N5",
+        "why": "no per-holder causal claim is available at any sample size — it is a different instrument, not a finer reading of this one"
+      },
+      {
+        "id": "M07",
+        "why": "a found fund is zero-sum: one holder's discovery is another holder's exposure, so the aggregate is unchanged by the answer"
+      }
+    ],
+    "answered": "What is the most enforceable commitment available about this state, who owes it, and by when?",
+    "why": "A contract is enforceable and a magnitude is not. The system can name a party, a clock, a remedy and a record; it cannot name a date on which money moves, because it has never seen money move.",
+    "forbidden": [
+      "you will receive",
+      "the funds will arrive",
+      "will be credited",
+      "payment date",
+      "you will be paid",
+      "expected value",
+      "expected return",
+      "probability of receiving"
+    ]
+  }
+}

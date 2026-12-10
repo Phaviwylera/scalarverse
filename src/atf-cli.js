@@ -61,6 +61,10 @@ import {
   EXE_SCHEMA_ID, ND_SCHEMA_ID,
 } from './exe.js';
 import {
+  buildUVG, uvgBrief, generateVerdict, verifyUVG, riskQuotient, fallback, breachCheck,
+  refusesFundsQuestion, VERDICTS, CASCADE, QUESTION, RQ_DEFAULTS, UVG_SCHEMA_ID, FM_SCHEMA_ID,
+} from './uvg.js';
+import {
   buildSTL, stlBrief, triangulate, allocate, strategicMode, momentum, turbulence,
   verifySTL, verifyRAM, verifySFH, registerAction, observeCycle, calibrationLedger,
   outcomeLedger, referenceClassUpdate, recalibrationProposal, MODES, UNLICENSED,
@@ -257,6 +261,51 @@ const l5History = () => {
   }
   return out;
 };
+
+/**
+ * The delivery corpus for the breach check.
+ *
+ * A verdict may only call a breach when an assessment says so, and an assessment
+ * needs artefacts. `--corpus file.json` supplies them; without it the contract
+ * check reports UNASSESSED and the cascade continues — which is the honest
+ * behaviour, since a check that passes because nothing was examined is the
+ * failure this system exists to prevent.
+ */
+const uvgCorpus = () => {
+  const file = arg('corpus', null);
+  if (!file) return null;
+  try { return JSON.parse(readJsonFile(file, 'utf8')); } catch (err) {
+    process.stderr.write('could not read --corpus ' + file + ': ' + (err && err.message) + '\n');
+    process.exit(2);
+  }
+};
+
+if (flag('uvg') && flag('write')) {
+  const history = l5History();
+  const file = arg('graph', null);
+  const graph = file ? JSON.parse(readJsonFile(file, 'utf8')) : minimalInstance();
+  const dte = translate(graph);
+  const dam = assignAuthority(dte);
+  const tca = arg('tca', null);
+  const corpus = uvgCorpus();
+  let l5 = null;
+  let stl = null;
+  if (history.length >= 2) {
+    const current = history[history.length - 1];
+    const stateMu = arg('state-mu', null);
+    const state = stateMu === null ? null : { signal: { available: true, mu: Number(stateMu) } };
+    l5 = buildL5(history, { current, state });
+    stl = triangulate({ exe: l5.exe, nd: l5.nd, dam });
+  }
+  const decl = buildUVG({ facts: dte.facts, stl, l5, dam, tca, corpus });
+  const problems = verifyUVG(decl);
+  if (problems.length) {
+    process.stderr.write(problems.join('\n') + '\n');
+    process.exit(3);
+  }
+  process.stdout.write(JSON.stringify(decl, null, 2) + '\n');
+  process.exit(0);
+}
 
 if (flag('stl') && flag('write')) {
   const history = l5History();
@@ -1296,6 +1345,44 @@ if (flag('am')) {
 
   console.log('\n  journey  ' + IP_STEPS.length + ' steps  ·  ' + RISK_DOMAINS.length + ' risk domains  ·  '
     + REQUEST_KINDS.length + ' request kinds (observation vs rule change)');
+  console.log('  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
+  for (const p of problems) console.log('    ! ' + p);
+}
+
+if (flag('uvg')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[UVG] Unified Verdict — the destination, then the reasoning');
+  const history = l5History();
+  const file = arg('graph', null);
+  const graph = file ? JSON.parse(readJsonFile(file, 'utf8')) : minimalInstance();
+  const dte = translate(graph);
+  const dam = assignAuthority(dte);
+  const tca = arg('tca', null);
+  const corpus = uvgCorpus();
+  let l5 = null;
+  let stl = null;
+  if (history.length >= 2) {
+    const current = history[history.length - 1];
+    const stateMu = arg('state-mu', null);
+    const state = stateMu === null ? null : { signal: { available: true, mu: Number(stateMu) } };
+    l5 = buildL5(history, { current, state });
+    stl = triangulate({ exe: l5.exe, nd: l5.nd, dam });
+  } else {
+    console.log('  No reference class: the cascade will stop at step 3 and the fallback will answer.');
+  }
+  const decl = buildUVG({ facts: dte.facts, stl, l5, dam, tca, corpus });
+  console.log(uvgBrief(decl));
+
+  // The ladder, so a reader can see which rungs exist and which one they hold.
+  console.log('\n  the ladder, ranked by commitment');
+  for (const v of [...VERDICTS].sort((a, b) => a.rank - b.rank)) {
+    const here = v.id === decl.verdict.id ? '→' : ' ';
+    console.log(`   ${here} ${v.rank}  ${v.id.padEnd(18)} ${v.enforceable ? 'enforceable' : 'operational '}  ${v.headline}`);
+  }
+  console.log('\n  cascade definition');
+  for (const c of CASCADE) console.log(`     ${c.step}. ${c.id.padEnd(4)} ${c.name.padEnd(26)} terminal when: ${c.terminalWhen}`);
+  console.log('\n  the refusal is screened, not asserted: ' + (refusesFundsQuestion(decl.verdict.statement).clean ? 'the statement carries no funds promise' : 'FAILED'));
+  const problems = verifyUVG(decl);
   console.log('  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
   for (const p of problems) console.log('    ! ' + p);
 }
