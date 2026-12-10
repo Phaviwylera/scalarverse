@@ -33,6 +33,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { runReadiness, auditTemplate, shadowTemplate, DCL_SCHEMA_ID, DCL_PHASES } from './dcl.js';
 import { createHash } from 'node:crypto';
 import { estimateTargetScalar, TSF_SCHEMA_ID, TSF_DEFAULTS } from './tsf.js';
+import { combineScales, SCALE_METHODS, SCALE_METHOD_IDS, DSM_DEFAULTS } from './dsm.js';
+import { convertToRange, exposureFromRegister, VPC_SCHEMA_ID } from './vpc.js';
+import { readFileSync as readJsonFile } from 'node:fs';
 
 const argv = process.argv.slice(2);
 const arg = (name, dflt) => {
@@ -465,6 +468,53 @@ if (flag('tsf')) {
     }
     console.log('\n  ' + r.caveat);
   }
+}
+
+if (flag('vpc')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[DSM] Dynamic Scaling Module');
+  let scales = [];
+  const scaleFile = arg('scales', null);
+  if (scaleFile) {
+    try { scales = JSON.parse(readJsonFile(scaleFile, 'utf8')); } catch (e) {
+      console.log('  could not read scales file: ' + e.message);
+    }
+    if (!Array.isArray(scales)) scales = [scales];
+  }
+  console.log('  known methods: ' + SCALE_METHOD_IDS.join(', '));
+  const combined = combineScales(scales, { D: DSM_DEFAULTS });
+  if (!combined.ok) {
+    console.log('  ' + combined.reason);
+    for (const r of combined.rejected) console.log('    rejected ' + (r.method || '?') + ': ' + r.errors.join('; '));
+  } else {
+    console.log(`  effective S = ${combined.effectiveScale} ${combined.currency}/index-unit · S_conf ${combined.confidence} (floor ${combined.minConfidence})`);
+    for (const w of combined.weights) console.log(`    ${w.method.padEnd(20)} ${String(w.value).padEnd(10)} weight ${w.weight} · ${w.halfLives.toFixed(2)} half-lives`);
+    console.log('  agreement: ' + combined.factors.agreementBasis + ' → ' + combined.factors.agreement);
+    for (const w of combined.warnings) console.log('  ! ' + w);
+    console.log('  ' + (combined.reason || combined.interpretation));
+  }
+
+  const tsf = estimateTargetScalar({ states: Number(arg('states', TSF_DEFAULTS.states)), points: Number(arg('state-points', TSF_DEFAULTS.points)), draws: Number(arg('draws', TSF_DEFAULTS.draws)), seed, model });
+  console.log('\n[VPC] Value Proposition Converter');
+  if (tsf.available === false) console.log('  no TSF estimate: ' + tsf.reason);
+  const out = convertToRange({ tsf, scale: combined });
+  console.log(`  exposure factor ${out.exposure.exposureFactor} from ${out.exposure.entries} register entries (${out.exposure.critical} critical, ${out.exposure.gated} gated, ${out.exposure.disclosed} disclosure-only)`);
+  if (!out.converted) {
+    console.log('\n  NO CURRENCY RANGE');
+    for (const r of out.refusals) console.log(`    [${r.code}] ${r.reason}`);
+  } else {
+    console.log(`  TSF ${tsf.mu} CI95 [${tsf.ci95.join(', ')}] × S ${out.arithmetic.scale} × exposure ${out.exposureFactor}`);
+    for (const r of out.range) {
+      console.log(`\n  ${r.slot.toUpperCase().padEnd(13)} ${r.discounted.toFixed(2)} ${out.currency}   (raw ${r.raw.toFixed(2)})`);
+      console.log(`                ${r.label}`);
+      console.log(`                ${r.means}`);
+      console.log(`                ${r.doesNotMean}`);
+    }
+    console.log('\n  ' + out.relabelling);
+    console.log('  ' + out.disclaimer);
+  }
+  console.log('\n  REGISTER ADVICE');
+  for (const a of out.advice) console.log(`    ${a.id} [${a.controlKind}] ${a.limitation} — ${a.impact}`);
 }
 
 function fmt(v) { return v === null || v === undefined ? '—' : (v >= 0 ? '+' : '') + v.toFixed(4); }

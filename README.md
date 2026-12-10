@@ -385,6 +385,48 @@ the direction is not."*
 holding data; converting the index to currency needs an external scale factor
 the operator supplies.
 
+## Scaling to currency — DSM and the VPC
+
+Two layers sit on top of TSF, and both are gates rather than conveniences
+([`docs/DSM.md`](docs/DSM.md)).
+
+**The Dynamic Scaling Module** accepts a scale factor *and the claim about how
+it was obtained*. Three definitions compete — `historicalAverage` (180-day
+half-life), `volatilityForecast` (30), `adversaryProxy` (14) — each shipping its
+own weakest point. Support is rated:
+
+```
+S_conf = ( p_prov · p_fresh · p_disp · p_agree )^(1/4)
+```
+
+Geometric, not additive: a well-archived source whose own samples contradict
+each other must not be rescued by its paperwork. A lone source scores agreement
+**0.6 — "unverified" — never 1.0**, because a source cannot agree with itself.
+Scales with no documented method, no currency, fewer than two observations, a
+reversed window, a non-positive value or more than four half-lives of age are
+**refused with a specific reason**, never clamped into usability. Competing
+sources combine as a water-filled weighted geometric mean, so a contradictory
+source drags the result down instead of being outvoted.
+
+**The Value Proposition Converter** turns the TSF interval into currency:
+
+```
+value = TSF_percentile × S × exposureFactor
+```
+
+The brief's three slots ship as `conservative` / `central` / `upper`, and they
+are **percentile bounds of one estimate**, not guaranteed value, predicted gain
+or a best case — a percentile cannot promise anything, and the output says so in
+a `doesNotMean` line per figure plus a `relabelling` clause. The ERR ledger
+drives a **discount budget**, not a position size:
+`exposureFactor = min(0.85, (gated + 0.5·disclosed)/n · (1 − criticalShare))`,
+which on the shipped 14-entry register is **0.4209** and names the entries that
+did the narrowing. At S = 1000, S_conf 0.8602, the reference run reports
+CONSERVATIVE 42.20 USD / CENTRAL 165.15 USD / UPPER 341.16 USD against a raw
+100.26 / 392.37 / 810.56. Conversions are refused outright on `NO_ESTIMATE`,
+`NO_USABLE_SCALE`, `SCALE_BELOW_FLOOR` or `UNCERTAINTY_DOMINATES` — and a
+refusal still hands back the register advice rather than an empty screen.
+
 ## Handover — the two documents that ship
 
 **[Integration Manifesto](docs/INTEGRATION_MANIFESTO.md)** — the case for the
@@ -531,6 +573,8 @@ src/fip-crypto.js       reference FIP context (the shipped crypto profile)
 src/err.js              epistemic risk register: limitations, controls, residuals
 src/dcl.js              deployment readiness gate: 12 checks, fails closed
 src/tsf.js              target scalar function + Bayesian credible interval
+src/dsm.js              scale validation + S_conf + geometric source merge
+src/vpc.js              percentile range conversion + ERR-derived discount
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -563,6 +607,7 @@ docs/ERR.md             the 14-entry risk register and its schema
 docs/INTEGRATION_MANIFESTO.md  the CRO-facing case for adoption
 docs/DCL.md             handover gate, artifacts, and refusal semantics
 docs/TSF.md             magnitude index, Monte Carlo loop, volatility gate Ψ
+docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
 docs/DEFENSIVE_HARDENING.md  weak-key risk classes + mitigations
