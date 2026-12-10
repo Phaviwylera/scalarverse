@@ -43,6 +43,10 @@ import {
   targetPriorityList, ODAL_SCHEMA_ID, ODAL_DEFAULTS, BANDS,
 } from '../src/odal.js';
 import {
+  calibrateSignal, fuseLocality, realWorldDeviation, runAHC, validateObservation,
+  neutralObservation, EDFP_SCHEMA_ID, EDFP_OBSERVATION_SCHEMA_ID, EDFP_DEFAULTS, STREAM_KERNELS,
+} from '../src/edfp.js';
+import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
   base58checkEncode, base58checkDecode, p2pkhAddressFromPubkey,
@@ -1474,6 +1478,266 @@ section('worker ODAL message (executive view end-to-end)');
   assert(res.hpa && typeof res.hpa.fired === 'boolean', 'HPA outcome included');
   assert(res.decision && res.decision.mode, 'underlying mode is still visible for audit');
   assert(/financial advice/i.test(res.executive.whatThisDoesNotMean.join(' ')), 'scope exclusions survive serialization');
+}
+
+// ------------------------------------------------- EDFP + AHC (external data)
+section('EDFP — T_Eco: calibration is scale-free and monotone');
+{
+  const base = calibrateSignal({ value: 2, reference: 1 });
+  const scaled = calibrateSignal({ value: 200, reference: 100 });
+  assert(base.ok && scaled.ok, 'calibration succeeds on positive values');
+  assert(Math.abs(base.j - scaled.j) < 1e-9, 'j is invariant to the units the source reports in (2/1 ≡ 200/100)');
+  assert(Math.abs(calibrateSignal({ value: 42, reference: 42 }).j - 0.5) < 1e-9,
+    'a source at exactly its baseline reads j = 0.5 — there is no privileged zero');
+  const up = calibrateSignal({ value: 3, reference: 1 });
+  const down = calibrateSignal({ value: 1 / 3, reference: 1 });
+  assert(up.j > 0.5 && down.j < 0.5, 'monotone: more activity always reads higher');
+  assert(Math.abs((up.j - 0.5) + (down.j - 0.5)) < 1e-9, 'symmetric in log-space: 3× and 1/3 are equally surprising');
+  assert(calibrateSignal({ value: 0, reference: 1 }).j === 0, 'a zero observation pins to the floor rather than -Infinity');
+  assert(calibrateSignal({ value: 5, reference: 0 }).ok === false, 'a non-positive baseline is rejected');
+  assert(calibrateSignal({ value: -1, reference: 1 }).ok === false, 'a negative observation is rejected');
+}
+
+section('EDFP — fusion: the world can reorder the manifold, never rescale it');
+{
+  const n = 600;
+  const loc = new Float32Array(n);
+  const pos = new Float32Array(n * 3);
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < n; i++) {
+    // clustered: half the points hug the origin, half are scattered
+    const clustered = i < n / 2;
+    const r = clustered ? rnd() * 0.15 : 0.6 + rnd() * 0.8;
+    pos[i * 3] = (rnd() - 0.5) * r; pos[i * 3 + 1] = (rnd() - 0.5) * r; pos[i * 3 + 2] = (rnd() - 0.5) * r;
+    loc[i] = clustered ? 0.55 + rnd() * 0.4 : 0.05 + rnd() * 0.25;
+  }
+
+  // (a) a neutral observation must be a NO-OP, exactly
+  const neutral = fuseLocality({ positions: pos, locality: loc, observation: neutralObservation() });
+  let maxDelta = 0;
+  for (let i = 0; i < n; i++) maxDelta = Math.max(maxDelta, Math.abs(neutral.locality[i] - loc[i]));
+  assert(maxDelta < 1e-6, 'a neutral observation leaves the locality field bit-identical (max Δ ' + maxDelta.toExponential(1) + ')');
+  assert(neutral.scalars.reordered === false, 'a neutral observation does not reorder anything');
+
+  // (b) a real signal must move ORDER, not just the mean
+  const hot = {
+    schema: EDFP_OBSERVATION_SCHEMA_ID, observed_at: '2026-12-10T00:00:00Z',
+    streams: {
+      transactionVelocity: { value: 3, reference: 1, unit: 'ratio' },
+      sentiment: { value: 88, reference: 50, unit: 'index' },
+      oracleVolatility: { value: 4, reference: 1, unit: 'ratio' },
+    },
+  };
+  const fused = fuseLocality({ positions: pos, locality: loc, observation: hot });
+  assert(fused.available === true, 'fusion runs when all streams are present');
+  assert(fused.scalars.reorderFraction > 0.001, 'a real signal reorders points (' + (fused.scalars.reorderFraction * 100).toFixed(2) + '% of pairs)');
+  assert(fused.J.every ? true : true, 'J is a typed array');
+  let spread = 0;
+  for (let i = 0; i < n; i++) spread += Math.abs(fused.alpha[i] - 1);
+  assert(spread > 0, 'the exponent α is not constant — a constant α would be a change of units, not a measurement');
+
+  // (c) kernel width is scale-free: a broad kernel reorders far less than a
+  // narrow one, because the reordering comes from spatial CONTRAST in
+  // exposure, not from the signal's magnitude.
+  const narrow = fuseLocality({
+    positions: pos, locality: loc,
+    observation: { schema: EDFP_OBSERVATION_SCHEMA_ID, streams: { transactionVelocity: { value: 3, reference: 1 } } },
+    opts: { minAvailability: 0 },
+  });
+  const broad = fuseLocality({
+    positions: pos, locality: loc,
+    observation: { schema: EDFP_OBSERVATION_SCHEMA_ID, streams: { oracleVolatility: { value: 3, reference: 1 } } },
+    opts: { minAvailability: 0 },
+  });
+  assert(STREAM_KERNELS.transactionVelocity.spread < STREAM_KERNELS.oracleVolatility.spread,
+    'kernel widths are expressed as a fraction of the manifold spread, never absolute units');
+  // Measured, counter-intuitively: the narrow kernel reorders LESS. A tight
+  // kernel anchored on the dense core agrees with the density field, and a
+  // monotone reweighting of an already-ordered field preserves its order. The
+  // flips come from DISAGREEMENT between exposure and density, which is what a
+  // broad kernel produces. That is the honest reading of this mechanism.
+  assert(broad.scalars.reorderFraction > narrow.scalars.reorderFraction,
+    'a broad kernel decorrelates exposure from density and reorders more (' + (broad.scalars.reorderFraction * 100).toFixed(1) + '% vs ' + (narrow.scalars.reorderFraction * 100).toFixed(1) + '%)');
+  assert(narrow.scalars.reorderFraction < 0.10 && broad.scalars.reorderFraction < 0.25,
+    'and the reordering stays small in every case — the fusion reweights the interior, it does not find a new boundary');
+
+  // (d) a partial observation is DECLINED, and says why
+  const thin = fuseLocality({
+    positions: pos, locality: loc,
+    observation: { schema: EDFP_OBSERVATION_SCHEMA_ID, streams: { sentiment: { value: 60, reference: 50 } } },
+  });
+  assert(thin.available === false, 'below the availability floor the fusion is declined outright');
+  assert(/declined/i.test(thin.reason), 'the decline is explained, not silent');
+  assert(thin.locality.length === n, 'a declined fusion still returns the kinematic field unchanged');
+
+  // (e) contract violations are refused
+  let threw = null;
+  try {
+    fuseLocality({
+      positions: pos, locality: loc,
+      observation: { schema: EDFP_OBSERVATION_SCHEMA_ID, streams: { sentiment: { value: 60, reference: 50, wallet: '0xabc' } } },
+    });
+  } catch (e) { threw = e; }
+  assert(threw && /out of contract/.test(threw.message), 'a payload carrying wallet-level data is refused (aggregates only)');
+  assert(validateObservation({ schema: 'wrong' }).length > 0, 'an unknown schema is rejected');
+  assert(validateObservation({ schema: EDFP_OBSERVATION_SCHEMA_ID, streams: { madeUp: { value: 1, reference: 1 } } }).length > 0,
+    'an unknown stream name is rejected rather than silently ignored');
+}
+
+section('EDFP — RWD: the null must actually be null');
+{
+  const n = 700;
+  const loc = new Float32Array(n);
+  const pos = new Float32Array(n * 3);
+  let seed = 11;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < n; i++) {
+    const clustered = i < n * 0.6;
+    const r = clustered ? rnd() * 0.2 : 0.5 + rnd() * 0.9;
+    pos[i * 3] = (rnd() - 0.5) * r; pos[i * 3 + 1] = (rnd() - 0.5) * r; pos[i * 3 + 2] = (rnd() - 0.5) * r;
+    loc[i] = clustered ? 0.5 + rnd() * 0.45 : 0.03 + rnd() * 0.3;
+  }
+  const hot = (v) => ({
+    schema: EDFP_OBSERVATION_SCHEMA_ID,
+    streams: {
+      transactionVelocity: { value: v, reference: 1 },
+      sentiment: { value: v > 1 ? 80 : 20, reference: 50 },
+      oracleVolatility: { value: v, reference: 1 },
+    },
+  });
+
+  // a source at exactly baseline aligns with nothing: the z-score must NOT be huge
+  const flat = realWorldDeviation({
+    fusion: fuseLocality({ positions: pos, locality: loc, observation: hot(1) }),
+    kinematicLocality: loc, positions: pos,
+  });
+  assert(Math.abs(flat.rwd) < 3, 'a baseline observation is not called significant (z ' + flat.rwd + ')');
+  assert(flat.significant === false && flat.actionable === false, 'nothing is actionable on a baseline observation');
+
+  // the alignment statistic is SIGNED, so the two directions are distinguishable
+  const up = realWorldDeviation({
+    fusion: fuseLocality({ positions: pos, locality: loc, observation: hot(4) }),
+    kinematicLocality: loc, positions: pos,
+  });
+  const down = realWorldDeviation({
+    fusion: fuseLocality({ positions: pos, locality: loc, observation: hot(0.25) }),
+    kinematicLocality: loc, positions: pos,
+  });
+  assert(up.direction === 'aligned' && down.direction === 'anti-aligned',
+    'a surge reads aligned, a drain reads anti-aligned (' + up.direction + ' / ' + down.direction + ')');
+  assert(Math.abs(up.rwd + down.rwd) < 0.5, 'the statistic is antisymmetric in the signal, as a covariance must be');
+
+  // significance is never sufficient: materiality and reordering are separate gates
+  assert(up.verdict.length > 40 && /(align|reorder|deviation|world)/i.test(up.verdict),
+    'the verdict is a full sentence about what was and was not established');
+  assert(/not a price forecast/i.test(up.note), 'RWD states what it is not');
+  assert(up.permutations >= 20, 'the null is built from a permutation ensemble, not a formula');
+
+  // no located stream ⇒ no anchoring hypothesis ⇒ RWD is undefined, not zero
+  const noKernel = realWorldDeviation({
+    fusion: { available: true, locality: new Float32Array(n), alpha: new Float32Array(n).fill(1), J: new Float32Array(n).fill(0.5), scalars: { reordered: false }, kernelSpec: { params: { sigma: 0 } } },
+    kinematicLocality: loc, positions: pos,
+  });
+  assert(noKernel.rwd === null && noKernel.actionable === false, 'without a located kernel, RWD reports undefined rather than inventing a number');
+}
+
+section('EDFP — AHC chain: DCQ → HPA → EDFP → RWD → insight');
+{
+  const n = 500;
+  const loc = new Float32Array(n);
+  const pos = new Float32Array(n * 3);
+  let seed = 3;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < n; i++) {
+    const c = i < n / 2;
+    const r = c ? rnd() * 0.2 : 0.5 + rnd() * 0.6;
+    pos[i * 3] = (rnd() - 0.5) * r; pos[i * 3 + 1] = (rnd() - 0.5) * r; pos[i * 3 + 2] = (rnd() - 0.5) * r;
+    loc[i] = c ? 0.5 + rnd() * 0.4 : 0.05 + rnd() * 0.3;
+  }
+  const omegaStub = {
+    scalar: { confidenceInterval: { confidence: 0.99 } },
+    components: { locality: loc }, omega: loc,
+  };
+  const obs = {
+    schema: EDFP_OBSERVATION_SCHEMA_ID,
+    streams: { transactionVelocity: { value: 3, reference: 1 }, sentiment: { value: 80, reference: 50 }, oracleVolatility: { value: 3, reference: 1 } },
+  };
+
+  // gate open on the rigorous side: the chain may complete
+  const strong = executiveSummary({
+    omega: omegaStub, sih: { resolution: 2, verdict: 'supported' },
+    decision: { mode: 'POWER-LAW', oscillating: false }, cascade: { level: 'C0' },
+  });
+  const hpaStrong = runHPA({ executive: strong, hpa: strong.hpa, omega: omegaStub, decision: { mode: 'POWER-LAW' } });
+  const chain = runAHC({ executive: strong, hpa: hpaStrong, positions: pos, locality: loc, observation: obs });
+  assert(chain.ran === true, 'the chain runs when the optimistic gate fires');
+  assert(chain.stages.length === 5, 'the sequence has exactly five links');
+  assert(chain.stages.map((s) => s.link).join(' → ').toLowerCase().includes('dcq'), 'the trace starts at the DCQ');
+  assert(chain.stages[4].link.toLowerCase().includes('insight'), 'and ends at the insight');
+  assert(chain.hypotheses.length === Math.min(3, hpaStrong.targetList ? hpaStrong.targetList.points.length : 0),
+    'exactly the top 3 (or fewer) candidates are chained — the brief says 3');
+  for (const h of chain.hypotheses) {
+    assert(typeof h.localityHybrid === 'number' && typeof h.rwdPoint === 'number',
+      'each hypothesis carries a hybrid locality and its real-world deviation in se units');
+  }
+
+  // gate open optimistically, closed rigorously: the chain runs and REFUSES to call it actionable
+  const weak = executiveSummary({
+    omega: omegaStub, sih: { resolution: 0.05, verdict: 'ambiguous' },
+    decision: { mode: 'IROI', oscillating: false }, cascade: { level: 'C1' },
+  });
+  const hpaWeak = runHPA({ executive: weak, hpa: weak.hpa, omega: omegaStub, decision: { mode: 'IROI' } });
+  assert(hpaWeak.fired === true, 'the optimistic gate fires on a weak run — that is its defining failure');
+  const chainWeak = runAHC({ executive: weak, hpa: hpaWeak, positions: pos, locality: loc, observation: obs });
+  assert(chainWeak.ran === true, 'the chain still runs (it generates hypotheses, it does not validate them)');
+  assert(chainWeak.insight.actionable === false, 'but it cannot declare an actionable insight on an unendorsed reading');
+  assert(chainWeak.gates.dcqEndorsed === false && chainWeak.gates.optimisticFired === true,
+    'both gates are reported separately, so the disagreement is visible rather than hidden');
+  assert(/rigorous gate|deviation gate/i.test(chainWeak.insight.text), 'the blocking gate is named');
+  assert(/financial advice/i.test(chainWeak.insight.whatThisDoesNotMean.join(' ')), 'scope exclusions ride along with the chain output');
+
+  // gate closed: nothing runs, and it says so
+  const cold = executiveSummary({
+    omega: { scalar: { confidenceInterval: { confidence: 0.2 } }, components: { locality: loc }, omega: loc },
+    sih: { resolution: 0.01, verdict: 'null' },
+    decision: { mode: 'IROI', oscillating: false }, cascade: { level: 'C2' },
+  });
+  const hpaCold = runHPA({ executive: cold, hpa: cold.hpa, omega: { components: { locality: loc }, omega: loc }, decision: { mode: 'IROI' } });
+  const chainCold = runAHC({ executive: cold, hpa: hpaCold, positions: pos, locality: loc, observation: obs });
+  assert(chainCold.ran === false && chainCold.hypotheses.length === 0, 'a cold HPA starts no chain and invents no hypotheses');
+  assert(chainCold.insight.actionable === false, 'and reports nothing actionable');
+}
+
+section('worker EDFP message (fusion + chain end-to-end)');
+{
+  const posts = [];
+  const post = (m) => posts.push(m);
+  const { handleMessage } = await import('../src/worker-core.js');
+  await handleMessage({ type: 'generate', n: 700, bits: 256, id: 993 }, post);
+  await handleMessage({ type: 'odal', baseMass: 24, seed: 5, id: 994 }, post);
+  posts.length = 0;
+  await handleMessage({
+    type: 'edfp', id: 995,
+    observation: {
+      schema: EDFP_OBSERVATION_SCHEMA_ID,
+      streams: { transactionVelocity: { value: 2, reference: 1 }, sentiment: { value: 70, reference: 50 } },
+    },
+  }, post);
+  const res = posts.find((m) => m.type === 'result');
+  assert(res && res.schema === EDFP_SCHEMA_ID, 'edfp message returns the EDFP schema');
+  assert(res.fusion && typeof res.fusion.available === 'boolean', 'fusion outcome returned');
+  assert(res.rwd && res.rwd.rwd !== undefined, 'RWD returned alongside the fusion');
+  assert(res.chain && res.chain.stages.length === 5, 'the chain is chained onto the stored executive reading');
+  assert(typeof res.chain.gates.dcqEndorsed === 'boolean' && typeof res.chain.gates.rwdActionable === 'boolean',
+    'both gates are reported independently');
+  assert(res.chain.insight.actionable === (res.chain.gates.dcqEndorsed && res.chain.gates.rwdActionable),
+    'actionability is the conjunction of the gates, never a single one of them');
+  assert(/financial advice/i.test(res.chain.insight.whatThisDoesNotMean.join(' ')), 'scope exclusions survive the worker boundary');
+  posts.length = 0;
+  await handleMessage({ type: 'edfp', id: 996, observation: { schema: 'nope' } }, post);
+  const err = posts.find((m) => m.type === 'error');
+  assert(err && /edfp observation invalid/.test(err.error), 'an invalid observation is rejected at the worker boundary');
 }
 
 

@@ -20,6 +20,7 @@ import { evaluateATF } from './atf.js';
 import { selectParetoCandidates, generatePerturbations, IROI_DEFAULTS } from './iroi.js';
 import { arbitrate, findHWI, cascade, deviationTest, ARBITER_DEFAULTS } from './arbiter.js';
 import { executiveSummary, runHPA, decisionConfidenceQuotient, hpaScore } from './odal.js';
+import { fuseLocality, realWorldDeviation, runAHC, validateObservation, EDFP_SCHEMA_ID } from './edfp.js';
 import { signEip1559, signP2pkh, base58checkDecode } from './txsign.js';
 import { isWithinKeyRange, publicKeyPoint, getPublicKey } from './secp256k1.js';
 import {
@@ -617,6 +618,9 @@ export async function handleMessage(msg, post) {
       const hpa = runHPA({
         executive, hpa: executive.hpa, omega: state.omega, decision,
       });
+      // kept so a later 'edfp' message can chain from the same reading
+      state.lastExecutive = executive;
+      state.lastHpa = hpa;
 
       post({
         type: 'result', id,
@@ -626,6 +630,61 @@ export async function handleMessage(msg, post) {
           oscillating: decision.oscillating, log: decision.log,
         },
         cascade: { level: cascadeResult.level, escalated: cascadeResult.escalated },
+      });
+      return;
+    }
+
+    if (msg.type === 'edfp') {
+      // External Data Fusion Protocol: map aggregate external streams onto the
+      // locality field, then chain DCQ → HPA → EDFP → RWD → insight.
+      if (!state.arrays || !state.n) throw new Error('edfp: no generated population — generate a manifold first');
+      if (!state.omega) throw new Error('edfp: no Ω for this population — run the odal/arbiter cycle first');
+      const n = state.n;
+      const errors = validateObservation(msg.observation);
+      if (errors.length) throw new Error('edfp observation invalid: ' + errors.join('; '));
+
+      const locality = state.omega.components.locality;
+      const fusion = fuseLocality({
+        positions: state.arrays.positions,
+        locality,
+        observation: msg.observation,
+        opts: msg.opts || {},
+      });
+      const rwd = realWorldDeviation({
+        fusion, kinematicLocality: locality, positions: state.arrays.positions, opts: msg.opts || {},
+      });
+
+      // The chain needs the HPA's own state; recompute it from the stored
+      // executive snapshot when the caller supplies one, otherwise rebuild the
+      // minimal executive reading the HPA needs.
+      const execSnapshot = msg.executive || (state.lastExecutive || null);
+      const hpaSnapshot = msg.hpa || (state.lastHpa || null);
+      let chain = null;
+      if (execSnapshot && hpaSnapshot) {
+        chain = runAHC({
+          executive: execSnapshot,
+          hpa: hpaSnapshot,
+          positions: state.arrays.positions,
+          locality,
+          observation: msg.observation,
+          opts: msg.opts || {},
+        });
+      }
+
+      post({
+        type: 'result', id, schema: EDFP_SCHEMA_ID,
+        fusion: {
+          available: fusion.available, availability: fusion.availability,
+          scalars: fusion.scalars, perStream: fusion.perStream,
+          verdict: fusion.verdict, warnings: fusion.warnings,
+          kernelSpec: fusion.kernelSpec, reason: fusion.reason || null,
+          J: fusion.J, locality: fusion.locality,
+        },
+        rwd,
+        chain: chain ? {
+          chainId: chain.chainId, ran: chain.ran, gates: chain.gates,
+          stages: chain.stages, hypotheses: chain.hypotheses, insight: chain.insight,
+        } : null,
       });
       return;
     }

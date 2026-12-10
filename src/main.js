@@ -493,6 +493,26 @@ const ui = initUI({
     ui.toast('Executive view · DCQ ' + res.executive.dcqPercent + '/100 (' + res.executive.label + ')');
     return res;
   },
+  onEdfp: async ({ tv, sentiment, volatility }) => {
+    if (!scalarWords) { ui.toast('Generate a manifold first'); return null; }
+    // one executive cycle first: the chain links onto the stored reading
+    await callWorker({ type: 'odal', baseMass: 100, count: 12 });
+    const observation = {
+      schema: 'scalarverse.edfp-observation/1',
+      observed_at: new Date().toISOString(),
+      window_seconds: 3600,
+      streams: {
+        transactionVelocity: { value: tv, reference: 1, unit: 'ratio-to-baseline' },
+        sentiment: { value: sentiment, reference: 50, unit: 'index' },
+        oracleVolatility: { value: volatility, reference: 1, unit: 'ratio-to-baseline' },
+      },
+    };
+    const res = await callWorker({ type: 'edfp', observation });
+    ui.toast(res.chain && res.chain.ran
+      ? 'EDFP · RWD ' + (res.rwd.rwd ?? '—') + ' · chain ' + (res.chain.insight.actionable ? 'complete' : 'blocked')
+      : 'EDFP · fusion only');
+    return res;
+  },
   onArbiter: async () => {
     if (!scalarWords) { ui.toast('Generate a manifold first'); return null; }
     const res = await callWorker({ type: 'arbiter', baseMass: 100, count: 12 });

@@ -110,6 +110,17 @@
   <button id="odalBtn" class="btn primary" style="width:100%;margin-top:8px">Refresh executive view</button>
   <div id="odalPanel"></div>
   <div class="divider"></div>
+  <div class="eyebrow">External data · EDFP</div>
+  <p class="sub" style="margin-top:6px">Maps external, non-simulated signals onto the same locality scale through <b>T_Eco</b>: a log-ratio against the source's own baseline, applied as an <i>exponent</i> of LI so the world can reorder the manifold rather than merely rescale it. Then chains the result: DCQ → HPA gate → EDFP → RWD → insight. Spec: <b>docs/EDFP.md</b>.</p>
+  <div class="findrow" style="margin-top:8px">
+    <input id="edfpTv" class="input" type="text" inputmode="decimal" value="1.35" placeholder="tx velocity ÷ baseline">
+    <input id="edfpSent" class="input" type="text" inputmode="decimal" value="62" placeholder="sentiment index">
+    <input id="edfpVol" class="input" type="text" inputmode="decimal" value="1.8" placeholder="oracle vol ÷ baseline">
+  </div>
+  <div class="coord" style="margin-top:5px">velocity and volatility are ratios to the operator's own trailing baseline; sentiment is a 0–100 index centred on 50. Aggregates only — no address, balance or holder is accepted here.</div>
+  <button id="edfpBtn" class="btn primary" style="width:100%;margin-top:8px">Fuse external streams</button>
+  <div id="edfpPanel"></div>
+  <div class="divider"></div>
   <div class="eyebrow">Mode Arbiter · MAU</div>
   <p class="sub" style="margin-top:6px">Arbitrates between <b>Power-Law</b> (the resolution curve is predictive) and <b>IROI</b> (it is not). Switching is <b>damped</b>: a mode change needs two consecutive agreeing cycles and a minimum dwell, and a machine that still oscillates locks and asks for calibration instead of flipping again. Spec: <b>docs/ARBITER.md</b>.</p>
   <button id="arbiterBtn" class="btn primary" style="width:100%;margin-top:8px">Run arbiter cycle</button>

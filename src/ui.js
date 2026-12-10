@@ -202,6 +202,28 @@ export function initUI(handlers) {
     }
   });
 
+  // --- External data fusion (EDFP / AHC) --------------------------------
+  const num = (id, dflt) => {
+    const v = Number(($(id) || {}).value);
+    return Number.isFinite(v) && v > 0 ? v : dflt;
+  };
+  $('edfpBtn').onclick = async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = '⟳ Fusing…';
+    try {
+      const res = await handlers.onEdfp({
+        tv: num('edfpTv', 1), sentiment: num('edfpSent', 50), volatility: num('edfpVol', 1),
+      });
+      if (res) api.showFusion(res);
+    } catch (err) {
+      console.error(err);
+      toast('Fusion failed: ' + (err && err.message || err));
+    }
+    btn.disabled = false;
+    btn.textContent = 'Fuse external streams';
+  };
+
   // --- Executive view (ODAL / DCQ) --------------------------------------
   $('odalBtn').onclick = async (e) => {
     const btn = e.currentTarget;
@@ -544,6 +566,42 @@ export function initUI(handlers) {
         parts.push('</div>');
       }
       $('odalPanel').innerHTML = parts.join('');
+    },
+    showFusion(res) {
+      const f = res.fusion || {}, r = res.rwd || {}, c = res.chain;
+      const parts = [];
+      if (!f.available) {
+        parts.push(`<div class="dcqwarn"><b>Fusion declined.</b> ${f.reason || 'insufficient stream coverage'}</div>`);
+      } else {
+        const pct = (100 * (f.scalars?.shiftRelative || 0)).toFixed(1);
+        parts.push(`<div class="dcq"><div><div class="dcqnum" style="color:#7ee7ff">${(100 * (f.scalars?.reorderFraction || 0)).toFixed(1)}<span style="font-size:14px">%</span></div><div class="coord">pairs reordered</div></div>
+          <div class="dcqband"><b>T_Eco applied</b><br>LI moved ${pct}% · J mean ${f.scalars?.jMean} · availability ${(100 * (f.availability || 0)).toFixed(0)}%</div></div>`);
+        parts.push(`<div class="coord" style="margin-top:8px">${f.verdict.text}</div>`);
+        parts.push(`<div class="coord" style="margin-top:6px;color:#ffb86b">ceiling: ${f.verdict.ceiling}</div>`);
+        for (const w of (f.warnings || [])) parts.push(`<div class="coord" style="margin-top:4px;color:#ffb86b">! ${w}</div>`);
+      }
+      if (r && r.rwd !== undefined && r.rwd !== null) {
+        parts.push(`<div class="statrow" style="margin-top:8px"><span>Real-world deviation</span><strong class="${r.actionable ? 'accent' : ''}">${r.rwd} (${r.direction}) · p ${r.p}</strong></div>`);
+        parts.push(`<div class="statrow"><span>mean |ΔLI|</span><strong>${r.meanAbsResidual}</strong></div>`);
+        parts.push(`<div class="coord" style="margin-top:6px">${r.verdict}</div>`);
+      }
+      if (c && c.ran) {
+        parts.push(`<div class="signout" style="display:block;margin-top:8px"><b style="color:#ffd58a">AUTOMATED HYPOTHESIS CHAIN</b> — ${c.chainId}`);
+        for (const st of c.stages) {
+          parts.push(`<div class="coord" style="margin-top:4px">${st.step}. <b>${st.link}</b> — ${st.detail}</div>`);
+        }
+        if (c.hypotheses && c.hypotheses.length) {
+          parts.push(c.hypotheses.map((h) => `<div class="sigrow" style="cursor:default"><span class="sigrank">#${h.rank}</span><span class="sigidx">idx ${h.index}</span><span class="sigscore">LI ${h.localityKinematic} → ${h.localityHybrid}</span></div>`).join(''));
+        }
+        parts.push(`<div class="coord" style="margin-top:6px"><b>${c.insight.headline}</b><br>${c.insight.text}</div>`);
+        parts.push('</div>');
+      } else if (c) {
+        parts.push(`<div class="coord" style="margin-top:8px;color:#ffb86b">${c.insight.text}</div>`);
+      }
+      if (c && c.insight) {
+        parts.push(`<div class="coord" style="margin-top:8px">${c.insight.whatThisDoesNotMean.map((l) => '✕ ' + l).join('<br>')}</div>`);
+      }
+      $('edfpPanel').innerHTML = parts.join('');
     },
     showArbiter(res) {
       const d = res.decision, cas = res.cascade;

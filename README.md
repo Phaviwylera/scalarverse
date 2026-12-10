@@ -217,6 +217,45 @@ between "I measured precisely" and "I found something".
 node src/atf-cli.js --n 4000 --mass 100 --odal
 ```
 
+## External data — T_Eco and the hypothesis chain
+
+External signals are mapped onto the *same* locality scale by
+[`docs/EDFP.md`](docs/EDFP.md), and the mapping is deliberately not a
+multiplier: LI is a per-point topological quantity, so scaling every point by
+one number changes the mean and nothing else. Instead each signal is calibrated
+to a unit-free intensity against its own baseline
+
+```
+x = ln(v / v̄_ref)          j = σ(x / h)         j = 0.5 at baseline
+```
+
+and applied as an **exponent** of LI, so the world can reorder the manifold:
+
+```
+LI_H(i) = LI(i)^(1 + γ(J(i) − ½)),    J = fused, standardized exposure field
+```
+
+Measured: **1–7% of point pairs change order**, the mean shifts by under 1.5%,
+and a neutral observation is a bit-exact no-op. A permuted null was tried first
+and rejected — the exposure kernel is a function of position, so any signal
+"aligns" and every run looks significant. The implemented null re-anchors the
+same kernel at a random point, which is the only thing that can falsify *where
+the world is*.
+
+Real-world deviation (RWD) is a signed covariance z-score: positive means
+activity confirms the interior, negative means activity is draining where the
+model says the mass is — the only direction that says something new.
+
+```
+node src/atf-cli.js --n 4000 --mass 100 --edfp
+```
+
+The AHC chains DCQ → HPA gate → EDFP → RWD → insight, returns **both gates
+independently**, and requires their conjunction plus a material, reordering
+deviation before anything is called actionable. In the measured run the fusion
+was 3σ and material, and the chain still refused: the DCQ band did not endorse
+the finding.
+
 ## The deliverable: proof structure, not dashboard
 
 **Export proof structure (Ω + SIH)** writes `Scalarverse_Proof_Structure.json`
@@ -322,6 +361,7 @@ src/atf-cli.js          runnable Decision Engine (Theory → Execution trace)
 src/iroi.js             Pareto selector + minimal perturbation hypotheses
 src/arbiter.js          Mode Arbiter Unit + cascading falsification
 src/odal.js             DCQ executive metric + Heuristic Proxy Agent
+src/edfp.js             T_Eco fusion, hybrid Locality Index, RWD, AHC chain
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -346,6 +386,7 @@ docs/ATF.md             ATF thresholds, corrections, state transition table
 docs/IROI.md            Pareto selector, power-law gate, IROI cost model
 docs/ARBITER.md         mode decision matrix, damping, cascade, risk brief
 docs/ODAL.md            DCQ aggregation, caps, HPA flowchart, target list
+docs/EDFP.md            T_Eco transform, permutation-anchored RWD, AHC loop
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
 docs/DEFENSIVE_HARDENING.md  weak-key risk classes + mitigations
