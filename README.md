@@ -533,6 +533,24 @@ address returns a plain "not part of this simulation" — no key material is
 ever derived for keys this system did not create. Scans run in the engine
 worker with progress; bulk exports warm an address cache for instant hits.
 
+**Ethereum addresses are validated by their casing.** An address is 40 hex
+characters after `0x`, and EIP-55 encodes a checksum in the capitalisation:
+`keccak256` of the lowercase hex decides which characters are upper-case. So the
+casing carries a free integrity check, and a wrong capital is a typo far more
+often than a preference. The lookup distinguishes three states and never
+collapses them:
+
+| Supplied form | Result |
+|---|---|
+| all lower / all upper | **valid, checksum-free** — accepted, and reported as *"casing did not protect this lookup"* |
+| mixed case, correct | **valid and checksummed** — reported as *EIP-55 valid* |
+| mixed case, wrong | **refused before the scan**, with the offending position (`position 39 (B→b)`) and the correct form offered to paste |
+
+The third case is the one that matters. A mistyped address still decodes to 20
+bytes, so without the checksum it would silently resolve to a different wallet.
+The bytes are unchanged by the error — the casing alone is what catches it.
+Bitcoin was already protected (`base58checkDecode` throws); Ethereum was not.
+
 A hit reports **the star's number** (`star #1,687`), moves the camera to it,
 places the marker, and re-titles the inspector — and it will not report a
 number it cannot show you. The renderer draws only the first `visible` points
@@ -612,7 +630,7 @@ src/main.js             engine orchestration + worker plumbing
 src/keyspace.js         pure math: scalar → star mapping
 src/population.js       mock wallet sampling, geometry fill
 src/secp256k1.js        scalar → public key (Jacobian, Solinas reduction)
-src/derivation.js       wallet records: ETH EIP-55 + BTC P2PKH
+src/derivation.js       wallet records: ETH EIP-55 + BTC P2PKH, address parsing
 src/hashes.js           sha256 / keccak256 / ripemd160 wrappers
 src/export.js           Wallet_[hash].txt + BlockchainData_Dump.json + readiness manifest
 src/mse.js              Ω field, Locality Index, gradient, bootstrap CI, SIH test

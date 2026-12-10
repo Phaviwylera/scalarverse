@@ -305,6 +305,38 @@ await $('lookupBtn').onclick();
 assert($('lookupResult').innerHTML.includes('Not part of this simulation'), 'foreign address → plain miss, no key material');
 assert($('lookupBtn').disabled === false, 'lookup button re-enabled');
 
+// 11b) EIP-55 casing is checked, not ignored
+console.log('\n== DOM smoke: EIP-55 checksum');
+// lowercase form of a real match still works (no checksum asserted)
+const lowerAddr = addrMatch[0].toLowerCase();
+$('lookupAddr').value = lowerAddr;
+await $('lookupBtn').onclick();
+assert($('lookupResult').innerHTML.includes('star #'), 'lowercase address still resolves');
+assert($('lookupResult').innerHTML.includes('checksum: none asserted'),
+  'and says the casing protected nothing');
+// the canonical form resolves and reports a valid checksum
+const { parseEthAddress } = await import('../src/derivation.js');
+const canon = parseEthAddress(lowerAddr).canonical;
+$('lookupAddr').value = canon;
+await $('lookupBtn').onclick();
+assert($('lookupResult').innerHTML.includes('star #'), 'checksummed address resolves');
+assert($('lookupResult').innerHTML.includes('EIP-55 valid'), 'and reports the checksum as valid');
+// a single wrong capital is refused BEFORE the scan, with the fix offered.
+// Flip the CASE of a letter — flipping a digit would change the address itself,
+// which is a different (and far more obvious) error.
+const flipCase = (a) => {
+  const i = a.split('').findIndex((c, k) => k > 1 && /[a-fA-F]/.test(c));
+  return a.slice(0, i) + (a[i] === a[i].toUpperCase() ? a[i].toLowerCase() : a[i].toUpperCase()) + a.slice(i + 1);
+};
+const typo = flipCase(canon);
+assert(typo.toLowerCase() === canon.toLowerCase(), 'the typo differs only in casing');
+$('lookupAddr').value = typo;
+await $('lookupBtn').onclick();
+assert($('lookupResult').innerHTML.includes('Checksum mismatch'), 'a wrong capital is refused as a typo');
+assert(!$('lookupResult').innerHTML.includes('star #'), 'and no star is claimed for it');
+assert($('lookupResult').innerHTML.includes(canon), 'the correct form is offered to paste');
+assert($('lookupBtn').disabled === false, 'lookup button re-enabled after refusal');
+
 // 12) gap-filling probes
 console.log('\n== DOM smoke: gap-filling probes');
 $('probeCount').value = '8';

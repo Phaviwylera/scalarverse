@@ -42,6 +42,89 @@ export function toChecksumAddress(bytes20) {
   return out;
 }
 
+/**
+ * Parse and validate an Ethereum address, applying EIP-55.
+ *
+ * EIP-55 encoding carries a checksum in the CASING: keccak256 of the lowercase
+ * hex decides which of the forty characters are capitalised. Mixed case is
+ * therefore a 1-in-2^40 integrity check that costs nothing to evaluate — and
+ * an address typed with a capital in the wrong place is almost certainly a
+ * typo, not a stylistic choice.
+ *
+ * The three outcomes are distinct and must not be collapsed:
+ *
+ *   all-lower / all-upper  → VALID, but checksum-free. Accepted, and reported
+ *                            as unchecked. This is the common case: wallets and
+ *                            block explorers frequently paste lowercase.
+ *   mixed case, correct    → VALID and checksummed.
+ *   mixed case, wrong      → REFUSED. The casing asserts a checksum and that
+ *                            assertion is false. Accepting it would silently
+ *                            resolve a mistyped address to a different wallet.
+ *
+ * Returns { ok, errors, bytes, supplied, checksummed, status }.
+ */
+export function parseEthAddress(addr) {
+  const raw = String(addr ?? '').trim();
+  const errors = [];
+  if (!/^0x[0-9a-fA-F]{40}$/.test(raw)) {
+    return {
+      ok: false,
+      errors: ['address: expected 0x followed by exactly 40 hexadecimal characters'],
+      status: 'malformed',
+    };
+  }
+  const body = raw.slice(2);
+  const bytes = fromHex(body);
+  const canonical = toChecksumAddress(bytes);
+  const isLower = body === body.toLowerCase();
+  const isUpper = body === body.toUpperCase();
+
+  if (isLower || isUpper) {
+    // No checksum was asserted, so none can be contradicted.
+    return {
+      ok: true,
+      errors,
+      bytes,
+      supplied: raw,
+      canonical,
+      checksummed: false,
+      status: isUpper ? 'uppercase (no checksum asserted)' : 'lowercase (no checksum asserted)',
+      reencoded: isLower ? null : 'canonical: ' + canonical,
+    };
+  }
+
+  if (body === canonical.slice(2)) {
+    return { ok: true, errors, bytes, supplied: raw, canonical, checksummed: true, status: 'EIP-55 checksum valid' };
+  }
+
+  // Mixed case that does not match: find the offending characters so the
+  // message is actionable rather than a flat refusal.
+  const want = canonical.slice(2);
+  const wrong = [];
+  for (let i = 0; i < 40 && wrong.length < 6; i++) {
+    if (body[i] !== want[i] && body[i].toLowerCase() === want[i].toLowerCase()) {
+      wrong.push({ position: i, supplied: body[i], expected: want[i] });
+    }
+  }
+  errors.push(
+    'checksum: mixed-case address does not match its EIP-55 checksum'
+    + (wrong.length
+      ? ` — position${wrong.length > 1 ? 's' : ''} ${wrong.map((w) => w.position + ' (' + w.supplied + '→' + w.expected + ')').join(', ')}`
+      : '')
+    + '. A mistyped address usually differs by one character; this is very likely one.',
+  );
+  return {
+    ok: false,
+    errors,
+    bytes,
+    supplied: raw,
+    canonical,
+    checksummed: false,
+    status: 'mixed case with an invalid checksum',
+    mismatches: wrong,
+  };
+}
+
 /** Short deterministic filename hash for a scalar: keccak256(scalar)[0:8] hex. */
 export function scalarHash16(scalar) {
   return toHex(keccak_256(scalarToBytes32(scalar)).slice(0, 8));
