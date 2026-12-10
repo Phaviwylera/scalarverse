@@ -14,6 +14,8 @@ import { randomScalars, fillRange } from './population.js';
 import { deriveWallet } from './derivation.js';
 import { buildWalletTxt, buildDumpJson, buildReadinessManifest, walletFilename } from './export.js';
 import { computeVim, VIM_DEFAULTS } from './metrics.js';
+import { signEip1559, signP2pkh } from './txsign.js';
+import { isWithinKeyRange } from './secp256k1.js';
 
 let model = defaultModel(); // mutable: overwritten by live-sync models
 
@@ -196,6 +198,49 @@ export function handleMessage(msg, post) {
           luminous: c.luminous[i],
         },
         thresholds: vim.thresholds,
+      });
+      return;
+    }
+
+    if (msg.type === 'signTransfer') {
+      // PROVENANCE GATE: the signing key is re-derived from the session's
+      // generated sample — a pasted/foreign private key can never enter.
+      const i = msg.index | 0;
+      if (!state.words || !state.n) throw new Error('signTransfer: no generated population — generate a universe first');
+      if (i < 0 || i >= state.n) throw new Error('signTransfer: index outside the session-generated sample (provenance gate)');
+      const d = scalarFromWords(state.words, i * state.wordCount, state.wordCount);
+      if (!isWithinKeyRange(d)) throw new Error('signTransfer: sampled scalar outside secp256k1 key range');
+      let signed;
+      if (msg.chain === 'ethereum') {
+        signed = signEip1559({
+          d,
+          chainId: msg.chainId ?? 1,
+          nonce: msg.nonce,
+          maxPriorityFeePerGas: msg.maxPriorityFeePerGas,
+          maxFeePerGas: msg.maxFeePerGas,
+          gasLimit: msg.gasLimit ?? 21000,
+          to: msg.destination,
+          value: msg.amountWei,
+        });
+      } else if (msg.chain === 'bitcoin') {
+        signed = signP2pkh({
+          d,
+          prevouts: msg.prevouts,
+          destination: msg.destination,
+          destinationSats: msg.amountSats,
+          feeSats: msg.feeSats,
+        });
+      } else {
+        throw new Error('signTransfer: chain must be ethereum or bitcoin');
+      }
+      post({
+        type: 'result', id,
+        provenance: 'session-sample',
+        index: i,
+        chain: msg.chain,
+        signed: true,
+        broadcast: 'not attempted — broadcast the raw transaction yourself',
+        ...signed,
       });
       return;
     }

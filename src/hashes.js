@@ -7,6 +7,23 @@
 export { sha256 } from '../vendor/noble/hashes/sha2.js';
 export { keccak_256 } from '../vendor/noble/hashes/sha3.js';
 export { ripemd160 } from '../vendor/noble/hashes/legacy.js';
+import { sha256 } from '../vendor/noble/hashes/sha2.js';
+
+/** HMAC-SHA256 (RFC 2104). */
+export function hmacSha256(key, ...msgs) {
+  const block = 64;
+  let k = key;
+  if (k.length > block) k = sha256(k);
+  const K = new Uint8Array(block);
+  K.set(k);
+  const ipad = new Uint8Array(block), opad = new Uint8Array(block);
+  for (let i = 0; i < block; i++) {
+    ipad[i] = K[i] ^ 0x36;
+    opad[i] = K[i] ^ 0x5c;
+  }
+  const inner = sha256(concatBytes(ipad, ...msgs));
+  return sha256(concatBytes(opad, inner));
+}
 
 export function toHex(bytes) {
   let out = '';
