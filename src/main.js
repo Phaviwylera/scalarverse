@@ -22,7 +22,11 @@ import { fallbackDeclaration, resolveAction } from './lookup.js';
 import { parseEthAddress } from './derivation.js';
 import { ATF_STATES, assertTransition, commitSequence } from './atf.js';
 
-const canvas = document.getElementById('universe');
+let canvas = document.getElementById('universe');
+let canvasFallback = null;
+let fallbackDpr = 1;
+let fallbackWidth = innerWidth;
+let fallbackHeight = innerHeight;
 
 // --- boot watchdog --------------------------------------------------------
 // Installed before any engine work so a failure anywhere during boot paints a
@@ -45,11 +49,42 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
 } catch (err) {
-  bootError(err);
-  if (!window.__scalarverseBootError) {
-    document.body.innerHTML = '<p style="padding:2em;color:#eef6ff">WebGL is unavailable in this browser — Scalarverse needs GPU rendering.</p>';
+  // Keep the app usable when a browser or remote preview has WebGL disabled.
+  // Three.js cannot draw without WebGL, so use a lightweight CPU-projected
+  // canvas view while leaving generation, selection and worker features live.
+  let ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const replacement = document.createElement('canvas');
+    replacement.id = canvas.id;
+    replacement.className = canvas.className;
+    replacement.setAttribute('aria-label', canvas.getAttribute('aria-label') || 'Interactive 3D mock scalar universe');
+    canvas.replaceWith(replacement);
+    canvas = replacement;
+    ctx = canvas.getContext('2d');
   }
-  throw err;
+  if (!ctx) {
+    const notice = document.createElement('p');
+    notice.style.cssText = 'position:fixed;z-index:5;top:70px;left:26px;padding:10px 14px;color:#eef6ff;background:#102542;border:1px solid #65dfff66;border-radius:10px';
+    notice.textContent = 'Canvas rendering is unavailable in this browser. Enable graphics acceleration and reload to view the scalar space.';
+    document.body.appendChild(notice);
+    bootError(err);
+    throw err;
+  }
+  canvasFallback = ctx;
+  renderer = {
+    setClearColor() {},
+    setPixelRatio(ratio) { fallbackDpr = ratio; },
+    setSize(width, height) {
+      fallbackWidth = width;
+      fallbackHeight = height;
+      canvas.width = Math.max(1, Math.round(width * fallbackDpr));
+      canvas.height = Math.max(1, Math.round(height * fallbackDpr));
+      canvas.style.width = width + 'px';
+      canvas.style.height = height + 'px';
+    },
+    render(_scene, camera) { drawCanvasFallback(ctx, camera); },
+  };
+  console.warn('Scalarverse: WebGL unavailable; using the interactive CPU 3D fallback.', err);
 }
 renderer.setClearColor(0x000000, 0);
 
@@ -91,6 +126,65 @@ markerGeo.setAttribute('aPhase', new THREE.BufferAttribute(new Float32Array([0])
 const marker = new THREE.Points(markerGeo, starMat);
 marker.visible = false;
 scene.add(marker);
+
+const fallbackWorldPoint = new THREE.Vector3();
+const fallbackViewPoint = new THREE.Vector3();
+function drawCanvasFallback(ctx, camera) {
+  ctx.setTransform(fallbackDpr, 0, 0, fallbackDpr, 0, 0);
+  ctx.clearRect(0, 0, fallbackWidth, fallbackHeight);
+  camera.updateMatrixWorld();
+
+  const positions = geo.getAttribute('position');
+  const colors = geo.getAttribute('aColor');
+  const sizes = geo.getAttribute('aSize');
+  const phases = geo.getAttribute('aPhase');
+  if (positions && colors && sizes) {
+    const available = Math.min(positions.count, geo.drawRange.count);
+    const stride = Math.max(1, Math.ceil(available / 20000));
+    const pointScale = Math.min(fallbackWidth, fallbackHeight) * 0.0022;
+    for (let i = 0; i < available; i += stride) {
+      fallbackWorldPoint.fromBufferAttribute(positions, i);
+      fallbackViewPoint.copy(fallbackWorldPoint).applyMatrix4(camera.matrixWorldInverse);
+      const depth = -fallbackViewPoint.z;
+      if (depth <= camera.near || depth >= camera.far) continue;
+      fallbackWorldPoint.project(camera);
+      if (fallbackWorldPoint.z < -1 || fallbackWorldPoint.z > 1) continue;
+
+      const x = (fallbackWorldPoint.x * 0.5 + 0.5) * fallbackWidth;
+      const y = (-fallbackWorldPoint.y * 0.5 + 0.5) * fallbackHeight;
+      const phase = phases ? phases.array[i] * Math.PI * 2 : i * 0.00017;
+      const twinkle = 1 - starUniforms.uTwinkle.value * 0.22 * (0.5 + 0.5 * Math.sin(performance.now() * 0.0019 + phase));
+      const radius = Math.max(0.65, Math.min(4.5, sizes.array[i] * pointScale * twinkle / depth * 0.5));
+      const r = Math.round(Math.max(0, Math.min(1, colors.array[i * 3])) * 255);
+      const g = Math.round(Math.max(0, Math.min(1, colors.array[i * 3 + 1])) * 255);
+      const b = Math.round(Math.max(0, Math.min(1, colors.array[i * 3 + 2])) * 255);
+      ctx.globalAlpha = Math.max(0.25, Math.min(1, twinkle * (1 - depth / camera.far)));
+      ctx.fillStyle = `rgb(${r} ${g} ${b})`;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (marker.visible) {
+    const markerPosition = markerGeo.getAttribute('position');
+    fallbackWorldPoint.fromBufferAttribute(markerPosition, 0);
+    fallbackViewPoint.copy(fallbackWorldPoint).applyMatrix4(camera.matrixWorldInverse);
+    const depth = -fallbackViewPoint.z;
+    if (depth > camera.near && depth < camera.far) {
+      fallbackWorldPoint.project(camera);
+      const x = (fallbackWorldPoint.x * 0.5 + 0.5) * fallbackWidth;
+      const y = (-fallbackWorldPoint.y * 0.5 + 0.5) * fallbackHeight;
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(4, 7 / depth), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
 
 // --- engine worker plumbing ----------------------------------------------
 let worker = null;
@@ -865,6 +959,13 @@ const ui = initUI({
     else if (name === 'twinkle') starUniforms.uTwinkle.value = on ? 1 : 0;
   },
 });
+
+if (canvasFallback) {
+  const notice = document.createElement('div');
+  notice.style.cssText = 'position:fixed;z-index:3;top:76px;left:50%;transform:translateX(-50%);padding:7px 11px;border:1px solid #65dfff66;border-radius:9px;background:#071a2ddd;color:#bcefff;font:11px system-ui,sans-serif;pointer-events:none';
+  notice.textContent = 'WebGL unavailable · interactive CPU 3D view';
+  document.body.appendChild(notice);
+}
 
 // --- loop / resize -------------------------------------------------------
 function resize() {

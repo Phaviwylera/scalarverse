@@ -215,7 +215,7 @@
   window.__scalarverseBootError = function (kind, detail) {
     var copy = {
       'file-protocol': 'Scalarverse cannot start from a file:// address — ES modules and workers are blocked there. Serve this folder over HTTP (for example: python3 -m http.server 8000) and open http://localhost:8000/.',
-      'webgl': 'WebGL2 is unavailable in this browser. Scalarverse renders on the GPU and cannot draw the universe without it.',
+      'webgl': 'WebGL2 is unavailable in this browser.',
       'boot': 'Scalarverse could not finish starting.',
     }[kind] || 'Scalarverse could not finish starting.';
     if (banner) {
@@ -235,10 +235,10 @@
     document.body.appendChild(banner);
   };
   if (location.protocol === 'file:') { window.__scalarverseBootError('file-protocol'); return; }
-  try {
-    var probe = document.createElement('canvas');
-    if (!(probe.getContext && probe.getContext('webgl2'))) window.__scalarverseBootError('webgl');
-  } catch (_) { window.__scalarverseBootError('webgl'); }
+  // No eager WebGL2 probe here: when WebGL is missing the engine deliberately
+  // boots a CPU-projected 2D canvas fallback (see src/main.js), so missing
+  // WebGL2 alone is not a boot failure. The watchdog below still catches the
+  // case where even the fallback cannot start.
   var watchdog = setTimeout(function () {
     if (!window.__scalarverseBooted) {
       window.__scalarverseBootError('boot', 'the engine module never signalled readiness — blocked script, module MIME type, or an import failure (check the browser console / network tab)');
