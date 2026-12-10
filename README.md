@@ -427,6 +427,48 @@ CONSERVATIVE 42.20 USD / CENTRAL 165.15 USD / UPPER 341.16 USD against a raw
 `NO_USABLE_SCALE`, `SCALE_BELOW_FLOOR` or `UNCERTAINTY_DOMINATES` — and a
 refusal still hands back the register advice rather than an empty screen.
 
+## The Methodological Covenant — the operating philosophy, made executable
+
+The framework's intellectual property is not the engine. It is the discipline of
+refusing to let a number mean more than it earned
+([`docs/COVENANT.md`](docs/COVENANT.md)).
+
+Three mandates run through this system and **contradict each other**. LI rewards
+proximity; the system's interest is at the boundary where LI is lowest. RWD
+rewards alignment; alignment is the least informative result, because the model
+assumed it. DCQ rewards trust; it is structurally low on real data and reads as
+a broken instrument. An operator given no rule invents one, differently each
+shift. So the Covenant resolves each:
+
+| Tension | Resolution |
+|---|---|
+| LI vs DCQ | **LI is a coordinate, not a virtue** — proximity is the null the search is measured against |
+| RWD vs DCQ | **the sign is declared and confirmation scores as null** |
+| DCQ vs usability | **the ceiling is the product** — DCQ is not a probability of being right |
+
+Twelve articles follow, each stating its rule, its reason, **the skeptical
+question it pre-empts in the words a reviewer would use**, and the mechanism
+that enforces it. The suite fails if an article loses its enforcement, if a
+citation stops resolving, if a tension loses its rule, or if a mandate drops out
+of the reconciliations — *an article with no enforcement is a slogan, and an
+article whose citation has moved is a document of what was once true.*
+
+**The Minimum Viable Narrative** (`--mvn`) is three sentences in the brief's
+three slots — what it does, why it beats a confidence score, what the operator
+gains — and each sentence declares the articles that must remain true for it to
+remain honest. Five articles are declared **pitch surplus**, each with a reason,
+because a three-sentence pitch cannot cite twelve and a pitch that pretended to
+would be the exact over-claim the Covenant forbids. The vocabulary is checked
+against promise **stems** rather than phrases, since a literal list is defeated
+by paraphrase. It ends on the limit of its authority:
+
+> …a triage order and a liability ledger — where to look, how much of the run to
+> read, and what they accepted in writing — which is authority over the search
+> and **none over the outcome.**
+
+The asset is not that we had these principles. It is that the repository fails
+if we stop having them.
+
 ## Handover — the two documents that ship
 
 **[Integration Manifesto](docs/INTEGRATION_MANIFESTO.md)** — the case for the
@@ -589,6 +631,7 @@ src/dcl.js              deployment readiness gate: 12 checks, fails closed
 src/tsf.js              target scalar function + Bayesian credible interval
 src/dsm.js              scale validation + S_conf + geometric source merge
 src/vpc.js              percentile range conversion + ERR-derived discount
+src/mc.js               covenant + narrative, verified against the code
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -620,8 +663,10 @@ docs/RADV.md            vector normalization, weight ceilings, failure modes
 docs/FIP.md             seam table, instantiation template, falsification suite
 docs/ERR.md             the 14-entry risk register and its schema
 docs/INTEGRATION_MANIFESTO.md  the CRO-facing case for adoption
+docs/COVENANT.md        the operating philosophy, enforced by test
 docs/DCL.md             handover gate, artifacts, and refusal semantics
 docs/TSF.md             magnitude index, Monte Carlo loop, volatility gate Ψ
+docs/COVENANT.md        twelve articles, three reconciled mandates, the narrative
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate

@@ -35,6 +35,7 @@ import { createHash } from 'node:crypto';
 import { estimateTargetScalar, TSF_SCHEMA_ID, TSF_DEFAULTS } from './tsf.js';
 import { combineScales, SCALE_METHODS, SCALE_METHOD_IDS, DSM_DEFAULTS } from './dsm.js';
 import { convertToRange, exposureFromRegister, VPC_SCHEMA_ID } from './vpc.js';
+import { covenant, verifyCovenant, MVN, MC_ARTICLES, MC_TENSIONS, MC_SCHEMA_ID } from './mc.js';
 import { readFileSync as readJsonFile } from 'node:fs';
 
 const argv = process.argv.slice(2);
@@ -518,6 +519,38 @@ if (flag('vpc')) {
 }
 
 function fmt(v) { return v === null || v === undefined ? '—' : (v >= 0 ? '+' : '') + v.toFixed(4); }
+
+if (flag('mc') || flag('mvn')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[MC] Methodological Covenant');
+  if (flag('mvn')) {
+    // The pitch, and nothing else: three sentences and their backing.
+    for (const s of MVN.sentences) {
+      console.log('\n  ' + s.slot + '. ' + s.text);
+      console.log('     backs: ' + s.claims.join(', ') + ' · ' + s.words + ' words');
+    }
+    console.log('\n  ' + MVN.meta);
+    const errs = verifyCovenant({ exists: (f) => existsSync(f) });
+    console.log('\n  covenant check: ' + (errs.length ? errs.join('; ') : 'every sentence is backed, every citation resolves'));
+  } else {
+    const c = covenant();
+    console.log('  ' + c.headline);
+    for (const t of MC_TENSIONS) {
+      console.log(`\n  ${t.id}  ${t.between.join(' vs ')}  →  ${t.resolution}`);
+      console.log(`     ${t.rule}`);
+    }
+    for (const a of MC_ARTICLES) {
+      console.log(`\n  ${a.id}  ${a.title}`);
+      console.log(`     ${a.creed}`);
+      console.log(`     answers  ${a.answers}`);
+      console.log(`     enforced by  ${a.enforcedBy}`);
+      if (a.pitchSurplus) console.log(`     pitch surplus  ${a.surplusReason}`);
+    }
+    console.log('\n  ' + c.standing);
+    const errs = verifyCovenant({ exists: (f) => existsSync(f) });
+    console.log('  ' + (errs.length ? errs.join('\n  ') : 'covenant check: every article is enforced and every citation resolves'));
+  }
+}
 
 if (flag('json')) {
   console.log('\n' + JSON.stringify({
