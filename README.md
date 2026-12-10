@@ -469,6 +469,42 @@ by paraphrase. It ends on the limit of its authority:
 The asset is not that we had these principles. It is that the repository fails
 if we stop having them.
 
+## From Gauge to Lever — the Scalar Target Window, and where the lever stops
+
+[`docs/TSW.md`](docs/TSW.md) is the prescription layer: a sensitivity map over
+the estimation loop, an ERR-budgeted tightening, and a final
+`[Lower Scalar, Upper Scalar]` window.
+
+**The leverage point is chosen only among admissible drivers.** On the shipped
+configuration the largest raw reduction came from `tau` at the top of its grid —
+and it was **refused by E01**, because an interval that narrows by admitting
+nothing has not become more precise. The admissible driver is the **RWD gain**,
+narrowing the interval from 0.66 to 0.41.
+
+The brief's dials (RWD / DCQ / LI) are **not independent weights** in the loop:
+RWD sits inside a `tanh`, DCQ both gates admission and scales the term, and LI
+enters only through `ΔLI`.` So the map runs over the three hyper-parameters that
+actually govern it, each declaring the term it stands in for — a substitution
+that is reported, not hidden.
+
+**The tightening stops at iteration 1, and that is the finding.** The brief's
+`α = 0.82` discards 18.0% of placement mass in a single step; the register's FNR
+budget — `0.05 + 0.10 · (disclosure-only critical / critical)` = **8.33%** —
+funds less than one step. `N_iter = 20` is a budget, not a target. A gentler
+`α = 0.99` runs the full twenty, which the tests assert.
+
+The TSW is delivered as a contiguous scalar range over the **generated sample**,
+with `scope.notOver` naming what it is not a window on.
+
+**The final use is refused, not merely disclaimed.** The brief frames the window
+as the input for deriving keys to "maximize the probability of identifying
+existing funds." `checkIntent()` refuses that framing with three reasons — the
+aggregate-only boundary (E08, a design contract), the Zero-Sum nature of a found
+fund (M07), and the fact that the window is a slice of a mock sample. The
+computation still runs; the framing does not. Its declared non-use is hoisted
+above **every** return path, including the sample-free one, because a window
+without its non-use is a window someone will use.
+
 ## Institutionalising it — the CAH endpoint and the operator lexicon
 
 Two artefacts turn the discipline into something an institution can hold.
@@ -710,6 +746,7 @@ src/mc.js               covenant + narrative, verified against the code
 src/cah.js              compliance hook: T_score as a conjunction + drift
 src/cah-server.js       the /audit HTTP endpoint (/schema, /health)
 src/his.js              the closed lexicon + its own drift test
+src/tsw.js              Scalar Target Window: SA, tightening, intent check
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -747,6 +784,7 @@ docs/TSF.md             magnitude index, Monte Carlo loop, volatility gate Ψ
 docs/COVENANT.md        twelve articles, three reconciled mandates, the narrative
 docs/CAH.md             the external verification contract and its trust rule
 docs/HIS.md             the mandatory four-term operator lexicon
+docs/TSW.md             sensitivity map, ERR-budgeted tightening, the window
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate

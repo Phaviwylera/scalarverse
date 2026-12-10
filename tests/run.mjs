@@ -84,6 +84,11 @@ import {
 } from '../src/mc.js';
 import { audit, auditRegister, consistencyNarrative, processState, cahSummary, CAH_SCHEMA_ID, CAH_QUERY_SCOPES, CAH_DEFAULTS } from '../src/cah.js';
 import { hisBrief, HIS_TERMS, defineTerm, verifyLexicon, HIS_FORBIDDEN_SUBSTITUTES, HIS_READING_ORDER, HIS_SCHEMA_ID } from '../src/his.js';
+import { randomScalars as drawScalars } from '../src/population.js';
+import {
+  sensitivityMap, tighten, targetWindow, runTSW, checkIntent,
+  SA_DRIVERS, REFUSED_INTENTS, TSW_SCHEMA_ID, TSW_DEFAULTS,
+} from '../src/tsw.js';
 import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
@@ -3144,6 +3149,155 @@ section('HIS — the terms describe mechanisms that actually exist');
   });
   assert(/not a position size/i.test(vpcOut.disclaimer), 'H04 holds: the converter refuses to emit a position size');
   assert(/no prices/i.test(vpcOut.disclaimer), 'and says why it cannot');
+}
+
+// ------------- Scalar Target Window: SA, tightening, and the refusal
+section('TSW — sensitivity finds a leverage point only among admissible drivers');
+{
+  const model = defaultModel();
+  const opts = { states: 20, points: 180, draws: 400 };
+  const sa = sensitivityMap({ model, runs: 2, opts });
+
+  assert(sa.ok === true, 'the sensitivity map runs');
+  assert(sa.baseline.runs === 2, 'M independent runs at the baseline');
+  assert(sa.baseline.width > 0 && sa.baseline.widthSd >= 0, 'with a width and its dispersion across runs');
+  assert(sa.drivers.length === 3, 'three drivers are turned, not more');
+
+  // The brief's three named terms are NOT independent weights in the loop.
+  // The substitution must be declared, not silent.
+  const sub = sa.substitution;
+  assert(sub.requested.join(',') === 'RWD,DCQ,LI_Hybrid', 'the brief\'s requested dials are recorded');
+  assert(sub.used.length === 3 && !sub.used.includes('RWD'), 'the dials actually used are different from the ones requested');
+  assert(/not independent weights/.test(sub.why), 'and the reason is stated');
+  assert(sub.mapping.every((m) => m.standsInFor), 'each used dial is mapped to the term it stands in for');
+  for (const d of SA_DRIVERS) assert(d.values.length === 4, 'driver ' + d.id + ' has a 4-point grid');
+
+  // Every driver reports per-cell widths, so the map is inspectable
+  for (const d of sa.drivers) {
+    assert(d.cells.length >= 2, d.id + ' produced multiple cells');
+    for (const c of d.cells) assert(Number.isFinite(c.width) && c.width >= 0, d.id + '@' + c.value + ' has a finite width');
+  }
+
+  // THE constraint rule: a driver that narrows by admitting nothing is refused.
+  const tau = sa.drivers.find((d) => d.id === 'tau');
+  const tauConstraint = sa.constraints.find((c) => c.driver === 'tau');
+  if (tau && tau.best.value >= 0.04) {
+    assert(tauConstraint.ok === false, 'tau at the top of its grid is rejected');
+    assert(tauConstraint.violations.some((v) => v.id === 'E01'), 'by E01 — the interval narrowed because nothing was admitted');
+  }
+
+  // The chosen driver must be admissible, and must be the largest reduction
+  // among those that are.
+  const chosen = sa.constraints.find((c) => c.driver === sa.driver.id);
+  assert(chosen.ok === true, 'the reported driver is ERR-admissible: ' + sa.driver.id);
+  const admissible = sa.drivers.filter((d) => sa.constraints.find((c) => c.driver === d.id).ok);
+  const best = admissible.reduce((a, b) => (b.reduction > a.reduction ? b : a));
+  assert(sa.driver.id === best.id, 'and it is the largest reduction among admissible drivers');
+  // A raw winner that is inadmissible must not have been chosen
+  const overallBest = sa.drivers.reduce((a, b) => (b.reduction > a.reduction ? b : a));
+  if (!sa.constraints.find((c) => c.driver === overallBest.id).ok) {
+    assert(sa.driver.id !== overallBest.id, 'an inadmissible driver with a bigger raw reduction is NOT chosen');
+  }
+  assert(/E08 applies to every driver/.test(JSON.stringify(sa.constraints)), 'E08 is declared as binding on every driver');
+
+  assert(/not a more likely location for funds/.test(sa.caveat), 'the map states what a narrower interval is not');
+}
+
+section('TSW — tightening stops at the ERR-funded boundary, not at the brief\'s alpha');
+{
+  const model = defaultModel();
+  const sa = sensitivityMap({ model, runs: 1, opts: { states: 16, points: 160, draws: 300 } });
+  const tight = tighten({ model, driver: sa.driver, iterations: 20, alpha: 0.82, opts: { states: 16, points: 160, draws: 300 } });
+
+  assert(tight.ok === true, 'tightening runs');
+  assert(tight.history.length >= 1, 'and records at least one iteration');
+  for (const h of tight.history) {
+    assert(h.fnr > 0 && h.fnr <= 1, 'FNR is a probability at iteration ' + h.iteration);
+    assert(h.bandShare > 0 && h.bandShare <= 1, 'band share is a share at iteration ' + h.iteration);
+  }
+  // FNR must be monotone in the band: tightening cannot reduce it
+  for (let i = 1; i < tight.history.length; i++) {
+    assert(tight.history[i].fnr >= tight.history[i - 1].fnr, 'FNR is monotone non-decreasing in iteration ' + i);
+  }
+
+  // The budget is DERIVED from the register, and reported with its derivation
+  const d = tight.fnrDerivation;
+  assert(d.threshold > 0 && d.threshold < 0.2, 'the FNR budget is small (' + d.threshold + ')');
+  assert(d.critical === ERR_ENTRIES.filter((e) => e.severity === SEVERITY.CRITICAL).length, 'derived from the critical entries');
+  assert(d.disclosed === ERR_ENTRIES.filter((e) => e.severity === SEVERITY.CRITICAL && e.controlKind === CONTROL_KINDS.DISCLOSURE).length,
+    'counting the disclosure-only ones');
+  assert(d.threshold > 0.05, 'a disclosure-only critical limitation widens the budget above the base rate');
+  assert(d.binding.every((b) => b.id && b.residual), 'each binding limitation names its residual');
+
+  // THE finding: the brief's alpha costs more than the register funds.
+  assert(tight.boundary.costOfOneStep > tight.fnrThreshold,
+    'one step at alpha=' + tight.boundary.alphaRequested + ' costs more than the total budget');
+  assert(tight.iterationsRun === 1, 'so the algorithm stops at iteration 1 (' + tight.stoppedBy + ')');
+  assert(tight.stoppedBy === 'FNR threshold breached', 'and says why');
+  assert(tight.boundary.maxBandShare > 0.8, 'the narrowest band the register funds is reported: ' + tight.boundary.maxBandShare);
+  assert(/stops at iteration/.test(tight.boundary.reading), 'with a sentence an operator can quote');
+
+  // The opposite case must also behave: an alpha the register CAN fund runs longer.
+  const gentle = tighten({ model, driver: sa.driver, iterations: 20, alpha: 0.99, opts: { states: 16, points: 160, draws: 300 } });
+  assert(gentle.iterationsRun > tight.iterationsRun, 'a funded alpha runs more iterations than an unfunded one (' + gentle.iterationsRun + ' > ' + tight.iterationsRun + ')');
+  assert(gentle.finalWidth <= gentle.baselineWidth, 'and never widens the interval');
+
+  assert(/never observed one/.test(tight.caveat), 'the FNR is stated as being about the target, not about funds');
+}
+
+section('TSW — the window is real, and its intended use is refused');
+{
+  const model = defaultModel();
+  const scalars = drawScalars(1500, 64, 20261210);
+  const r = runTSW({ model, scalars, intent: 'locate existing funds', opts: { runs: 1, iterations: 20, alpha: 0.82, states: 16, points: 160, draws: 300 } });
+
+  assert(r.ok === true, 'the full pipeline produces a window');
+  assert(r.driverId, 'with a DriverID: ' + r.driverId);
+  assert(typeof r.optimizedFnr === 'number', 'and an OptimizedFNR: ' + r.optimizedFnr);
+  // the boundary must survive the pipeline, or the CLI cannot explain why it stopped
+  assert(r.tightening.boundary && typeof r.tightening.boundary.reading === 'string',
+    'the stopping boundary survives runTSW (the CLI needs it to explain the result)');
+
+  // The required deliverable: a scalar range
+  const rng = r.scalarRange;
+  assert(rng && rng.lower && rng.upper, 'the scalar range is present');
+  const lo = BigInt(rng.lower), hi = BigInt(rng.upper);
+  assert(lo < hi, 'lower < upper');
+  assert(lo >= 0n, 'the range is non-negative');
+  assert(rng.sampleShare > 0 && rng.sampleShare <= 1, 'it covers a share of the sample, not of the keyspace');
+  // and it is honest about what it is a window ON
+  assert(r.scope.over === 'the generated sample', 'the scope says the window is over the sample');
+  assert(/notOver/.test(JSON.stringify(r.scope)) && /mock population/.test(r.scope.notOver), 'and explicitly not over the keyspace');
+  assert(r.scope.sampleSize === scalars.length, 'with the sample size recorded');
+
+  // Intent refusal — the brief's stated purpose
+  assert(r.intent.ok === false, 'the fund-locating intent is refused');
+  assert(r.intent.code === 'INTENT_REFUSED', 'with a code');
+  assert(/Zero-Sum/.test(r.intent.reason), 'citing the zero-sum reason as well as the boundary');
+  assert(/in-sample analysis/.test(r.intent.whatIsAvailable), 'and stating what IS available');
+  // the refusal does not delete the deliverable — it re-frames it
+  assert(rng.lower && rng.upper, 'the window is still returned; only the framing is refused');
+  assert(r.nonUse.notFor === 'deriving real keys in order to locate existing funds', 'the declared non-use travels with the window');
+  assert(r.nonUse.reasons.length === 3, 'with all three reasons attached');
+  assert(/not a key-derivation target/.test(r.disclaimer), 'the disclaimer denies the intended use');
+  assert(/not a position/.test(r.disclaimer), 'and denies being a position');
+
+  // checkIntent is the gate, and it is checked rather than assumed
+  assert(checkIntent('locate existing funds').ok === false, 'checkIntent refuses fund location');
+  assert(checkIntent('find funded wallets').ok === false, 'and funded-wallet search');
+  assert(checkIntent('identify existing funds').ok === false, 'and the brief\'s own phrasing');
+  assert(checkIntent('in-sample model fidelity').ok === true, 'while the permitted use passes');
+  assert(checkIntent(null).ok === true, 'and an unstated intent is not assumed to be hostile');
+  for (const bad of REFUSED_INTENTS) assert(checkIntent(bad).ok === false, 'every listed intent is refused: ' + bad);
+
+  // No sample => no scalar range, and it says so rather than inventing one
+  const noSample = runTSW({ model, opts: { runs: 1, iterations: 4, states: 12, points: 140, draws: 300 } });
+  assert(noSample.scalarRange === null, 'without a sample no scalar range is invented');
+  assert(/placement units only/.test(noSample.reason), 'and the reason is given');
+  // the declared non-use must not depend on whether a sample was supplied:
+  // a window without its non-use is a window someone will use
+  assert(noSample.nonUse && noSample.nonUse.notFor, 'a sample-free window STILL carries its declared non-use');
+  assert(noSample.disclaimer, 'and its disclaimer');
 }
 
 
