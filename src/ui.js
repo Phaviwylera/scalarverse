@@ -72,6 +72,28 @@ export function initUI(handlers) {
   $('lookupBtn').onclick = doLookup;
   $('lookupAddr').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLookup(); });
 
+  // --- gap-filling probes ----------------------------------------------
+  $('probeBtn').onclick = async (e) => {
+    const raw = $('probeCount').value.replace(/[,_\s]/g, '');
+    const count = /^\d+$/.test(raw) ? Math.max(1, Math.min(200, Number(raw))) : 24;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = '⟳ Probing…';
+    try {
+      const res = await handlers.onGenerateProbes(count);
+      if (res) api.showProbes(res);
+    } catch (err) {
+      console.error(err);
+      toast('Probe generation failed: ' + (err && err.message || err));
+    }
+    btn.disabled = false;
+    btn.textContent = 'Generate probes';
+  };
+  $('probeList').addEventListener('click', (e) => {
+    const row = e.target.closest('[data-scalar]');
+    if (row) handlers.onShowProbe(row.dataset.scalar);
+  });
+
   // --- data export -----------------------------------------------------
   $('exportAll').onclick = async (e) => {
     const scope = $('exportScope').value;
@@ -349,6 +371,17 @@ export function initUI(handlers) {
           <span class="sigscore">${s.score.toFixed(5)}</span>
         </div>`).join('');
     },
+    showProbes(res) {
+      $('probeSummary').textContent =
+        res.probes.length + ' probe' + (res.probes.length === 1 ? '' : 's') +
+        ' after ' + res.attempts + ' candidates · population spacing r_med = ' + Number(res.r_med).toFixed(4);
+      $('probeList').innerHTML = res.probes.map((p, j) => `
+        <div class="sigrow" data-scalar="${p.scalar_hex}" title="click to fly to this probe">
+          <span class="sigrank">P${j + 1}</span>
+          <span class="sigidx">${p.target}</span>
+          <span class="sigscore">r ${p.r_near.toFixed(3)}</span>
+        </div>`).join('');
+    },
     setLookupProgress(done, total) {
       const pct = Math.round((done / Math.max(1, total)) * 100);
       $('lookupBtn').textContent = '⟳ Scanning… ' + pct + '%';
@@ -399,8 +432,11 @@ export function initUI(handlers) {
       const row = (label, k) => k.error
         ? `<div class="auditrow">${label}: ${k.error}</div>`
         : `<div class="auditrow">${label}: <span class="value" style="display:inline">${k.private_key_hex}</span><br>→ ${k.public_ethereum_address} · ${k.bitcoin_address}</div>`;
+      const sc = out.score ? `
+        <div class="auditrow"><b style="color:${out.score.score === 'weak' ? '#ff6b5e' : out.score.score === 'moderate' ? '#ffb86b' : '#7ee7ff'}">phrase strength: ${out.score.score}</b> · ~${out.score.entropy_bits} est. bits · ${out.score.findings.map((f) => f.code).join(', ')}</div>` : '';
       $('auditResults').innerHTML = `
         <div class="coord">phrase length ${out.phrase_length} chars — derived keys shown so you can recognize and avoid them</div>
+        ${sc}
         ${row('keccak256 → key', out.keccak256)}
         ${row('sha256 → key', out.sha256)}
         ${w}`;

@@ -120,6 +120,9 @@ export function auditScalar(input) {
     });
   }
 
+  // pattern recognition — aimed at the defender: flags guessable structure
+  findings.push(...findTextPatterns(hx, bytes, printable));
+
   if (!findings.length) {
     findings.push({
       level: 'info',
@@ -133,6 +136,178 @@ export function auditScalar(input) {
     bitLength,
     entropyClass: findings.some((f) => f.level === 'critical') ? 'invalid'
       : findings.some((f) => f.level === 'warn') ? 'weak' : 'uniform',
+    findings,
+  };
+}
+
+// --- pattern recognition (defensive: flags guessable structure) ----------
+
+const KEYBOARD_WALKS = [
+  'qwertyuiop', 'asdfghjkl', 'zxcvbnm', '1234567890', '0987654321',
+  'poiuytrewq', 'lkjhgfdsa', 'mnbvcxz', 'qwerty', 'asdfgh', 'zxcvbn',
+  'qazwsx', 'qweasd', 'asdzxc', '1q2w3e4r', '123456', '654321', 'abcdef',
+];
+
+/** Detect guessable structure in a key's hex / ASCII rendering. */
+function findTextPatterns(hx, bytes, printable) {
+  const findings = [];
+  const seen = new Set();
+
+  // sequential hex runs (ascending/descending, length ≥ 6)
+  let run = 1;
+  for (let i = 1; i < hx.length; i++) {
+    const prev = parseInt(hx[i - 1], 16), cur = parseInt(hx[i], 16);
+    const asc = prev !== 0xf && prev + 1 === cur;
+    const desc = prev !== 0x0 && prev - 1 === cur;
+    if (asc || desc) {
+      run++;
+      if (run === 6 && !seen.has('SEQUENTIAL_RUN')) {
+        seen.add('SEQUENTIAL_RUN');
+        findings.push({
+          level: 'warn',
+          code: 'SEQUENTIAL_RUN',
+          message: 'Key contains a run of 6+ consecutive hex digits — ordered structure a guesser would try early.',
+        });
+      }
+    } else {
+      run = 1;
+    }
+  }
+
+  // keyboard walks and repeated tokens in the ASCII rendering
+  if (printable >= 12) {
+    let text = '';
+    for (const b of bytes) text += (b >= 0x20 && b <= 0x7e) ? String.fromCharCode(b) : '.';
+    const lower = text.toLowerCase();
+    for (const w of KEYBOARD_WALKS) {
+      if (lower.includes(w) && !seen.has('KEYBOARD_WALK')) {
+        seen.add('KEYBOARD_WALK');
+        findings.push({
+          level: 'warn',
+          code: 'KEYBOARD_WALK',
+          message: 'Key contains a keyboard walk ("' + w + '") — among the first patterns brute-force tools try.',
+        });
+      }
+    }
+    if (/(?:19|20)\d{2}/.test(text) && !seen.has('DATE_LIKE')) {
+      seen.add('DATE_LIKE');
+      findings.push({
+        level: 'warn',
+        code: 'DATE_LIKE',
+        message: 'Key contains a date-like fragment (19xx/20xx) — dates are heavily enumerated in guess lists.',
+      });
+    }
+    for (let len = 4; len <= 8; len++) {
+      const counts = new Map();
+      for (let i = 0; i + len <= lower.length; i++) {
+        const tok = lower.slice(i, i + len);
+        counts.set(tok, (counts.get(tok) || 0) + 1);
+      }
+      let worst = 0, worstTok = '';
+      for (const [tok, c] of counts) if (c > worst) { worst = c; worstTok = tok; }
+      if (worst >= 4 && !seen.has('REPEATED_TOKEN')) {
+        seen.add('REPEATED_TOKEN');
+        findings.push({
+          level: 'warn',
+          code: 'REPEATED_TOKEN',
+          message: 'Key repeats the token "' + worstTok + '" ' + worst + ' times — repetition collapses the real search space.',
+        });
+        break;
+      }
+    }
+  }
+
+  // repeated hex blocks short of full periodicity (e.g. "ab12" × many)
+  if (!seen.has('REPEATED_TOKEN')) {
+    for (const len of [4, 6, 8]) {
+      const counts = new Map();
+      for (let i = 0; i + len <= hx.length; i += len) {
+        const tok = hx.slice(i, i + len);
+        counts.set(tok, (counts.get(tok) || 0) + 1);
+      }
+      for (const [tok, c] of counts) {
+        if (c >= 6) {
+          findings.push({
+            level: 'warn',
+            code: 'REPEATED_TOKEN',
+            message: 'Key repeats the hex block "' + tok + '" ' + c + ' times — repetition collapses the real search space.',
+          });
+          return findings;
+        }
+      }
+    }
+  }
+  return findings;
+}
+
+const COMMON_PHRASE_WORDS = [
+  'password', '123456', 'qwerty', 'monkey', 'dragon', 'master', 'secret',
+  'admin', 'letmein', 'welcome', 'login', 'iloveyou', 'football', 'sunshine',
+  'princess', 'starwars', 'bitcoin', 'crypto', 'wallet', 'private', 'secure',
+  'correct', 'horse', 'battery', 'staple', 'love', 'money', 'hello', 'world',
+  'pass', 'abcd', 'test', 'god', 'name', 'sun', 'moon', 'shadow', 'ninja',
+];
+
+/**
+ * Phrase strength metering (defensive): estimates guessability of a
+ * user-supplied phrase BEFORE it is ever used as a brain wallet.
+ * String-level entropy is reported, but dictionary content is flagged
+ * because real crack cost follows the dictionary, not the string.
+ */
+export function scorePhrase(phrase) {
+  const t = String(phrase ?? '');
+  const findings = [];
+  let charset = 0;
+  if (/[a-z]/.test(t)) charset += 26;
+  if (/[A-Z]/.test(t)) charset += 26;
+  if (/\d/.test(t)) charset += 10;
+  if (/[^a-zA-Z0-9]/.test(t)) charset += 33;
+  const entropyBits = t.length ? t.length * Math.log2(Math.max(charset, 1)) : 0;
+
+  if (t.length < 12) {
+    findings.push({
+      level: 'critical',
+      code: 'WEAK_PHRASE',
+      message: 'Phrase is under 12 characters — treat any derived key as compromised.',
+    });
+  }
+  const words = t.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const hits = words.filter((w) => COMMON_PHRASE_WORDS.includes(w));
+  if (hits.length) {
+    findings.push({
+      level: 'warn',
+      code: 'COMMON_WORD',
+      message: 'Contains common password/brainwallet words (' + hits.join(', ') + ') — real entropy follows the dictionary size, not the string length.',
+    });
+  }
+  if (entropyBits < 40) {
+    findings.push({
+      level: 'critical',
+      code: 'LOW_CHARSET_ENTROPY',
+      message: 'Estimated charset entropy is ' + Math.round(entropyBits) + ' bits (< 40) — enumerable by brute force.',
+    });
+  } else if (entropyBits < 60 && !hits.length) {
+    findings.push({
+      level: 'warn',
+      code: 'LOW_CHARSET_ENTROPY',
+      message: 'Estimated charset entropy is ' + Math.round(entropyBits) + ' bits (< 60) — below the safe margin for offline guessing.',
+    });
+  }
+  if (!findings.length) {
+    findings.push({
+      level: 'info',
+      code: 'PHRASE_OK',
+      message: 'No obvious guessability patterns. Still: prefer a CSPRNG key over any human-chosen phrase.',
+    });
+  }
+  const score = entropyBits >= 80 && !hits.length && t.length >= 16 ? 'strong'
+    : hits.length ? 'weak' // dictionary content dominates real guessability
+      : entropyBits >= 60 && !findings.some((f) => f.level === 'critical') ? 'moderate' : 'weak';
+  return {
+    length: t.length,
+    charset,
+    entropy_bits: Number(entropyBits.toFixed(1)),
+    score,
     findings,
   };
 }

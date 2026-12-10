@@ -14,7 +14,7 @@ import { starVertex, starFragment } from './shaders.js';
 import { createSyncListener, loadEndpointConfig, saveEndpointConfig, SYNC_STATES } from './sync/listener.js';
 import { EthRpcCollector, BtcRpcCollector } from './sync/collectors.js';
 import { handleMessage } from './worker-core.js';
-import { auditScalar, derivePhraseKeys } from './audit.js';
+import { auditScalar, derivePhraseKeys, scorePhrase } from './audit.js';
 
 const canvas = document.getElementById('universe');
 
@@ -430,7 +430,18 @@ const ui = initUI({
   onVimTop: () => topVimList(8),
   onLocateIndex: (i) => selectIndex(i),
   onAuditKey: (text) => auditScalar(text),
-  onAuditPhrase: (phrase) => derivePhraseKeys(phrase),
+  onAuditPhrase: (phrase) => ({ ...derivePhraseKeys(phrase), score: scorePhrase(phrase) }),
+  onGenerateProbes: async (count) => {
+    if (!scalarWords) { ui.toast('Generate a universe first'); return null; }
+    const res = await callWorker({ type: 'probes', count });
+    ui.toast('Probes generated · sparsest regions of the projection');
+    return res;
+  },
+  onShowProbe: (scalarHex) => {
+    const s = BigInt(scalarHex);
+    describeStar('Probe star · synthetic', s, undefined, true);
+    ui.toast('Probe located — signing unavailable (probes are not sample stars)');
+  },
   onSignTransfer: async (form) => {
     if (pendingIndex === null) {
       ui.toast('Signing is limited to session-generated sample stars — pick a star from the population first');

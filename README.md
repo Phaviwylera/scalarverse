@@ -87,6 +87,18 @@ address returns a plain "not part of this simulation" — no key material is
 ever derived for keys this system did not create. Scans run in the engine
 worker with progress; bulk exports warm an address cache for instant hits.
 
+**Gap-filling probes (model fidelity)** — deterministic synthetic probe
+scalars projected into the sparsest regions of the twin (sub-median-density
+band and void shells; void interiors are unreachable by the projection's
+push-out). Probes are not sample stars — signing stays unavailable for
+them. Spec: [`docs/METRICS.md`](docs/METRICS.md) §6.
+
+**Defensive hardening** — the audit now also flags keyboard walks,
+sequential runs, repeated tokens, and date-like fragments in keys you
+supply, and meters phrase strength (dictionary content dominates real
+guessability). Risk classes and mitigations for key-holders:
+[`docs/DEFENSIVE_HARDENING.md`](docs/DEFENSIVE_HARDENING.md).
+
 ## Performance
 
 Population generation, wallet derivation, and export-file building all run
@@ -130,6 +142,7 @@ src/derivation.js       wallet records: ETH EIP-55 + BTC P2PKH
 src/hashes.js           sha256 / keccak256 / ripemd160 wrappers
 src/export.js           Wallet_[hash].txt + BlockchainData_Dump.json + readiness manifest
 src/metrics.js          VIM: kNN density, velocity, luminosity differential
+src/probes.js           gap-filling probe generator (model fidelity)
 src/audit.js            defensive weak-key audit (local-only)
 src/txsign.js           offline EIP-1559 / P2PKH signing (provenance-gated)
 src/adapter.js          aggregate-stats adapter seam (fallback policy)
@@ -147,8 +160,9 @@ vendor/three.*          Three.js r187 (MIT)
 vendor/noble/hashes/*   @noble/hashes 2.5.0 (MIT) — audited primitives
 docs/DATA_SCHEMA.md     export schema (normative)
 docs/AGGREGATE_STATS_ADAPTER.md  adapter interface (normative)
-docs/METRICS.md         VIM formulation, scan protocol, manifest schema
+docs/METRICS.md         VIM formulation, scan protocol, manifest schema, probes
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
+docs/DEFENSIVE_HARDENING.md  weak-key risk classes + mitigations
 tests/run.mjs           test suite + benchmark
 tests/smoke.mjs         DOM smoke test (real main.js + in-process worker)
 tests/stubs/            smoke-test DOM/THREE stubs + module hooks
@@ -167,10 +181,12 @@ adapter mapping and error fallback, the worker protocol (generation,
 derivation, VIM, readiness payloads), the live-sync pipeline (mock fetch —
 no network), VIM metric math (grid k-NN, ranks, geometric mean), the
 readiness-manifest schema, the defensive key audit (published keccak/sha
-phrase vectors), offline signing (RFC 4231 HMAC vectors, ECDSA
+phrase vectors, keyboard-walk/sequence/repetition/date pattern flags,
+phrase-strength metering), offline signing (RFC 4231 HMAC vectors, ECDSA
 sign/verify/recover round-trips, EIP-1559 sender recovery to published
-addresses, P2PKH published address vectors, the provenance gate), and a
-derivation-throughput benchmark.
+addresses, P2PKH published address vectors, the provenance gate), the
+gap-filling probe generator (determinism, acceptance-rule invariants,
+void-shell labeling), and a derivation-throughput benchmark.
 
 `tests/smoke.mjs` boots the real `src/main.js` against a stub DOM/THREE and
 an in-process worker, then drives the full user flow — load, **Generate
