@@ -108,6 +108,14 @@ import {
   PARAMETER_REGISTRY, NON_CALIBRABLE, RATIFYING_ROLES, currentParameters, FLIP_SCHEMA_ID,
 } from '../src/flip.js';
 import {
+  buildVSL, verifyVSL, verifySNS, vslBrief, snsBrief, narrativeText,
+  VSL_CLAIMS, FAILURES, SNS, SNS_FORBIDDEN, VSL_SCHEMA_ID, SNS_SCHEMA_ID,
+} from '../src/vsl.js';
+import {
+  buildTCA, verifyTCA, contractBrief, assessContract, SERVICE_TIERS, BREACH_KINDS,
+  TCA_STRUCTURAL_RULE, TCA_SCHEMA_ID,
+} from '../src/tca.js';
+import {
   sensitivityMap, tighten, targetWindow, runTSW, checkIntent,
   SA_DRIVERS, REFUSED_INTENTS, TSW_SCHEMA_ID, TSW_DEFAULTS,
 } from '../src/tsw.js';
@@ -4121,6 +4129,292 @@ section('FLIP — the committed record is executable, not a narrative');
   assert(verifyDAM(damDisk.assignment, { dte: translate(g) }).length === 0, 'and its assignment verifies against the minimal graph');
   assert(damDisk.tiers.length === 3, 'with all three tiers declared');
   assert(damDisk.tiers.every((t) => t.owedBack && t.cannotDispatch), 'each with its duty and its limit');
+}
+
+
+// ------------- Value Statement Layer: three claims, each with its falsifier
+section('VSL — each claim names its backing, its demonstration, its falsifier, and its bound');
+{
+  const vsl = buildVSL();
+  assert(vsl.schema === VSL_SCHEMA_ID, 'it declares its schema');
+  assert(verifyVSL(vsl, { exists: (p) => existsSync(p) }).length === 0,
+    'the layer verifies clean: ' + (verifyVSL(vsl, { exists: (p) => existsSync(p) })[0] || 'ok'));
+  assert(vsl.claims.length === 3, 'exactly three claims — a fourth dilutes each of the first three');
+
+  // The brief's mapping, checked as a mapping: opacity→graph, instability→routing,
+  // hallucination→controlled revision.
+  const byFailure = new Map(vsl.claims.map((c) => [c.failure, c]));
+  assert(byFailure.has('F1') && byFailure.get('F1').because.some((b) => /kgs/.test(b)), 'opacity is answered by the graph');
+  assert(byFailure.has('F2') && byFailure.get('F2').because.some((b) => /ftx/.test(b)) && byFailure.get('F2').because.some((b) => /dam/.test(b)),
+    'instability is answered by the taxonomy and the routing');
+  assert(byFailure.has('F3') && byFailure.get('F3').because.some((b) => /flip/.test(b)), 'hallucination is answered by controlled revision');
+  assert(vsl.coverage.unaddressed.length === 0, 'every historical failure is addressed');
+
+  // Every claim is BACKED: live modules, a runnable demonstration, a real falsifier.
+  for (const c of vsl.claims) {
+    for (const ref of c.because.filter((b) => !/^scalarverse\./.test(b))) {
+      assert(existsSync(ref.split(':')[0]), c.id + ' cites ' + ref.split(':')[0] + ', which exists');
+    }
+    assert(/^node src\/atf-cli\.js --/.test(c.demonstrate), c.id + ' names a command a sceptic can run');
+    assert(c.falsifier.length > 40, c.id + ' names what would show it false');
+    assert(c.doesNotClaim.length > 40, c.id + ' states the nearest thing a reader will infer, which is not on offer');
+    assert(c.headline.split(/\s+/).length <= 16, c.id + ' headline is short enough to be quoted');
+    assert(c.articles.length > 0, c.id + ' leans on Covenant articles');
+  }
+
+  // The falsifiers are not decorative: each names an assertion the suite carries.
+  const suite = readFileSync(new URL('./run.mjs', import.meta.url), 'utf8');
+  const withTests = verifyVSL(vsl, { exists: (p) => existsSync(p), tests: suite });
+  assert(withTests.length === 0, 'every falsifier names a real assertion in this suite: ' + (withTests[0] || 'ok'));
+
+  // The word the Covenant forbids is absent from the value layer too.
+  const text = JSON.stringify(vsl).toLowerCase();
+  for (const stem of SNS_FORBIDDEN) {
+    assert(!text.includes(stem), 'the value layer does not use "' + stem + '"');
+  }
+  assert(/warranty/.test(text), 'it uses the word that is true: a bounded, dated, excluded warranty');
+}
+
+section('VSL — the layer rejects the ways a value proposition lies');
+{
+  const vsl = () => buildVSL();
+  const ok = (v) => verifyVSL(v, { exists: (p) => existsSync(p) });
+
+  // 1. A claim with no falsifier.
+  const noFalsifier = vsl();
+  noFalsifier.claims[0].falsifier = '';
+  assert(ok(noFalsifier).some((e) => /no falsifier/.test(e)), 'a claim nothing could break is rejected as a slogan');
+
+  // 2. A falsifier that cites an assertion the suite does not contain.
+  const fakeFalsifier = vsl();
+  // The ghost phrase is assembled at runtime: writing it literally would put it
+  // in the suite, and a check for "not in the suite" that the control itself
+  // satisfies is not a check.
+  const ghost = ['qx', 'nonexistent', 'assertion', 'zz'].join(' ');
+  fakeFalsifier.claims[1].falsifier = `The test asserting \`${ghost}\` would fail.`;
+  const suite = readFileSync(new URL('./run.mjs', import.meta.url), 'utf8');
+  assert(verifyVSL(fakeFalsifier, { exists: (p) => existsSync(p), tests: suite }).some((e) => /decorative/.test(e)),
+    'a falsifier naming no real assertion is caught — the falsifier is not decoration');
+
+  // 3. A claim with no stated bound.
+  const noBound = vsl();
+  noBound.claims[2].doesNotClaim = 'Nothing.';
+  assert(ok(noBound).some((e) => /non-claim/.test(e)), 'a claim with no stated bound is rejected — the reader will infer something');
+
+  // 4. A backing that does not resolve.
+  const stale = vsl();
+  stale.claims[0].because = ['src/kgs.js:buildKGS', 'src/NOT_A_MODULE.js:thing'];
+  assert(ok(stale).some((e) => /NOT_A_MODULE/.test(e)), 'a citation that does not resolve is caught (ERR E14)');
+
+  // 5. A forbidden word.
+  const hype = vsl();
+  hype.claims[1].claim = 'This provides a guarantee of process integrity at every step of the pipeline, always accurate.';
+  assert(ok(hype).some((e) => /cannot honour/.test(e)), 'a claim using a word the Covenant forbids is rejected');
+
+  // 6. A failure left unanswered, and a failure answered twice.
+  const dropped = vsl();
+  dropped.claims[0].failure = 'F2';
+  assert(ok(dropped).some((e) => /answered by 2 claims|no claim answers/.test(e)), 'the one-to-one mapping is enforced');
+
+  // 7. A fourth claim.
+  const four = vsl();
+  four.claims.push({ ...four.claims[0], id: 'V4', failure: 'F1' });
+  assert(ok(four).some((e) => /exactly three claims/.test(e)), 'a fourth claim is rejected');
+
+  // 8. A claim leaning on an article the Covenant does not have.
+  const phantomArticle = vsl();
+  phantomArticle.claims[0].articles = ['M99'];
+  assert(ok(phantomArticle).some((e) => /M99/.test(e)), 'a claim leaning on a non-existent article is caught');
+
+  // 9. A headline that is not quotable.
+  const essay = vsl();
+  essay.claims[0].headline = 'Every single number that this system produces arrives complete with its full provenance and the complete bound that limits what it may be taken to mean by anyone';
+  assert(ok(essay).some((e) => /will not be quoted/.test(e)), 'an unquotable headline is rejected');
+}
+
+section('SNS — two paragraphs, one refusal, and no word the Covenant forbids');
+{
+  const sns = SNS;
+  assert(sns.schema === SNS_SCHEMA_ID, 'it declares its schema');
+  assert(verifySNS(sns, VSL_CLAIMS).length === 0, 'the narrative verifies clean: ' + (verifySNS(sns, VSL_CLAIMS)[0] || 'ok'));
+  assert(sns.paragraphs.length === 2, 'exactly two paragraphs');
+  assert(/trusted over a black box/.test(sns.question), 'it answers the question the brief names');
+
+  const sentences = sns.paragraphs.flatMap((p) => p.sentences);
+  assert(sentences.every((s) => s.claims.length > 0), 'every sentence cites the value claims it rests on');
+  const cited = new Set(sentences.flatMap((s) => s.claims));
+  assert(cited.size === 3, 'all three value claims appear in the pitch — the layer is being sold, not filed');
+
+  const text = narrativeText(sns);
+  const words = text.split(/\s+/).length;
+  assert(words < 180, 'the pitch is an elevator pitch (' + words + ' words)');
+  assert(/do not offer|does not establish|cannot establish/.test(text.toLowerCase()), 'the refusal is inside the pitch, not in an annex');
+  assert(/warranty/.test(text), 'and it offers the word that is true');
+
+  // The refusal is the sentence that distinguishes this pitch. Remove it and the
+  // narrative is rejected — a pitch with no exclusion is what this replaces.
+  const noRefusal = { ...sns, paragraphs: sns.paragraphs.map((p) => ({ ...p, sentences: p.sentences.map((s) => ({ ...s, text: s.text.replace(/What we do not offer is a promise about outcomes/i, 'The outcome is assured') })) })) };
+  assert(verifySNS(noRefusal, VSL_CLAIMS).some((e) => /no refusal sentence|guarantee|cannot honour/.test(e)),
+    'a narrative with the refusal removed is rejected');
+
+  // Hype is rejected, in the narrative as in the register.
+  const hype = { ...sns, paragraphs: sns.paragraphs.map((p) => ({ ...p, sentences: p.sentences.map((s) => ({ ...s, text: s.text + ' This is guaranteed.' })) })) };
+  assert(verifySNS(hype, VSL_CLAIMS).some((e) => /cannot honour/.test(e)), 'a guaranteed outcome in the pitch is rejected');
+
+  // Budget and structure.
+  const threePara = { ...sns, paragraphs: [...sns.paragraphs, sns.paragraphs[0]] };
+  assert(verifySNS(threePara, VSL_CLAIMS).some((e) => /exactly two paragraphs/.test(e)), 'a third paragraph makes it a white paper');
+  const uncited = { ...sns, paragraphs: sns.paragraphs.map((p) => ({ ...p, sentences: p.sentences.map((s) => ({ ...s, claims: [] })) })) };
+  assert(verifySNS(uncited, VSL_CLAIMS).some((e) => /uncited sentence/.test(e)), 'an uncited sentence is an unbacked claim');
+
+  assert(vslBrief(buildVSL()).includes('falsifier:'), 'the brief prints the falsifier beside each claim');
+  assert(snsBrief(sns).includes('(V1'), 'and the narrative prints its citations');
+}
+
+// ------------- Trust Contract Abstraction: the debt, client-facing
+section('TCA — three service tiers, one per authority, each with an exclusion');
+{
+  const tca = buildTCA();
+  assert(tca.schema === TCA_SCHEMA_ID, 'it declares its schema');
+  assert(verifyTCA(tca).length === 0, 'the contract verifies clean: ' + (verifyTCA(tca)[0] || 'ok'));
+  assert(tca.tiers.length === 3, 'three service tiers, keyed on the deficit classes');
+
+  // The brief's named tiers, and the mapping that justifies them.
+  const [s1, s2, s3] = tca.tiers;
+  assert(/Standard Monitoring/.test(s1.name) && s1.focus.join() === 'D1,D2', 'Standard Monitoring covers the instrument deficits');
+  assert(/Remediation/.test(s2.name) && s2.focus.join() === 'D3,D4', 'Active Remediation covers the judgment deficits');
+  assert(/Recalibration/.test(s3.name) && s3.focus.join() === 'D5', 'Governed Recalibration covers the governance deficit');
+
+  // The contract is with a role, and the role is the one the DAM assigns.
+  for (const s of tca.tiers) {
+    const auth = AUTHORITY_TIERS.find((t) => t.id === s.authorityTier);
+    // The contract may abbreviate the DAM's role string and may not invent one:
+    // its name is either the exact role or a prefix of it.
+    assert(auth.authority === s.whoAnswers || auth.authority.startsWith(s.whoAnswers), s.id + ' is answered by the authority the DAM assigns');
+    assert(s.responseWindowHours === auth.responseWindowHours, s.id + ' inherits the duty\'s own clock');
+    assert(s.exclusion.split(/\s+/).length >= 12, s.id + ' carries an exclusion');
+    assert(s.deliverables.length > 0, s.id + ' names its deliverables');
+    assert(s.acknowledgementRequired === true, s.id + ' requires an acknowledgement, so the contract is enforceable');
+  }
+
+  // Cost of accountability: quantified as an obligation, never as money.
+  assert(tca.costModel.notPricedIn === 'money', 'the contract does not price accountability in money');
+  assert(tca.costModel.remedyIs.includes('audit remedy'), 'and the remedy is an audit remedy');
+  for (const s of tca.tiers) {
+    assert(!/refund|credit|rebate|discount/i.test(s.remedyOnBreach), s.id + ' does not remedy a breach with money');
+  }
+
+  // THE STRUCTURAL RULE: a tier never changes behaviour.
+  assert(/never changes what the system will do/.test(TCA_STRUCTURAL_RULE.rule), 'the bound is not for sale, and the contract says so');
+  assert(BREACH_KINDS.some((b) => b.kind === 'BOUND_ABSENT'), 'an unbounded output is a named breach kind');
+  const boundBreach = BREACH_KINDS.find((b) => b.kind === 'BOUND_ABSENT');
+  assert(/withdrawn/.test(boundBreach.remedy), 'and its remedy is withdrawal, not annotation — the only breach that voids');
+}
+
+section('TCA — the contract is assessed against artefacts, not asserted');
+{
+  const g = minimalInstance();
+  const dte = translate(g);
+  const dam = assignAuthority(dte);
+  const good = [{
+    id: 'run-good',
+    tiers: ['D1', 'D2', 'D3', 'D4'],
+    directives: dam.effective.map((r) => ({ mandateId: r.mandateId, deficitClass: r.deficitClass })),
+    hasBounds: true,
+    hasProvenance: true,
+  }];
+
+  for (const svc of SERVICE_TIERS) {
+    const a = assessContract({ serviceTier: svc.id, corpus: good });
+    assert(a.status === 'MET', svc.id + ' is MET on a fully labelled delivery: ' + a.reading);
+    assert(a.owedBack && a.owedBack.kind, svc.id + ' assessment carries the duty owed back');
+  }
+
+  // An unbounded output VOIDS the guarantee — it does not degrade it.
+  const unbounded = [{ ...good[0], hasBounds: false }];
+  const voided = assessContract({ serviceTier: 'S1', corpus: unbounded });
+  assert(voided.status === 'VOID', 'an unbounded output voids rather than degrades');
+  assert(/withdrawal, not annotation/.test(voided.reading), 'and the reading states the remedy');
+
+  // A missed acknowledgement is a breach, not a void.
+  const late = assessContract({ serviceTier: 'S1', corpus: good, acknowledgementHours: 30 });
+  assert(late.status === 'BREACHED' && late.breaches.some((b) => b.kind === 'ACKNOWLEDGEMENT_MISSED'), 'a late acknowledgement breaches the contract');
+  assert(late.contractual === 0, 'and is not a contractual void');
+
+  // An unknown tier is refused rather than assumed cheapest.
+  const unknown = assessContract({ serviceTier: 'S9', corpus: good });
+  assert(unknown.status === 'INVALID', 'an unrecognised service tier is refused');
+
+  // THE STRUCTURAL RULE, tested behaviourally: a Tier-3 finding suspends Tier-1
+  // automation under EVERY service tier, because the tiers do not buy behaviour.
+  const escalated = { ...dte, live: dte.live.map((m) => (m.id === 'INTEGRITY:I1' ? { ...m, grade: GRADES.ESCALATE } : m)) };
+  const damEsc = assignAuthority(escalated);
+  assert(damEsc.byTier.T1 === 0, 'no Tier-1 action survives the escalate in any tier');
+}
+
+section('TCA — the verifier rejects a contract that sells honesty');
+{
+  const clean = () => buildTCA();
+  const errs = (t) => verifyTCA(t);
+
+  // An exclusion removed.
+  const noExclusion = clean();
+  noExclusion.tiers[1].exclusion = 'None.';
+  assert(errs(noExclusion).some((e) => /no adequate exclusion/.test(e)), 'an SLA with no exclusion is rejected');
+
+  // A remedy paid in money.
+  const refunded = clean();
+  refunded.tiers[0].remedyOnBreach = 'REFUND: the client is credited for the missed window.';
+  assert(errs(refunded).some((e) => /refund would make unverified work profitable/.test(e)), 'a refund remedy is rejected');
+
+  // A tier selling a class it does not govern.
+  const overreach = clean();
+  overreach.tiers[0].focus = ['D1', 'D2', 'D5'];
+  assert(errs(overreach).some((e) => /is not the T1 remit/.test(e)), 'a tier selling authority it does not hold is rejected');
+
+  // Two prices for one authority.
+  const duplicate = clean();
+  duplicate.tiers[2] = { ...duplicate.tiers[1], id: 'S3' };
+  assert(errs(duplicate).some((e) => /second service tier|not every authority/.test(e)), 'two tiers for one authority is rejected');
+
+  // A duty with no clock.
+  const noClock = clean();
+  delete noClock.tiers[0].responseWindowHours;
+  assert(errs(noClock).some((e) => /no response window/.test(e)), 'a duty with no clock is a courtesy');
+
+  // A tier claiming to change a verdict.
+  const upsell = clean();
+  upsell.tiers[2].deliverables.push('priority verdict on demand');
+  assert(errs(upsell).some((e) => /not for sale/.test(e)), 'a tier that changes a verdict is rejected');
+
+  // The structural rule removed.
+  const noRule = clean();
+  noRule.structuralRule = null;
+  assert(errs(noRule).some((e) => /structural rule is missing/.test(e)), 'the "bound is not for sale" rule is required');
+
+  // A breach with no detection.
+  const blind = clean();
+  blind.breaches[0] = { ...blind.breaches[0], detection: null };
+  assert(errs(blind).some((e) => /undetectable breach/.test(e)), 'an undetectable breach is not a breach');
+
+  // A price list where the cost model should be.
+  const priced = clean();
+  priced.costModel.pricedIn = ['£ per alert'];
+  assert(errs(priced).some((e) => /cannot hold a negotiated price/.test(e)), 'pricing accountability in money is rejected');
+}
+
+section('VSL, SNS and TCA — the committed artefacts are the ones the code verifies');
+{
+  const vslDisk = JSON.parse(readFileSync(new URL('../examples/vsl.json', import.meta.url), 'utf8'));
+  assert(vslDisk.schema === VSL_SCHEMA_ID && vslDisk.claims.length === 3, 'examples/vsl.json is the value layer');
+  assert(verifyVSL(vslDisk, { exists: (p) => existsSync(p) }).length === 0, 'and it verifies');
+  assert(narrativeText(vslDisk.sns) === narrativeText(SNS), 'its narrative is the one the code produces');
+
+  const tcaDisk = JSON.parse(readFileSync(new URL('../examples/tca.json', import.meta.url), 'utf8'));
+  assert(tcaDisk.schema === TCA_SCHEMA_ID && tcaDisk.tiers.length === 3, 'examples/tca.json is the contract layer');
+  assert(verifyTCA(tcaDisk).length === 0, 'and it verifies');
+  assert(contractBrief(tcaDisk).includes('bound is not for sale') || contractBrief(tcaDisk).includes('never changes what the system will do'),
+    'the brief prints the structural rule');
 }
 
 

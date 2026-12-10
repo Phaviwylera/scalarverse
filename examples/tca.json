@@ -1,0 +1,139 @@
+{
+  "schema": "scalarverse.tca/1",
+  "tiers": [
+    {
+      "id": "S1",
+      "name": "Standard Monitoring",
+      "authorityTier": "T1",
+      "focus": [
+        "D1",
+        "D2"
+      ],
+      "whoAnswers": "duty-analyst",
+      "buys": "The instrument's account of its own limits: every output labelled with the constraint that bounds it, alerting when a ceiling is active, and a dated acknowledgement that the label was seen.",
+      "deliverables": [
+        "A verified KGS graph per run (`--kgs --write`), including every bounding edge",
+        "A directive set with each mandate's provenance (`--dte --write`)",
+        "An acknowledgement record per alert cycle, retained and citable"
+      ],
+      "responseWindowHours": 24,
+      "acknowledgementRequired": true,
+      "remedyOnBreach": "ANNOTATION: the affected outputs are re-issued with a breach annotation naming the missed acknowledgement, and the omission enters the audit surface as a finding against the operator rather than the model.",
+      "exclusion": "Does not cover judgments. A D3/D4 directive under S1 is reported and unowned: the client receives the finding and no disposition, and the absence of a disposition is itself recorded.",
+      "notIncluded": [
+        "D3/D4 disposition",
+        "D5 ratification",
+        "parameter revision"
+      ],
+      "standing": "The cheapest tier is not the least honest one: every bound is still attached. What is not bought is anyone's judgment."
+    },
+    {
+      "id": "S2",
+      "name": "Active Remediation",
+      "authorityTier": "T2",
+      "focus": [
+        "D3",
+        "D4"
+      ],
+      "whoAnswers": "owning specialist",
+      "whoAnswersDetail": "owning specialist (the operator named on the run)",
+      "buys": "A named specialist's disposition on every inference and decision finding: accepted, declined, or re-scoped, with the reason and the deficit class it was decided under.",
+      "deliverables": [
+        "Everything in S1",
+        "A disposition entry per D3/D4 directive, in the override ledger, attributable and scoped",
+        "A re-engagement memo where a HOLD was refused, stating what evidence would lift it"
+      ],
+      "responseWindowHours": 72,
+      "acknowledgementRequired": true,
+      "remedyOnBreach": "RE-RUN AND RE-DISPOSE: the directive is re-issued to a named alternate specialist, and the missed window is recorded as a declined directive — a declined directive is itself a reportable event, not a lapse to be explained later.",
+      "exclusion": "Does not cover the rules. A specialist may dispose of a directive and may not revise the parameter that produced it (FLIP). A client who wants the rule changed is buying S3, and cannot buy it here.",
+      "notIncluded": [
+        "D5 ratification",
+        "parameter revision"
+      ],
+      "standing": "Judgment is bought here; the rule is not. That boundary is the same one the register draws at E06."
+    },
+    {
+      "id": "S3",
+      "name": "Governed Recalibration",
+      "authorityTier": "T3",
+      "focus": [
+        "D5"
+      ],
+      "whoAnswers": "oversight-body",
+      "buys": "A body above the operating unit that must ratify every governance finding and every change to a generative parameter, within a declared range, on a replay against the client's own decision history.",
+      "deliverables": [
+        "Everything in S1 and S2",
+        "A dated ratification per D5 finding — accept, close, or amend; never an open-ended deferral",
+        "A revision record per parameter change: bounded, replayed, versioned, and naming what it supersedes",
+        "A quarterly attestation of which parameters moved and what the replay showed"
+      ],
+      "responseWindowHours": 720,
+      "acknowledgementRequired": true,
+      "remedyOnBreach": "ESCALATION TO THE READING PARTY: the unresolved governance finding is published in the artefact the client already receives, unattended, until a ratification exists. The system does not silently wait for a committee.",
+      "exclusion": "Does not cover outcomes. No tier covers outcomes. The aggregate boundary is a design contract, and a contract that promised a finding about real funds would be selling the one thing this system has refused since E08.",
+      "notIncluded": [],
+      "standing": "The highest tier buys the ability to change the rules — within declared limits, on measured evidence, with a signature. It does not buy a better result."
+    }
+  ],
+  "breaches": [
+    {
+      "id": "B1",
+      "kind": "ACKNOWLEDGEMENT_MISSED",
+      "triggers": [
+        "T1"
+      ],
+      "detection": "an alert cycle closed with no acknowledgement record",
+      "severity": "procedural",
+      "remedy": "the outputs of that cycle are re-issued with a breach annotation; the omission is an audit finding against the operator"
+    },
+    {
+      "id": "B2",
+      "kind": "DISPOSITION_MISSED",
+      "triggers": [
+        "T2"
+      ],
+      "detection": "a D3/D4 directive past its window with no ledger disposition",
+      "severity": "procedural",
+      "remedy": "re-issued to a named alternate; the original is recorded as declined"
+    },
+    {
+      "id": "B3",
+      "kind": "RATIFICATION_MISSED",
+      "triggers": [
+        "T3"
+      ],
+      "detection": "a D5 finding past its window with no ratification and no dated deferral",
+      "severity": "governance",
+      "remedy": "published unattended in the artefact, with the window and the missing signatory named"
+    },
+    {
+      "id": "B4",
+      "kind": "BOUND_ABSENT",
+      "triggers": [
+        "ANY"
+      ],
+      "detection": "an output node in a delivered artefact with no bounding edge",
+      "severity": "contractual",
+      "remedy": "the artefact is withdrawn, not annotated: an unbounded output is a schema violation, and delivering one is the only breach that voids the guarantee rather than degrading it"
+    }
+  ],
+  "structuralRule": {
+    "rule": "A live Tier-3 finding suspends Tier-1 automation on the same object, in every service tier. A service tier changes who answers and how fast; it never changes what the system will do.",
+    "why": "If governance were purchasable, the tiers would be a price list for honesty, and the cheapest client would receive the least bounded output. The bound is not for sale.",
+    "test": "Ask which service tier changes a verdict. None does, and the verifier fails if one claims to."
+  },
+  "costModel": {
+    "pricedIn": [
+      "response window in hours",
+      "owed-back duty per tier",
+      "the ledger that records it",
+      "the remedy per breach kind"
+    ],
+    "notPricedIn": "money",
+    "why": "A price is a negotiation and a schema cannot hold one. What is quantified here is the SHAPE of the obligation — who, how fast, recorded where, remedied how — which is what a client is actually buying when they buy accountability.",
+    "remedyIs": "an audit remedy: a report, a re-run, a withdrawal. Never a credit. A refund would make unverified work profitable to sell."
+  },
+  "standing": "A service tier changes who answers and how fast. It never changes what the system will do.",
+  "costStanding": "Accountability is quantified as an obligation, not a price: a duty, a window, an instrument, and a remedy — and an exclusion at every tier, because an SLA with no exclusion is a liability the seller has not priced."
+}

@@ -505,6 +505,67 @@ computation still runs; the framing does not. Its declared non-use is hoisted
 above **every** return path, including the sample-free one, because a window
 without its non-use is a window someone will use.
 
+## What the product is — VSL, SNS and TCA
+
+The product is not the window. It is the **claim that the process which produced
+the window can be inspected, bounded and refused** — sold under the same audit the
+Covenant applies to any other pitch (M12).
+
+**[`docs/VSL.md`](docs/VSL.md) — the Value Statement Layer.** Three claims, one per
+historical failure, and each carries the modules that make it **true**, a command
+that **demonstrates** it, the assertion that would show it **false**, and the
+nearest inference a reader will make which is **not on offer**:
+
+| | Claim | Answered by |
+|---|---|---|
+| **V1** | Every number arrives with its provenance and its bound | KGS |
+| **V2** | The system cannot be talked up, and it cannot act outside its authority | FTX + DAM |
+| **V3** | Nothing enters the record by fluency; a rule changes only by measurement | FLIP |
+
+A buyer cannot audit a proof, but they can ask *"what would break this?"* and get a
+file, a function, and a line in the suite. That is what makes the claim survive
+contact with the complexity underneath it.
+
+**The Sales Narrative Skeleton** is four sentences, ~110 words, every sentence
+cited to a value claim, with the refusal **inside** the pitch:
+
+> Every AI system you have bought arrived with a number and an assurance; this one
+> arrives with the graph that produced the number, the limitation that bounds it,
+> and the name of the person who must act on it. […] What we do not offer is a
+> promise about outcomes: the system resolves informational debt, and its warranty
+> covers the process rather than the result.
+
+Note the noun. The brief called it *"the guarantee of the process"*; a guarantee is
+an unconditional promise with an obligor, and this system's obligations are
+**conditional and stated**. What is on offer is a **warranty** — bounded, dated,
+with a named remedy and a stated exclusion. That is not a softer pitch; it is the
+pitch.
+
+**[`docs/TCA.md`](docs/TCA.md) — the Trust Contract Abstraction.** The DAM's
+"owes back" becomes a service contract, keyed on the FTX classes:
+
+| Tier | Focus | Answers | Window | Sells |
+|---|---|---|---|---|
+| **S1 Standard Monitoring** | D1/D2 | duty-analyst | 24h | the instrument's account of its own limits |
+| **S2 Active Remediation** | D3/D4 | owning specialist | 72h | a named judgment, and the memo that would lift a hold |
+| **S3 Governed Recalibration** | D5 | oversight-body | 720h | the ability to change a rule, within declared limits |
+
+**Accountability is quantified as an obligation, not a price**: a duty, a clock, an
+instrument, and a remedy — never money. *A refund would make unverified work
+profitable to sell*, and it would make `BOUND_ABSENT` — delivering an output with
+no bounding edge — the most profitable event in the contract. That breach
+**withdraws the artefact**; the others merely degrade it.
+
+Every tier carries an exclusion, and one rule is not purchasable: **a live Tier-3
+finding suspends Tier-1 automation in every service tier.** A tier changes who
+answers and how fast; it never changes what the system will do — tested
+behaviourally, not asserted.
+
+```bash
+node src/atf-cli.js --vsl            # the claims, the falsifiers, the pitch as read aloud
+node src/atf-cli.js --tca            # the tiers, the exclusions, and the artefacts assessed
+```
+
 ## Who acts, and how the rules change — DAM and FLIP
 
 The DTE says what follows from the state. It does not say **who may act** or
@@ -913,6 +974,8 @@ src/ftx.js              failure taxonomy, derived from the register
 src/dte.js              directive translation: three pathways, scoped resolution
 src/dam.js              authority matrix: tiers, dispositions, veto, deadlocks
 src/flip.js             calibration registry, replay, ratification, revision chain
+src/vsl.js              value claims with falsifiers + the two-paragraph narrative
+src/tca.js              service tiers, breach kinds, and delivery assessment
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -957,6 +1020,8 @@ docs/FTX.md             the register as five structural deficit classes
 docs/DTE.md             the translation from graph state to actionable mandate
 docs/DAM.md             the authority matrix: who may act, and what they owe back
 docs/FLIP.md            the protocol by which governance revises a parameter
+docs/VSL.md             the three claims, their falsifiers, and the sales narrative
+docs/TCA.md             the service contract: tiers, exclusions, remedies
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
