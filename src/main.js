@@ -11,6 +11,8 @@ import { downloadFile } from './export.js';
 import { OrbitControls } from './controls.js';
 import { initUI } from './ui.js';
 import { starVertex, starFragment } from './shaders.js';
+import { createSyncListener, loadEndpointConfig, saveEndpointConfig, SYNC_STATES } from './sync/listener.js';
+import { EthRpcCollector, BtcRpcCollector } from './sync/collectors.js';
 
 const canvas = document.getElementById('universe');
 
@@ -25,7 +27,7 @@ renderer.setClearColor(0x000000, 0);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(46, 1, 0.01, 120);
-const model = defaultModel();
+let model = defaultModel(); // mutable: live sync overwrites the population model
 
 // --- environment ---------------------------------------------------------
 import { buildNebula, buildFoam, buildLattice } from './field.js';
@@ -218,6 +220,62 @@ async function exportAll(scope, onProgress) {
   ui.toast('Exported ' + formatGrouped(BigInt(res.count)) + ' wallets · ' + (ms / 1000).toFixed(1) + 's (worker)');
 }
 
+// --- live population sync (mock → live) ----------------------------------
+let syncListener = null;
+
+function buildCollector(chain, endpoint) {
+  return chain === 'bitcoin'
+    ? BtcRpcCollector({ url: endpoint })
+    : EthRpcCollector({ url: endpoint });
+}
+
+/** The overwrite step: observed statistics replace the Zipf/clustering
+ *  model and the EXISTING sampled points are re-weighted in the worker. */
+function applyLiveModel(newModel, meta) {
+  model = newModel;
+  callWorker({ type: 'reproject', model: newModel }).then((res) => {
+    geo.setAttribute('position', new THREE.BufferAttribute(res.positions, 3));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(res.colors, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(res.sizes, 1));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(res.phases, 1));
+    geo.computeBoundingSphere();
+    const source = meta && meta.payload ? meta.payload.source : 'live data';
+    ui.toast('Population overwritten from ' + source);
+  }).catch((err) => {
+    console.error(err);
+    ui.toast('Reprojection failed: ' + (err && err.message || err));
+  });
+}
+
+function syncNow(auto = false) {
+  const chain = ui.getSyncChain();
+  const endpoint = ui.getSyncEndpoint().trim();
+  if (!endpoint) { ui.toast('Enter an RPC endpoint URL for ' + chain); return; }
+  saveEndpointConfig(chain, endpoint);
+  if (syncListener) syncListener.stop();
+  syncListener = createSyncListener({
+    collector: buildCollector(chain, endpoint),
+    chain,
+    apply: applyLiveModel,
+    onStatus: (s) => ui.setSyncStatus(s),
+    intervalMs: 300000,
+    minIntervalMs: 60000,
+  });
+  syncListener.syncNow();
+  if (auto) syncListener.start();
+}
+
+function syncAutoToggle() {
+  const chain = ui.getSyncChain();
+  const endpoint = ui.getSyncEndpoint().trim();
+  if (syncListener && syncListener.getState().auto) {
+    syncListener.stop();
+    return false;
+  }
+  syncNow(true);
+  return Boolean(endpoint);
+}
+
 // --- camera / UI wiring --------------------------------------------------
 const controls = new OrbitControls(camera, canvas, {
   onZoom: (factor) => refine(factor < 1 ? -1 : 1),
@@ -237,6 +295,13 @@ const ui = initUI({
     ui.toast('Downloaded ' + pendingWallet.filename);
   },
   onExportAll: exportAll,
+  onSyncNow: () => syncNow(false),
+  onSyncAutoToggle: syncAutoToggle,
+  onSyncChain: (chain) => {
+    ui.setSyncEndpoint(loadEndpointConfig(chain));
+    ui.setSyncChainHint(chain);
+  },
+  onSyncEndpointChange: (url) => saveEndpointConfig(ui.getSyncChain(), url),
   onZoomButton: (f) => {
     controls.zoomBy(f);
     refine(f < 1 ? -1 : 1);
@@ -285,6 +350,7 @@ function animate(t) {
 requestAnimationFrame(animate);
 
 setDetail();
+ui.initSync('ethereum', loadEndpointConfig('ethereum'));
 generate(DEFAULT_TOTAL).catch((err) => {
   console.error(err);
   ui.toast('Initial generation failed');

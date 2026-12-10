@@ -60,6 +60,14 @@
   <select id="exportScope" class="select"><option value="visible">Visible Star Points</option><option value="sample">Full sample (may take minutes)</option></select>
   <button id="exportAll" class="btn primary" style="width:100%;margin-top:10px">Download All Blockchain Details</button>
   <p class="sub">Derivation runs in a web worker — the render loop stays live. Selected stars export as Wallet_[ScalarHash].txt.</p>
+  <div class="divider"></div>
+  <div class="eyebrow">Live population sync</div>
+  <div class="statrow"><span>Population source</span><strong id="syncStatus" class="accent">mock model</strong></div>
+  <label class="control-label" for="syncChain"><span>Chain</span><span id="syncLast">never synced</span></label>
+  <select id="syncChain" class="select"><option value="ethereum">Ethereum · JSON-RPC</option><option value="bitcoin">Bitcoin · raw RPC</option></select>
+  <input id="syncEndpoint" class="input" type="text" autocomplete="off" spellcheck="false" placeholder="https://mainnet.infura.io/v3/YOUR_PROJECT_ID" style="margin-top:8px">
+  <div class="buttonrow"><button id="syncNow" class="btn primary">Sync now</button><button id="syncAuto" class="btn">Auto: Off</button></div>
+  <p class="sub">Queries aggregate block data only (tx flow, unique senders, mempool/UTXO stats) — never wallet balances. Endpoint stays in your browser.</p>
 </section>
 <section class="panel right">
   <div class="eyebrow">Star inspector</div><h2 id="starTitle">Nothing selected</h2>
@@ -67,7 +75,7 @@
   <div class="divider"></div>
   <div class="eyebrow">Locate a scalar</div><p class="sub" style="margin-top:6px">Any decimal or 0x-hex scalar in the space resolves to its exact star.</p>
   <div class="findrow"><input id="findInput" class="input" type="text" autocomplete="off" placeholder="e.g. 454166748 or 0x1f…"><button id="findBtn" class="btn primary">Locate</button></div>
-  <div class="disclaimer">Simulation — scalars are randomly generated. Addresses are deterministically derived via standard secp256k1 math (Ethereum EIP-55, Bitcoin P2PKH) and are real-format addresses of NEW random keys. Never fund them. This app never checks balances and never connects to any blockchain.</div>
+  <div class="disclaimer">Simulation — scalars are randomly generated. Addresses are deterministically derived via standard secp256k1 math (Ethereum EIP-55, Bitcoin P2PKH) and are real-format addresses of NEW random keys. Never fund them. Optional Live Sync queries public RPC endpoints for aggregate block statistics only — no wallet balances, no key material.</div>
 </section>
 <div class="bottom-hint"><b>Drag</b> to orbit &nbsp;·&nbsp; <b>Scroll</b> to zoom &nbsp;·&nbsp; <b>Click</b> a star to inspect &nbsp;·&nbsp; <b>Locate</b> any scalar</div><div class="toast" id="toast">Universe generated</div>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>

@@ -11,7 +11,10 @@ import { randomScalars, fillRange } from './population.js';
 import { deriveWallet } from './derivation.js';
 import { buildWalletTxt, buildDumpJson, walletFilename } from './export.js';
 
-const model = defaultModel();
+let model = defaultModel(); // mutable: overwritten by live-sync models
+
+// worker-owned state for re-projection under live population models
+let state = { words: null, wordCount: 8, n: 0, bits: 256 };
 
 function scalarFromWords(words, off, count) {
   let d = 0n;
@@ -43,6 +46,41 @@ self.onmessage = (e) => {
         type: 'result', id, n, bits, wordCount,
         positions: arrays.positions, colors: arrays.colors,
         sizes: arrays.sizes, phases: arrays.phases, words,
+      });
+      state = { words, wordCount, n, bits };
+      return;
+    }
+
+    if (msg.type === 'setModel') {
+      // live-sync: overwrite the population model (validated upstream)
+      model = msg.model;
+      self.postMessage({ type: 'result', id, applied: true });
+      return;
+    }
+
+    if (msg.type === 'reproject') {
+      // live-sync: dynamically re-weight the EXISTING sample points under
+      // the new model — same scalars, observed clustering/wealth shaping
+      if (msg.model) model = msg.model;
+      const words = msg.words || state.words;
+      const wc = msg.wordCount || state.wordCount;
+      const n = msg.n || state.n;
+      const bits = msg.bits || state.bits;
+      if (!words || !n) throw new Error('reproject: no population to re-weight');
+      const scalars = new Array(n);
+      for (let i = 0; i < n; i++) scalars[i] = scalarFromWords(words, i * wc, wc);
+      const arrays = {
+        positions: new Float32Array(n * 3),
+        colors: new Float32Array(n * 3),
+        sizes: new Float32Array(n),
+        phases: new Float32Array(n),
+      };
+      fillRange(arrays, scalars, 0, n, bits, model);
+      state = { words, wordCount: wc, n, bits };
+      self.postMessage({
+        type: 'result', id, n, reprojected: true,
+        positions: arrays.positions, colors: arrays.colors,
+        sizes: arrays.sizes, phases: arrays.phases,
       });
       return;
     }
