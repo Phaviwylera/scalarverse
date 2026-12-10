@@ -193,6 +193,16 @@ const guardBefore = $('signOut').innerHTML;
 $('atfMandate').dispatch('click', { target: { closest: (sel) => (sel === '[data-atf]' ? { dataset: { atf: 'confirm', index: '999' } } : null) } });
 assert($('signOut').innerHTML === guardBefore, 'confirmation without a staged mandate signs nothing');
 
+// 7c3) IROI investigate protocol
+console.log('\n== DOM smoke: IROI investigate protocol');
+$('iroiMass').value = '24';
+await $('iroiBtn').onclick({ currentTarget: $('iroiBtn') });
+assert($('iroiSummary').innerHTML.includes('frontier'), 'IROI summary rendered: ' + $('iroiSummary').textContent.replace(/\s+/g, ' ').slice(0, 90));
+assert($('iroiCandidates').innerHTML.includes('Pareto candidates'), 'Pareto candidates listed');
+assert($('iroiTests').innerHTML.includes('Next tests'), 'next-test prescriptions listed');
+assert($('iroiTests').innerHTML.includes('falsifier'), 'every prescription carries a falsifier');
+assert($('iroiBtn').disabled === false, 'IROI button re-enabled');
+
 // 7d) proof-structure export (the deliverable)
 await $('exportState').onclick({ currentTarget: $('exportState') });
 assert(globalThis.__smoke.downloads.includes('Scalarverse_Proof_Structure.json'), 'proof structure downloaded');

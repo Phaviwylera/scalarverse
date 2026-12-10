@@ -451,6 +451,12 @@ const ui = initUI({
   onExportAll: exportAll,
   onExportReadiness: exportReadiness,
   onExportState: exportProofStructure,
+  onIroi: async (baseMass) => {
+    if (!scalarWords) { ui.toast('Generate a manifold first'); return null; }
+    const res = await callWorker({ type: 'iroi', baseMass, count: 8 });
+    ui.toast('IROI maximized · ' + res.perturbations.prescriptions.length + ' next-test prescriptions');
+    return res;
+  },
   onAtf: async (mass, targeting) => {
     if (!scalarWords) { ui.toast('Generate a manifold first'); return null; }
     atfState = 'THEORY';

@@ -30,6 +30,11 @@ import {
   ATF_THRESHOLDS, ATF_SCHEMA_ID, ATF_STATES, ATF_ACTIONS,
 } from '../src/atf.js';
 import {
+  paretoFrontier, selectFromFrontier, selectParetoCandidates,
+  fitPowerLaw, solveMinimalMass, monotonicity, predictCI,
+  costUnits, generatePerturbations, IROI_SCHEMA_ID, RULE_PARAMS,
+} from '../src/iroi.js';
+import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
   base58checkEncode, base58checkDecode, p2pkhAddressFromPubkey,
@@ -957,6 +962,159 @@ section('worker ATF message (decision engine end-to-end)');
   posts.length = 0;
   handleMessage({ type: 'atf', count: 32, seed: 4, id: 963 }, post);
   assert(posts[0].decision.action === res.decision.action, 'ATF deterministic for the same seed');
+}
+
+// ------------------------------------------- IROI: selector + perturbations
+section('IROI — Pareto frontier selector');
+{
+  // constructed trade-off: A rises, B falls, plus a dominated interior point
+  const pts = [
+    { a: 1, b: 1 }, { a: 2, b: 0.5 }, { a: 4, b: 0.25 }, { a: 0.5, b: 2 },
+    { a: 1, b: 0.4 },           // dominated by (1,1) — must never appear on the frontier
+    { a: 0.2, b: 0.2 },         // dominated
+  ];
+  const f = paretoFrontier(pts);
+  assert(f.indices.length === 4, 'frontier excludes dominated points (got ' + f.indices.length + ')');
+  assert(!f.indices.includes(4) && !f.indices.includes(5), 'dominated points excluded by index');
+  assert(f.indices[0] === 2, 'frontier ordered by descending objective A');
+  assert(f.crowding.get(f.indices[0]) === Infinity, 'frontier endpoints have infinite crowding');
+
+  const chosen = selectFromFrontier(pts, f.indices, 3, f.crowding);
+  assert(chosen.length === 3, 'selector honours the requested count');
+  assert(chosen[0].index === 2, 'selector seeds from the maximal-A point');
+  const idxs = chosen.map((c) => c.index);
+  assert(new Set(idxs).size === 3, 'selector returns distinct candidates');
+  assert(idxs.includes(f.indices[f.indices.length - 1]), 'greedy max-min reaches the opposite end of the frontier');
+
+  // every frontier member is non-dominated by construction
+  let allNonDominated = true;
+  for (const i of f.indices) {
+    for (let j = 0; j < pts.length; j++) {
+      if (i === j) continue;
+      if (pts[j].a >= pts[i].a && pts[j].b >= pts[i].b && (pts[j].a > pts[i].a || pts[j].b > pts[i].b)) allNonDominated = false;
+    }
+  }
+  assert(allNonDominated, 'no frontier member is dominated');
+}
+
+section('IROI — selector over a real manifold');
+{
+  const n = 1200, bits = 256;
+  const model = defaultModel();
+  const positions = new Float32Array(n * 3);
+  const luminosity = new Float32Array(n);
+  const rnd = lcg(31);
+  for (let i = 0; i < n; i++) {
+    const scalar = BigInt(Math.floor(rnd() * 1e15)) + 1n;
+    const p = pointFromScalar(scalar, bits, model);
+    positions[i * 3] = p.x; positions[i * 3 + 1] = p.y; positions[i * 3 + 2] = p.z;
+    luminosity[i] = p.wealth;
+  }
+  const o = computeOmega({ positions, luminosity, bins: 12 });
+  const sel = selectParetoCandidates({ omega: o, positions, model, count: 6 });
+  assert(sel.schema === IROI_SCHEMA_ID, 'selector carries the IROI schema');
+  assert(sel.candidates.length === 6, 'six candidates selected');
+  assert(sel.counts.frontier > 0 && sel.counts.frontier <= n, 'frontier size sane');
+  assert(sel.candidates.every((c) => c.objectives.A_infoYield > 0), 'objective A positive');
+  assert(sel.candidates.every((c) => c.objectives.B_coverage >= 0 && c.objectives.B_coverage <= 1), 'objective B in [0,1]');
+  assert(sel.candidates.every((c) => Number.isFinite(c.a) && Number.isFinite(c.b)), 'no NaN/Inf objectives (depth floor works)');
+  // the selection must span the trade-off, not cluster on one objective
+  const aSpread = Math.max(...sel.candidates.map((c) => c.a)) - Math.min(...sel.candidates.map((c) => c.a));
+  const bSpread = Math.max(...sel.candidates.map((c) => c.b)) - Math.min(...sel.candidates.map((c) => c.b));
+  assert(aSpread > 0 && bSpread > 0, 'selection spans both objectives (A spread ' + aSpread.toFixed(2) + ', B spread ' + bSpread.toFixed(2) + ')');
+  assert(sel.candidates.every((c) => c.rank >= 1), 'candidates ranked');
+  const again = selectParetoCandidates({ omega: o, positions, model, count: 6 });
+  assert(JSON.stringify(again.candidates.map((c) => c.index)) === JSON.stringify(sel.candidates.map((c) => c.index)), 'selector deterministic');
+  let threw = false;
+  try { selectParetoCandidates({ omega: o, model, count: 4 }); } catch (_) { threw = true; }
+  assert(threw, 'selector refuses to score coverage without positions');
+}
+
+section('IROI — power law, minimal mass, cost model');
+{
+  const xs = [1, 2, 4, 8];
+  const ys = xs.map((x) => 0.5 * Math.pow(x, 0.5));
+  const fit = fitPowerLaw(xs, ys);
+  assert(Math.abs(fit.beta - 0.5) < 1e-9, 'exponent recovered (β=0.5)');
+  assert(Math.abs(fit.A - 0.5) < 1e-9, 'coefficient recovered (A=0.5)');
+  assert(Math.abs(fit.r2 - 1) < 1e-9, 'perfect fit → R²=1');
+  assert(solveMinimalMass(fit, 2) === 16, 'm* solves A·m^β = bar');
+  assert(solveMinimalMass({ A: 0, beta: 1 }, 2) === null, 'unusable law → no m*');
+  assert(solveMinimalMass({ A: 1, beta: 0 }, 2) === null, 'flat law cannot reach the bar');
+  assert(monotonicity([1, 2, 3, 4]) === 1, 'monotone ladder detected');
+  assert(monotonicity([3, 1, 2]) === 0.5, 'non-monotone ladder measured');
+  assert(monotonicity([5]) === 0, 'single point has no monotonicity');
+  // CI prediction model
+  const same = predictCI(0.99, 1000, 1000);
+  assert(Math.abs(same - 0.99) < 1e-12, 'no extra samples → no CI change');
+  const doubled = predictCI(0.99, 1000, 2000);
+  assert(doubled > 0.99 && doubled < 0.995, 'doubling n_eff moves CI toward 1 as 1−√2·(1−CI)');
+  assert(Math.abs(doubled - (1 - 0.01 * Math.SQRT1_2)) < 1e-12, 'CI closed form exact');
+  // cost is ordinal but consistent
+  assert(costUnits({ n: 1000 }) < costUnits({ n: 2000 }), 'cost rises with n');
+  assert(costUnits({ n: 1000, mass: 10 }) < costUnits({ n: 1000, mass: 20 }), 'cost rises with mass');
+  assert(costUnits({ n: 1000, bins: 24 }) < costUnits({ n: 1000, bins: 48 }), 'cost rises with grid size');
+}
+
+section('IROI — minimal perturbation hypothesis generation');
+{
+  const n = 1000, bits = 256;
+  const model = defaultModel();
+  const positions = new Float32Array(n * 3);
+  const luminosity = new Float32Array(n);
+  const rnd = lcg(77);
+  for (let i = 0; i < n; i++) {
+    const scalar = BigInt(Math.floor(rnd() * 1e15)) + 1n;
+    const p = pointFromScalar(scalar, bits, model);
+    positions[i * 3] = p.x; positions[i * 3 + 1] = p.y; positions[i * 3 + 2] = p.z;
+    luminosity[i] = p.wealth;
+  }
+  const res = generatePerturbations({ positions, luminosity, bits, model, n, baseMass: 40, seed: 5 });
+  assert(res.schema === IROI_SCHEMA_ID && res.verdict === 'investigate', 'perturbation set targets the INVESTIGATE mandate');
+  assert(res.prescriptions.length >= 4, 'multiple prescriptions emitted');
+  assert(res.ladder.length >= 2, 'resolution ladder measured');
+  assert(res.powerLaw.n === res.ladder.length, 'law fitted on the ladder');
+  assert(res.prescriptions.every((p) => p.rank >= 1), 'prescriptions ranked');
+  assert(res.prescriptions.every((p) => p.falsifier && p.falsifier.length > 10), 'every prescription is falsifiable');
+  assert(res.prescriptions.every((p) => p.status === 'untested'), 'nothing is pre-marked as verified');
+  assert(res.prescriptions.every((p) => p.cost.relative > 0), 'costs reported');
+  assert(res.prescriptions.every((p) => p.iroiCI >= 0), 'IROI non-negative');
+  // ranking: robustness prescriptions always trail the purchases
+  const classes = res.prescriptions.map((p) => p.class);
+  const firstRobust = classes.indexOf('robustness');
+  assert(firstRobust === -1 || firstRobust >= classes.length - 2, 'robustness checks ranked last, never first');
+  // the goalpost guard
+  assert(res.excluded.params.includes('sensitivity'), 'decision-rule params excluded from perturbation');
+  for (const p of res.prescriptions) {
+    assert(!RULE_PARAMS.includes(p.perturbation.param), 'no prescription perturbs a rule parameter (' + p.perturbation.param + ')');
+  }
+  // unreliable law must suppress m* and prescribe calibration instead
+  if (!res.powerLaw.reliable) {
+    assert(res.powerLaw.minimalMass === null, 'unreliable law withholds m*');
+    assert(res.prescriptions.some((p) => p.id === 'P0'), 'calibration prescription emitted when the law is unsound');
+    assert(!res.prescriptions.some((p) => p.id === 'P1'), 'no m* prescription is invented from an unsound law');
+  } else {
+    assert(res.powerLaw.minimalMass > 0, 'reliable law yields a minimal mass');
+  }
+  assert(res.powerLaw.monotonicity >= 0 && res.powerLaw.monotonicity <= 1, 'monotonicity reported');
+  let threw = false;
+  try { generatePerturbations({ positions, luminosity, bits, model, n: 0 }); } catch (_) { threw = true; }
+  assert(threw, 'perturbation search refuses an empty population');
+}
+
+section('worker IROI message (investigate protocol end-to-end)');
+{
+  const posts = [];
+  const post = (m) => posts.push(m);
+  const { handleMessage } = await import('../src/worker-core.js');
+  handleMessage({ type: 'generate', n: 1000, bits: 256, id: 971 }, post);
+  posts.length = 0;
+  handleMessage({ type: 'iroi', baseMass: 32, count: 6, seed: 9, id: 972 }, post);
+  const res = posts[0];
+  assert(res.type === 'result' && res.selection && res.perturbations, 'iroi message returns both action sets');
+  assert(res.selection.candidates.length === 6, 'worker selection honours count');
+  assert(res.perturbations.prescriptions.length > 0, 'worker emits prescriptions');
+  assert(res.perturbations.prescriptions[0].rank === 1, 'worker output is ranked');
 }
 
 // ---------------------------------------------------------------- benchmark

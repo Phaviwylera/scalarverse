@@ -21,6 +21,7 @@ import { pointFromScalar, defaultModel } from './keyspace.js';
 import { randomScalars } from './population.js';
 import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS } from './mse.js';
 import { evaluateATF, ATF_SCHEMA_ID, ATF_THRESHOLDS, assertTransition, commitSequence } from './atf.js';
+import { selectParetoCandidates, generatePerturbations } from './iroi.js';
 
 const argv = process.argv.slice(2);
 const arg = (name, dflt) => {
@@ -125,6 +126,27 @@ if (decision.mandate && decision.action === 'COMMIT') {
   console.log(`  purpose: ${decision.mandate.purpose}`);
 } else {
   console.log('\n[MONITORING] passive — no mandate, no acquisition scheduled by this run.');
+}
+
+if (flag('iroi')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[IROI] Pareto frontier selector');
+  const sel = selectParetoCandidates({ omega, positions, model, count: 8 });
+  console.log(`  evaluated ${sel.counts.evaluated} · frontier ${sel.counts.frontier} · selected ${sel.counts.selected}`);
+  for (const c of sel.candidates) {
+    console.log(`  #${c.rank} idx ${String(c.index).padStart(6)}  A(infoYield) ${c.objectives.A_infoYield.toFixed(2)}  B(coverage) ${c.objectives.B_coverage.toFixed(3)}  H ${c.entropy.toFixed(2)}  LI ${c.locality.toFixed(3)}  dV ${c.distanceToVoid.toFixed(2)}`);
+  }
+
+  console.log('\n[IROI] Minimal perturbation hypotheses');
+  const pert = generatePerturbations({ positions, luminosity, bits, model, n, baseMass: mass, seed });
+  console.log(`  power law: resolution = ${pert.powerLaw.A.toExponential(3)}·m^${pert.powerLaw.beta.toFixed(3)}  R²=${pert.powerLaw.r2.toFixed(3)}  monotone=${pert.powerLaw.monotonicity === 1}  m*=${pert.powerLaw.minimalMass ?? 'withheld'}`);
+  console.log('  ' + pert.powerLaw.note);
+  for (const p of pert.prescriptions) {
+    console.log(`  #${p.rank} ${p.id} [${p.class}] ${p.perturbation.param}: ${JSON.stringify(p.perturbation.from)} → ${JSON.stringify(p.perturbation.to)}`);
+    console.log(`      ΔCI ${p.deltaCI.toExponential(2)} · Δres ${p.deltaRes.toFixed(3)} · cost ${p.cost.relative}× · IROI(CI) ${p.iroiCI.toExponential(2)}${p.pareto ? ' · ★pareto' : ''}`);
+    console.log(`      falsifier: ${p.falsifier}`);
+  }
+  console.log('\n  excluded (moving the goalposts, not the evidence): ' + pert.excluded.params.join(', '));
 }
 
 if (flag('json')) {

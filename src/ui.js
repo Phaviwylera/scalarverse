@@ -202,6 +202,25 @@ export function initUI(handlers) {
     }
   });
 
+  // --- IROI (investigate protocol) -------------------------------------
+  $('iroiBtn').onclick = async (e) => {
+    const raw = $('iroiMass').value.replace(/[,_\s]/g, '');
+    const mass = /^\d+$/.test(raw) ? Math.max(1, Math.min(2000, Number(raw))) : 100;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = '⟳ Optimizing…';
+    $('iroiSummary').textContent = 'Selecting frontier, measuring the resolution ladder…';
+    try {
+      const res = await handlers.onIroi(mass);
+      if (res) api.showIroi(res);
+    } catch (err) {
+      console.error(err);
+      toast('IROI failed: ' + (err && err.message || err));
+    }
+    btn.disabled = false;
+    btn.textContent = 'Maximize IROI';
+  };
+
   // --- proof structure export ------------------------------------------
   $('exportState').onclick = async (e) => {
     const btn = e.currentTarget;
@@ -447,6 +466,28 @@ export function initUI(handlers) {
         row('power φ', (100 * res.power).toFixed(2) + '%') +
         row('boundary share not reproduced', (100 * res.nullFraction).toFixed(1) + '%') +
         `<div class="coord">Ω̄ baseline ${res.baseline.Omega.toFixed(5)} · injected ${res.gapfill.injected} probes (${res.gapfill.attempted} candidates) · ${res.baseline.subsampled ? 'subsampled to ' + formatGrouped(BigInt(res.baseline.samplePoints)) : formatGrouped(BigInt(res.baseline.samplePoints)) + ' points'} · seed ${res.seed}</div>`;
+    },
+    showIroi(res) {
+      const sel = res.selection, pert = res.perturbations;
+      $('iroiSummary').innerHTML =
+        `frontier <b>${sel.counts.frontier}</b> of ${formatGrouped(BigInt(sel.counts.evaluated))} · selected ${sel.counts.selected}` +
+        `<br>power law R²=${pert.powerLaw.r2.toFixed(3)} · m* = <b>${pert.powerLaw.minimalMass ?? 'withheld'}</b>` +
+        (pert.powerLaw.reliable ? '' : ' <span style="color:#ffb86b">(non-monotone: calibration prescribed)</span>');
+      $('iroiCandidates').innerHTML = '<div class="coord" style="margin-top:7px">Pareto candidates</div>' +
+        sel.candidates.map((c) => `
+          <div class="sigrow" style="cursor:default" data-index="${c.index}">
+            <span class="sigrank">#${c.rank}</span>
+            <span class="sigidx">idx ${formatGrouped(BigInt(c.index))}</span>
+            <span class="sigscore">A ${c.objectives.A_infoYield.toFixed(1)} · B ${c.objectives.B_coverage.toFixed(2)}</span>
+          </div>`).join('');
+      $('iroiTests').innerHTML = '<div class="coord" style="margin-top:9px">Next tests · ranked by IROI</div>' +
+        pert.prescriptions.map((p) => `
+          <div class="auditrow" style="border-top:1px solid #152b47;padding-top:6px">
+            <b style="color:#7ee7ff">#${p.rank} ${p.id}</b> <span class="coord">[${p.class}]</span>
+            ${p.perturbation.param}: <code>${JSON.stringify(p.perturbation.from)}</code> → <code>${JSON.stringify(p.perturbation.to)}</code>
+            <div class="coord">ΔCI ${p.deltaCI.toExponential(2)} · Δres ${p.deltaRes.toFixed(3)} · cost ${p.cost.relative}×${p.pareto ? ' · ★pareto' : ''}</div>
+            <div class="coord">falsifier: ${p.falsifier}</div>
+          </div>`).join('');
     },
     showDecision(decision) {
       const el = $('atfAction');
