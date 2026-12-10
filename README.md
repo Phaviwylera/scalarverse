@@ -505,6 +505,50 @@ computation still runs; the framing does not. Its declared non-use is hoisted
 above **every** return path, including the sample-free one, because a window
 without its non-use is a window someone will use.
 
+## The one sentence — SCT, NS, EC
+
+Strip the architecture and this is what is left:
+
+> **This system does not claim to know what is true; it claims that every statement
+> it produces arrives with the structure that generated it, the limit of what it may
+> mean, and the name of who must answer for it — and on that basis it offers a
+> warranty with stated exclusions, never a promise without one.**
+
+Fifty-seven words, and **no internal name appears in it** — which is a test, not a
+style note. If the claim needs `KGS` or `FTX` to be stated, it is a claim about an
+architecture rather than about the world, and the outsider cannot check it.
+
+[`docs/SCT.md`](docs/SCT.md) carries three things, because each is the other's
+limit. A thesis with no negative space is a slogan; a negative space with no exit
+condition is an invitation to refine until the foundation moves.
+
+**The Negative Space — the un-warrantyable, stated causally.** Not *"we have not
+measured X"* but *"no measurement of this kind can identify X"*:
+
+| Rung | Cannot identify | Why unkeepable |
+|---|---|---|
+| counterfactual | the effect of an action | promises a claim about an unobserved world |
+| reflexivity | the effect of the reading | promises the act of reading has no effect — a promise about the reader |
+| attribution | which decision produced which outcome | the system never observed the advice being taken |
+| mechanism | why the co-variation exists | explanations are underdetermined by the statistic |
+| individual | what happens to any one holder | promises a finding about real funds, refused since E08 |
+
+These are not **hard** to keep. They are **unkeepable**, and the distinction is the
+section. The boundary is also runnable: `outsideWarranty()` screens a statement
+against 24 causal markers, so *"the window will cause a rise in flows"* is flagged
+outside while *"the window covers 82% of the sample"* passes.
+
+**The Exit Condition — saturated, and measured.** Five axioms may not be refined
+(the aggregate boundary, the audit conjunction, the permutation null, the intent
+gate, the bounding-edge rule), because changing one *re-prices the archive* rather
+than moving a parameter: an average instead of a minimum retroactively re-scores
+every trust score ever issued. Eight criteria decide when to stop, and all eight
+are checkable against the live modules — **8/8 met**.
+
+```bash
+node src/atf-cli.js --sct    # the sentence, the ladder, the criteria, and the boundary applied
+```
+
 ## What the product is — VSL, SNS and TCA
 
 The product is not the window. It is the **claim that the process which produced
@@ -976,6 +1020,7 @@ src/dam.js              authority matrix: tiers, dispositions, veto, deadlocks
 src/flip.js             calibration registry, replay, ratification, revision chain
 src/vsl.js              value claims with falsifiers + the two-paragraph narrative
 src/tca.js              service tiers, breach kinds, and delivery assessment
+src/sct.js              the foundational assertion, the negative space, the exit condition
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -1022,6 +1067,7 @@ docs/DAM.md             the authority matrix: who may act, and what they owe bac
 docs/FLIP.md            the protocol by which governance revises a parameter
 docs/VSL.md             the three claims, their falsifiers, and the sales narrative
 docs/TCA.md             the service contract: tiers, exclusions, remedies
+docs/SCT.md             the one sentence, the negative space, the exit condition
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate

@@ -116,6 +116,11 @@ import {
   TCA_STRUCTURAL_RULE, TCA_SCHEMA_ID,
 } from '../src/tca.js';
 import {
+  buildSCT, sctBrief, verifyThesis, verifyNegativeSpace, verifyEC, assessRefinement,
+  assessSaturation, outsideWarranty, CORE_THESIS, NEGATIVE_SPACE, EC_CRITERIA, FOUNDATION,
+  EC_DEFAULTS, INTERNAL_NAMES, CAUSAL_MARKERS, SCT_SCHEMA_ID,
+} from '../src/sct.js';
+import {
   sensitivityMap, tighten, targetWindow, runTSW, checkIntent,
   SA_DRIVERS, REFUSED_INTENTS, TSW_SCHEMA_ID, TSW_DEFAULTS,
 } from '../src/tsw.js';
@@ -4415,6 +4420,206 @@ section('VSL, SNS and TCA — the committed artefacts are the ones the code veri
   assert(verifyTCA(tcaDisk).length === 0, 'and it verifies');
   assert(contractBrief(tcaDisk).includes('bound is not for sale') || contractBrief(tcaDisk).includes('never changes what the system will do'),
     'the brief prints the structural rule');
+}
+
+
+// ------------- The foundational assertion: one sentence, no vocabulary
+section('SCT — the thesis is one sentence, self-contained, and refuses before it offers');
+{
+  const t = CORE_THESIS;
+  assert(t.schema === SCT_SCHEMA_ID, 'it declares its schema');
+  assert(verifyThesis(t).length === 0, 'the thesis verifies clean: ' + (verifyThesis(t)[0] || 'ok'));
+
+  const s = t.sentence;
+  const words = s.trim().split(/\s+/).length;
+  assert(/[.?!]$/.test(s.trim()), 'it is a sentence');
+  assert(!/[.?!]\s/.test(s.trim().slice(0, -1)), 'and exactly one — a second sentence is a position paper');
+  assert(words >= 35 && words <= 70, 'it is brief enough to be repeated from memory (' + words + ' words)');
+
+  // SELF-CONTAINED: no internal name. This is the check that makes "an outsider
+  // can hold it" a test rather than a hope.
+  for (const name of INTERNAL_NAMES) {
+    const re = new RegExp(`(^|[^A-Za-z])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^A-Za-z]|$)`, 'i');
+    assert(!re.test(s), 'the sentence does not contain the internal name "' + name + '"');
+  }
+
+  // It carries all three mechanisms the brief names, in plain words.
+  const layers = new Set(t.carries.map((c) => c.layer));
+  assert(layers.has('KGS') && layers.has('TCA') && layers.has('VSL'), 'it carries provenance, conditional commitment, and warranty-over-guarantee');
+  for (const c of t.carries) assert(s.includes(c.phrase), c.role + ' is carried by the phrase "' + c.phrase + '"');
+
+  // THE REFUSAL, stated first, is what makes the offer checkable.
+  assert(/^This system does not claim/.test(s), 'it refuses before it offers');
+  assert(/warranty/.test(s) && /never a promise/.test(s), 'and it offers a warranty, not a promise');
+  for (const bad of ['guarantee', 'risk-free', 'always accurate']) assert(!s.toLowerCase().includes(bad), 'without using "' + bad + '"');
+  assert(t.doesNotClaim.split(/\s+/).length >= 12, 'the thesis states its own limit');
+}
+
+section('SCT — the thesis rejects the ways a synthesis becomes a slogan');
+{
+  const clean = () => structuredClone(CORE_THESIS);
+  const errs = (t) => verifyThesis(t);
+
+  // Two sentences.
+  const two = clean();
+  two.sentence = two.sentence.replace(' — and on that basis', '. On that basis');
+  assert(errs(two).some((e) => /one sentence/.test(e)), 'two sentences are rejected');
+
+  // Leaking the vocabulary.
+  const leaks = clean();
+  leaks.sentence = leaks.sentence.replace('the structure that generated it', 'the KGS graph');
+  assert(errs(leaks).some((e) => /internal name "KGS"/.test(e)), 'an internal name in the sentence is rejected — an outsider cannot check it');
+
+  // Too long to remember.
+  const essay = clean();
+  essay.sentence = essay.sentence.replace('it claims that', 'it claims, in a manner consistent with the full apparatus of provenance, taxonomy, routing, revision and contract described elsewhere in this repository, that');
+  assert(errs(essay).some((e) => /too long/.test(e)), 'a sentence too long to repeat is rejected');
+
+  // A promise without an exclusion.
+  const promise = clean();
+  promise.sentence = 'This system delivers a guaranteed result you can rely on and it will always be accurate about the data it measures and the people who act on it.';
+  const pe = errs(promise);
+  assert(pe.some((e) => /refusal/.test(e)), 'an assertion with no refusal is rejected');
+  assert(pe.some((e) => /cannot honour/.test(e)), 'and one using a forbidden word is rejected');
+
+  // A clause that is declared but not actually in the sentence.
+  const phantom = clean();
+  phantom.carries = phantom.carries.map((c) => (c.layer === 'VSL' ? { ...c, phrase: 'a money-back guarantee' } : c));
+  assert(errs(phantom).some((e) => /which is not in the sentence/.test(e)), 'a declared clause that is not in the sentence is caught');
+
+  // A layer silently dropped.
+  const dropped = clean();
+  dropped.carries = dropped.carries.filter((c) => c.layer !== 'TCA');
+  assert(errs(dropped).some((e) => /carries nothing from TCA/.test(e)), 'dropping a mechanism is caught');
+}
+
+// ------------- The negative space: causal, not coverage
+section('NS — the un-warrantyable is stated causally, rung by rung');
+{
+  assert(verifyNegativeSpace().length === 0, 'the negative space verifies clean: ' + (verifyNegativeSpace()[0] || 'ok'));
+  const rungs = NEGATIVE_SPACE.map((n) => n.rung);
+  for (const r of ['counterfactual', 'reflexivity', 'attribution', 'mechanism', 'individual']) {
+    assert(rungs.includes(r), 'the "' + r + '" rung is present');
+  }
+
+  for (const n of NEGATIVE_SPACE) {
+    assert(/^(the|which|what) /i.test(n.causalQuantity), n.id + ' names a causal quantity, not a data gap');
+    assert(n.wouldRequire.split(/\s+/).length > 5, n.id + ' states what would be required');
+    assert(n.warrantyCannotCover.split(/\s+/).length > 20, n.id + ' states why the promise is unkeepable');
+    assert(n.language.length > 0, n.id + ' names language that would breach it');
+  }
+
+  // The distinction the brief asks for: causality, not data. A rung that reads
+  // as "we lack the data" is rejected.
+  const dataGap = structuredClone(NEGATIVE_SPACE);
+  dataGap[0].cannot = 'It cannot identify the effect because we do not have enough data from a larger sample.';
+  assert(verifyNegativeSpace(dataGap).some((e) => /data limitation, not a causal one/.test(e)),
+    'a data limitation dressed as a causal one is rejected');
+
+  // A missing rung makes the ladder incomplete.
+  const missing = structuredClone(NEGATIVE_SPACE).filter((n) => n.rung !== 'reflexivity');
+  assert(verifyNegativeSpace(missing).some((e) => /"reflexivity" rung is missing/.test(e)), 'a missing rung is caught');
+
+  // The boundary is RUNNABLE, not announced.
+  const inside = outsideWarranty('The window covers 82% of the generated sample and its interval width is 0.62.');
+  assert(inside.outside === false, 'a measurement statement is inside the warranty');
+  const outside = outsideWarranty('Acting on the window will cause a 3% rise in flows.');
+  assert(outside.outside === true && outside.markers.length > 0, 'a causal statement is outside it');
+  assert(/will cause/.test(outside.markers.join()), 'and the marker that put it outside is named');
+  const attribution = outsideWarranty('The result was attributable to the window we recommended.');
+  assert(attribution.outside === true, 'an attribution claim is outside it too');
+  assert(CAUSAL_MARKERS.length >= 20, 'the screened marker set is wide enough to be a boundary (' + CAUSAL_MARKERS.length + ')');
+}
+
+// ------------- The exit condition: saturation, measurable
+section('EC — saturation is a list of checks, not a feeling');
+{
+  assert(verifyEC().length === 0, 'the exit condition verifies clean: ' + (verifyEC()[0] || 'ok'));
+  assert(EC_CRITERIA.length >= 6, 'at least six measurable criteria (' + EC_CRITERIA.length + ')');
+  for (const c of EC_CRITERIA) {
+    assert(typeof c.check === 'function', c.id + ' is measurable');
+    const r = c.check();
+    assert(typeof r.met === 'boolean' && r.detail, c.id + ' returns a verdict and its evidence');
+  }
+
+  const sat = assessSaturation();
+  assert(sat.total === EC_CRITERIA.length, 'saturation is assessed over every criterion');
+  assert(sat.saturated === true, 'the system is saturated as it stands: ' + sat.standing);
+  assert(sat.criteria.every((c) => c.met), 'every criterion is met');
+
+  // THE FOUNDATION. Each axiom must say why changing it is UNBOUNDED, not expensive.
+  assert(FOUNDATION.length >= 4, 'the axiomatic set is enumerated (' + FOUNDATION.length + ')');
+  for (const a of FOUNDATION) {
+    assert(/retroactive|re-interpret|past findings|never meant/i.test(a.whyUnbounded),
+      a.id + ' states why changing it re-interprets the archive');
+  }
+  // ...and the refusal surface must be represented in it.
+  for (const needle of ['validateObservation', 'permutation null', 'checkIntent', 'audit minimum rule']) {
+    assert(FOUNDATION.some((a) => a.axiom.includes(needle)), 'the foundation protects ' + needle);
+  }
+
+  // The three verdicts, and the third is the point.
+  const housekeeping = assessRefinement({ gain: 0.005 });
+  assert(housekeeping.verdict === 'SATURATED' && housekeeping.refine === false, 'a gain below the floor is saturated, not urgent');
+  const real = assessRefinement({ gain: 0.08 });
+  assert(real.verdict === 'REFINE' && real.refine === true, 'a gain above the floor at the edges is refinable');
+  const tamper = assessRefinement({ gain: 0.95, touchesFoundation: true });
+  assert(tamper.verdict === 'TAMPERING' && tamper.refine === false, 'a change to an axiom is tampering regardless of its gain');
+  assert(/not the relevant quantity/.test(tamper.because), 'and the verdict says why the gain does not matter');
+  assert(/Retroactive/.test(tamper.theCost), 'and prices the cost at the archive');
+
+  // Distance to the foundation is enough on its own — a caller need not self-report.
+  const near = assessRefinement({ gain: 0.9, foundationDistance: 0 });
+  assert(near.verdict === 'TAMPERING', 'proximity to an axiom is sufficient, not a declaration from the caller');
+
+  // A refinement floor is a declared number, not a mood.
+  assert(typeof EC_DEFAULTS.refinementFloor === 'number' && EC_DEFAULTS.refinementFloor > 0, 'the refinement floor is explicit');
+  assert(assessRefinement({ gain: EC_DEFAULTS.refinementFloor + 0.001 }).verdict === 'REFINE', 'the floor is where the verdict flips');
+  assert(assessRefinement({ gain: EC_DEFAULTS.refinementFloor - 0.001 }).verdict === 'SATURATED', 'on both sides of the same number');
+}
+
+section('EC — the verifier rejects an exit condition that cannot be reached or checked');
+{
+  const bad = EC_CRITERIA.slice(0, 4).map((c) => ({ ...c }));
+  assert(verifyEC({ criteria: bad }).some((e) => /fewer than six/.test(e)), 'too few criteria is rejected');
+
+  // structuredClone cannot copy functions; the criteria are rebuilt shallowly.
+  const cloneCriteria = () => EC_CRITERIA.map((c) => ({ ...c }));
+  const noCheck = cloneCriteria();
+  noCheck[0].check = 'always met';
+  assert(verifyEC({ criteria: noCheck }).some((e) => /cannot be evaluated/.test(e)), 'a criterion with no check is a slogan');
+
+  const throws = cloneCriteria();
+  throws[1].check = () => { throw new Error('boom'); };
+  assert(verifyEC({ criteria: throws }).some((e) => /check threw/.test(e)), 'a criterion that throws is caught rather than passing silently');
+
+  const noDetail = cloneCriteria();
+  noDetail[2].check = () => ({ met: true });
+  assert(verifyEC({ criteria: noDetail }).some((e) => /no detail/.test(e)), 'a verdict with no evidence is unarguable');
+
+  const thinFoundation = structuredClone(FOUNDATION).slice(0, 2);
+  assert(verifyEC({ foundation: thinFoundation }).some((e) => /fewer than four axioms/.test(e)), 'an under-specified foundation is rejected');
+
+  const unexplained = structuredClone(FOUNDATION);
+  unexplained[0].whyUnbounded = 'It would be expensive to change.';
+  assert(verifyEC({ foundation: unexplained }).some((e) => /unbounded rather than merely costly/.test(e)), 'an axiom justified by cost rather than by re-interpretation is rejected');
+
+  const missingAxiom = structuredClone(FOUNDATION).filter((a) => !a.axiom.includes('checkIntent'));
+  assert(verifyEC({ foundation: missingAxiom }).some((e) => /smaller than the refusal surface/.test(e)), 'a foundation smaller than the refusal surface is caught');
+}
+
+section('SCT — the committed record is the synthesis the code produces');
+{
+  const disk = JSON.parse(readFileSync(new URL('../examples/sct.json', import.meta.url), 'utf8'));
+  assert(disk.schema === SCT_SCHEMA_ID, 'examples/sct.json is the synthesis');
+  assert(disk.thesis.sentence === CORE_THESIS.sentence, 'its sentence is the one the code carries');
+  assert(verifyThesis(disk.thesis).length === 0, 'and it verifies');
+  assert(disk.negativeSpace.length === NEGATIVE_SPACE.length, 'it carries every rung of the negative space');
+  assert(verifyNegativeSpace(disk.negativeSpace).length === 0, 'which verifies as causally stated');
+  assert(disk.exit.saturation.saturated === true, 'it records the system as saturated against its own criteria');
+  assert(disk.exit.criteria.length === EC_CRITERIA.length, 'with every criterion');
+  assert(disk.exit.foundation.length === FOUNDATION.length, 'and the whole axiomatic set');
+  assert(disk.counts.thesisWords === CORE_THESIS.sentence.trim().split(/\s+/).length, 'its own word count is honest');
 }
 
 
