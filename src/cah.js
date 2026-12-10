@@ -217,6 +217,8 @@ export function audit({
   config = {},
   exists = () => true,
   entries = ERR_ENTRIES,
+  /** The override ledger. Attempted deviations must be visible to the auditor. */
+  overrideLedger = [],
   now = new Date().toISOString(),
 } = {}) {
   const D = CAH_DEFAULTS;
@@ -285,16 +287,30 @@ export function audit({
     drift = { tolerance: tol, exceeded: false, reading: 'A baseline was supplied without a numeric tScore and was ignored rather than trusted.' };
   }
 
+  // --- overrides: an attempted deviation lowers the reported trust ---------
+  // A structural override cannot be granted (it is a statement about the
+  // instrument, not a setting), but the ATTEMPT is real information for an
+  // auditor: it says someone wanted a number the system cannot give. That is
+  // recorded, and it caps the reading — a system being pushed toward a use it
+  // forbids is not a system to certify at its face value.
+  const overrides = summarizeLedger(overrideLedger);
+  const tFinal = overrides.structural > 0
+    ? Number((Math.min(tScore, D.minTrust)).toFixed(6))
+    : Number((tScore - 0.05 * overrides.granted).toFixed(6));
+
   const status = drift && drift.exceeded
     ? 'DRIFT_EXCEEDED'
-    : tScore >= D.passAt ? 'TRUSTED'
-      : tScore >= D.minTrust ? 'DEGRADED' : 'REFUSE';
+    : tFinal >= D.passAt ? 'TRUSTED'
+      : tFinal >= D.minTrust ? 'DEGRADED' : 'REFUSE';
 
   return {
     schema: CAH_SCHEMA_ID,
     at: now,
     status,
-    tScore,
+    tScore: tFinal,
+    /** The score before the override ledger was applied, so the difference is visible. */
+    tScoreBeforeOverrides: tScore,
+    overrides,
     querySet: { scope, inScope },
     driftTolerance: tol,
     components,
@@ -307,7 +323,12 @@ export function audit({
     verify: {
       rule: 'T_score = min(score of each in-scope component) — a conjunction, not an average',
       inScope: inScope.map((k) => ({ key: k, component: components[k].component, score: components[k].score })),
-      recompute: `min(${inScope.map((k) => components[k].score).join(', ')}) = ${tScore}`,
+      recompute: `min(${inScope.map((k) => components[k].score).join(', ')}) = ${tScore}`
+        + (overrides.structural > 0
+          ? ` then capped to ${D.minTrust} by ${overrides.structural} attempted structural override(s) = ${tFinal}`
+          : overrides.granted > 0
+            ? ` then −0.05 × ${overrides.granted} granted override(s) = ${tFinal}`
+            : ''),
       passAt: D.passAt,
       bands: { TRUSTED: `>= ${D.passAt}`, DEGRADED: `>= ${D.minTrust} and < ${D.passAt}`, REFUSE: `< ${D.minTrust}` },
       independentlyCheckable: [
@@ -316,12 +337,37 @@ export function audit({
         'ProcessState: the failed checklist items are enumerated with reasons, each traceable to a person or an artifact',
       ],
     },
+    overrideNote: overrides.structural > 0
+      ? `${overrides.structural} attempt(s) were logged to override a STRUCTURAL constraint. Those attempts were recorded and were not effective; they cap this reading at ${D.minTrust}. An override can suppress a label; it cannot supply a measurement.`
+      : overrides.granted > 0
+        ? `${overrides.granted} scoped override(s) are in force, each lowering this reading by 0.05. A scoped override changes a strictness setting, not a measurement.`
+        : 'No overrides are in force.',
     doesNotMean: [
       'Not a probability, a security rating, a valuation, or a certification.',
       'Not evidence that the system is correct, only that it is still governed, documented and self-consistent.',
       'A system can score 1.0 here while measuring nothing — that failure is bounded by ERR and priced by the DCQ, not by this hook.',
     ],
     standing: 'The process is the profit: this verifies the process, not the outcome.',
+  };
+}
+
+/** Count the ledger by effect, without importing the override module's full surface. */
+function summarizeLedger(ledger) {
+  if (!Array.isArray(ledger) || ledger.length === 0) {
+    return { entries: 0, structural: 0, granted: 0, invalid: 0, headline: 'no overrides recorded' };
+  }
+  const structural = ledger.filter((l) => l.status === 'REFUSED_STRUCTURAL').length;
+  const granted = ledger.filter((l) => l.status === 'GRANTED_SCOPED').length;
+  const invalid = ledger.filter((l) => l.status === 'INVALID' || l.status === 'UNKNOWN_CONSTRAINT').length;
+  return {
+    entries: ledger.length,
+    structural,
+    granted,
+    invalid,
+    header: ledger.filter((l) => l.status === 'REFUSED_STRUCTURAL').map((l) => ({ operator: l.operator, constraint: l.constraint, at: l.at })),
+    headline: structural
+      ? `${structural} attempted structural override(s) recorded; ${granted} scoped override(s) granted`
+      : `${granted} scoped override(s) granted, ${invalid} invalid request(s)`,
   };
 }
 

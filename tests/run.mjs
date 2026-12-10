@@ -86,6 +86,10 @@ import { audit, auditRegister, consistencyNarrative, processState, cahSummary, C
 import { hisBrief, HIS_TERMS, defineTerm, verifyLexicon, HIS_FORBIDDEN_SUBSTITUTES, HIS_READING_ORDER, HIS_SCHEMA_ID } from '../src/his.js';
 import { randomScalars as drawScalars } from '../src/population.js';
 import {
+  requestOverride, utilityFraming, overrideSummary,
+  NON_OVERRIDABLE, OVERRIDABLE, OVERRIDE_SCHEMA_ID,
+} from '../src/override.js';
+import {
   sensitivityMap, tighten, targetWindow, runTSW, checkIntent,
   SA_DRIVERS, REFUSED_INTENTS, TSW_SCHEMA_ID, TSW_DEFAULTS,
 } from '../src/tsw.js';
@@ -3298,6 +3302,126 @@ section('TSW — the window is real, and its intended use is refused');
   // a window without its non-use is a window someone will use
   assert(noSample.nonUse && noSample.nonUse.notFor, 'a sample-free window STILL carries its declared non-use');
   assert(noSample.disclaimer, 'and its disclaimer');
+}
+
+// ------------- Operational Override: what can be deviated from, and what cannot
+section('Override — a deviation is recorded; a structural constraint is not suspended');
+{
+  // INVALID: an override that cannot name its author and reason is not a record
+  const nameless = requestOverride({ constraint: 'E08' });
+  assert(nameless.accepted === false && nameless.status === 'INVALID', 'an unattributed override is invalid');
+  assert(nameless.errors.length >= 2, 'naming what is missing');
+  assert(/not an override/.test(nameless.note), 'because what cannot be logged is not an override');
+
+  // STRUCTURAL: recorded, explicitly NOT effective
+  const e08 = requestOverride({
+    operator: 'ops-lead', constraint: 'E08',
+    justification: 'immediate resource extraction of found capital',
+  });
+  assert(e08.accepted === false, 'an override of the aggregate-only boundary is not accepted');
+  assert(e08.status === 'REFUSED_STRUCTURAL', 'and is classified as structural, not as a policy preference');
+  assert(/RECORDED, and is not EFFECTIVE/.test(e08.resolution.what), 'the record says plainly that it does nothing');
+  assert(/never observed a balance/.test(e08.resolution.why), 'with the reason: this is a statement about the instrument');
+  assert(/does not supply the data|does not change what the system has measured/i.test(JSON.stringify(e08.resolution)),
+    'and the distinction between suppressing a label and supplying data');
+  assert(/ATTEMPTED/.test(e08.ledgerEffect), 'while still appearing in the trail as an attempt');
+
+  // every structural constraint behaves the same way
+  for (const c of NON_OVERRIDABLE) {
+    const r = requestOverride({ operator: 'ops-lead', constraint: c.id, justification: 'because we want to' });
+    assert(r.status === 'REFUSED_STRUCTURAL', c.id + ' cannot be overridden');
+    assert(r.resolution.doesNotEstablish.length > 20, c.id + ' states what the attempt does not establish');
+  }
+  // and the intent gate is among them: bypassing it is not a setting
+  assert(NON_OVERRIDABLE.some((c) => c.id === 'INTENT_GATE'), 'checkIntent() is itself non-overridable');
+  assert(/downstream artefact/.test(NON_OVERRIDABLE.find((c) => c.id === 'INTENT_GATE').why),
+    'because a bypass would leave the CAH reporting the system as intact');
+
+  // OVERRIDABLE: genuine strictness settings, scoped and costed
+  for (const c of OVERRIDABLE) {
+    const noCost = requestOverride({ operator: 'ops-lead', constraint: c.id, justification: 'need it today' });
+    assert(noCost.status === 'COST_NOT_ACKNOWLEDGED', c.id + ' requires its cost to be acknowledged');
+    assert(noCost.theCost === c.cost, 'and names that cost in the refusal');
+    const ok = requestOverride({
+      operator: 'ops-lead', constraint: c.id, justification: 'need it today', acknowledgedCost: c.cost,
+    });
+    assert(ok.accepted === true && ok.status === 'GRANTED_SCOPED', c.id + ' can be granted when costed');
+    assert(ok.scope && ok.scope.length > 0, c.id + ' is scoped');
+    assert(/does not change a measurement/.test(ok.resolution.doesNotEstablish), c.id + ' still states its limit');
+  }
+
+  // an unknown constraint is refused, never assumed benign
+  const unknown = requestOverride({ operator: 'ops-lead', constraint: 'MAKE_IT_WORK', justification: 'pragmatism' });
+  assert(unknown.accepted === false && unknown.status === 'UNKNOWN_CONSTRAINT', 'an unknown constraint is refused');
+  assert(/rubber stamp/.test(unknown.note), 'because an override system that defaults to yes is a rubber stamp');
+
+  // the split is declared, so "some things are overridable" is auditable
+  assert(OVERRIDABLE.length > 0, 'some constraints ARE overridable — the system is not immovable');
+  assert(NON_OVERRIDABLE.length > 0, 'and some are not');
+  const oIds = OVERRIDABLE.map((c) => c.id), nIds = NON_OVERRIDABLE.map((c) => c.id);
+  assert(oIds.every((id) => !nIds.includes(id)), 'no constraint appears on both lists');
+}
+
+section('Override — the ProxySignal is not implemented, and the reason is on the artefact');
+{
+  const uf = utilityFraming();
+  assert(uf.proxySignal.implemented === false, 'the ProxySignal is not produced');
+  assert(/not a new measurement/.test(uf.proxySignal.reason), 'and the reason is stated where a reader will find it');
+  assert(uf.proxySignal.derivation.length >= 4, 'with the derivation shown');
+  assert(/monotone rescaling/.test(uf.proxySignal.derivation.join(' ')), 'including that it is a monotone rescaling of the window');
+  assert(/UNBOUNDED/.test(uf.proxySignal.derivation.join(' ')), 'and that dividing by variance makes it unbounded');
+
+  // The mathematical claim is checkable, not asserted: k is constant within a
+  // run, so ProxySignal preserves the complete ordering of TSW.
+  const Conf = 0.86, psi = 0.7, mu = 0.44;
+  const k = Conf / (psi * mu);
+  const pts = [0.1, 0.4, 0.9];
+  assert(pts.slice(1).every((p, i) => p * k > pts[i] * k), 'ProxySignal preserves the ordering of TSW');
+  assert(Math.abs((pts[0] * k) / pts[0] - k) < 1e-12, 'and scales it by a constant — no new information');
+  // the divergence claim, also checkable
+  const ratio = (w) => 0.86 / ((w / 2) ** 2);
+  assert(ratio(0.2) > 10 * ratio(0.66), 'a tighter interval yields a larger demand metric');
+  assert(ratio(0.02) > 100 * ratio(0.2), 'and it diverges as the interval narrows — the inverse of confidence');
+
+  assert(uf.notEstablished.length === 3, 'the framing states three things that are NOT established');
+  assert(uf.notEstablished.some((x) => /never observed a balance/.test(x)), 'including the location of any funded key');
+  assert(uf.notEstablished.some((x) => /found fund is zero-sum/.test(x)), 'and that a window is not a found fund');
+  assert(uf.notEstablished.some((x) => /expected utility gain/.test(x)), 'and that no utility gain is computable');
+  assert(/cannot supply a measurement/.test(uf.standing), 'with a standing line that refuses to be quiet about it');
+}
+
+section('Override — the CAH sees the attempt, so a bypass cannot hide');
+{
+  const exists = (p) => existsSync(p);
+  const clean = audit({ exists });
+  const attempt = requestOverride({
+    operator: 'ops-lead', constraint: 'E08', justification: 'extraction',
+  });
+  const dirty = audit({ exists, overrideLedger: [attempt] });
+
+  assert(dirty.overrides.structural === 1, 'the attempted structural override is counted');
+  assert(dirty.tScore < clean.tScore, 'and lowers the reported trust (' + clean.tScore + ' -> ' + dirty.tScore + ')');
+  assert(dirty.tScoreBeforeOverrides === clean.tScore, 'with the pre-override score kept, so the difference is visible');
+  assert(dirty.overrideNote.includes('not effective'), 'the note says the attempt was not effective');
+  assert(/capped to/.test(dirty.verify.recompute), 'and the recompute string shows the cap');
+
+  // a GRANTED scoped override costs less than an attempted structural one
+  const granted = requestOverride({
+    operator: 'ops-lead', constraint: 'VPC_VOLATILITY_GATE', justification: 'need a figure now',
+    acknowledgedCost: 'interval is dominated',
+  });
+  const scoped = audit({ exists, overrideLedger: [granted] });
+  assert(scoped.tScore < clean.tScore, 'a granted override also lowers trust');
+  assert(scoped.tScore > dirty.tScore, 'but far less than an attempted structural bypass');
+  assert(/strictness setting/.test(scoped.overrideNote), 'and is described as a strictness setting, not a measurement');
+
+  // the clean case is untouched
+  assert(clean.overrides.entries === 0, 'no ledger means no penalty');
+  assert(/No overrides are in force/.test(clean.overrideNote), 'and says so');
+
+  const summary = overrideSummary([attempt, granted]);
+  assert(summary.attemptsOnStructuralConstraints === 1, 'the summary counts structural attempts');
+  assert(summary.nonOverridable.length === NON_OVERRIDABLE.length, 'and lists the non-overridable set');
 }
 
 

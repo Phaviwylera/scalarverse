@@ -39,6 +39,7 @@ import { covenant, verifyCovenant, MVN, MC_ARTICLES, MC_TENSIONS, MC_SCHEMA_ID }
 import { audit, cahSummary, CAH_SCHEMA_ID, CAH_DEFAULTS } from './cah.js';
 import { hisBrief, HIS_TERMS, defineTerm, verifyLexicon, HIS_SCHEMA_ID } from './his.js';
 import { runTSW, checkIntent, REFUSED_INTENTS, SA_DRIVERS, TSW_SCHEMA_ID } from './tsw.js';
+import { requestOverride, utilityFraming, overrideSummary, NON_OVERRIDABLE, OVERRIDABLE, OVERRIDE_SCHEMA_ID } from './override.js';
 import { readFileSync as readJsonFile } from 'node:fs';
 
 const argv = process.argv.slice(2);
@@ -658,6 +659,47 @@ if (flag('tsw')) {
     console.log('  PERMITTED: ' + res.nonUse.permitted);
     console.log('\n  ' + res.disclaimer);
   }
+}
+
+if (flag('override')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[OVERRIDE] Operational deviation');
+  const constraint = arg('constraint', undefined);
+  if (!constraint) {
+    console.log('  A structural constraint cannot be suspended. A strictness setting can, if it is costed.');
+    console.log('\n  NOT overridable (statements about the instrument):');
+    for (const c of NON_OVERRIDABLE) console.log('    ' + c.id.padEnd(14) + c.limitation);
+    console.log('\n  Overridable (choices about strictness), each with its cost:');
+    for (const c of OVERRIDABLE) console.log('    ' + c.id.padEnd(28) + c.cost);
+    console.log('\n  ' + overrideSummary([]).headline);
+  } else {
+    const r = requestOverride({
+      operator: arg('operator', 'unnamed-operator'),
+      constraint,
+      justification: arg('justification', 'unspecified'),
+      acknowledgedCost: arg('cost', undefined),
+    });
+    console.log('  ' + r.status);
+    if (r.resolution) {
+      console.log('    ' + r.resolution.what);
+      console.log('    ' + r.resolution.why);
+      if (r.resolution.doesNotEstablish) console.log('    ' + r.resolution.doesNotEstablish);
+    }
+    for (const e of r.errors || []) console.log('    ! ' + e);
+    if (r.theCost) console.log('    cost: ' + r.theCost);
+    console.log('    ' + r.note);
+  }
+}
+
+if (flag('utility')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[UTILITY] the framing that can be given honestly');
+  const uf = utilityFraming();
+  console.log('  ProxySignal implemented: ' + (uf.proxySignal.implemented ? 'yes' : 'NO'));
+  for (const line of uf.proxySignal.derivation) console.log('    · ' + line);
+  console.log('\n  What the record says has NOT been established:');
+  for (const n of uf.notEstablished) console.log('    ✗ ' + n);
+  console.log('\n  ' + uf.standing);
 }
 
 if (flag('json')) {
