@@ -12,12 +12,33 @@
 import { pointFromScalar, defaultModel } from './keyspace.js';
 import { randomScalars, fillRange } from './population.js';
 import { deriveWallet } from './derivation.js';
-import { buildWalletTxt, buildDumpJson, walletFilename } from './export.js';
+import { buildWalletTxt, buildDumpJson, buildReadinessManifest, walletFilename } from './export.js';
+import { computeVim, VIM_DEFAULTS } from './metrics.js';
 
 let model = defaultModel(); // mutable: overwritten by live-sync models
 
 // owned state for re-projection under live population models
-let state = { words: null, wordCount: 8, n: 0, bits: 256 };
+let state = { words: null, wordCount: 8, n: 0, bits: 256, vim: null };
+
+/** Per-point model terms → VIM over the simulated population. */
+function computeVimState(arrays, scalars, bits, model, k = VIM_DEFAULTS.k, weights = VIM_DEFAULTS.weights) {
+  const n = scalars.length;
+  const luminosity = new Float32Array(n);
+  const base = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = pointFromScalar(scalars[i], bits, model);
+    luminosity[i] = p.wealth;
+    let boost = 0;
+    if (p.cluster >= 0 && model.clusters[p.cluster]) {
+      const c = model.clusters[p.cluster];
+      boost = 2 * (c.hub || 0) * (c.weight ?? c.share ?? 0);
+    }
+    base[i] = (0.4 + 0.6 * p.wealth) * (1 + boost);
+  }
+  const alpha = model.wealthAlpha || 1.2;
+  const turnover = Math.max(0.5, Math.min(2.0, alpha / 1.2));
+  return computeVim({ positions: arrays.positions, luminosity, base, turnover, k, weights });
+}
 
 function scalarFromWords(words, off, count) {
   let d = 0n;
@@ -45,11 +66,14 @@ export function handleMessage(msg, post) {
         let d = scalars[i];
         for (let k = wordCount - 1; k >= 0; k--) { words[i * wordCount + k] = Number(d & 0xffffffffn); d >>= 32n; }
       }
-      state = { words, wordCount, n, bits };
+      state = { words, wordCount, n, bits, arrays, vim: null };
+      const vim = computeVimState(arrays, scalars, bits, model);
+      state.vim = vim;
       post({
         type: 'result', id, n, bits, wordCount,
         positions: arrays.positions, colors: arrays.colors,
         sizes: arrays.sizes, phases: arrays.phases, words,
+        vim: { scores: vim.scores, thresholds: vim.thresholds, params: vim.params },
       });
       return;
     }
@@ -76,11 +100,14 @@ export function handleMessage(msg, post) {
         phases: new Float32Array(n),
       };
       fillRange(arrays, scalars, 0, n, bits, model);
-      state = { words, wordCount: wc, n, bits };
+      state = { words, wordCount: wc, n, bits, arrays, vim: null };
+      const vim = computeVimState(arrays, scalars, bits, model);
+      state.vim = vim;
       post({
         type: 'result', id, n, reprojected: true,
         positions: arrays.positions, colors: arrays.colors,
         sizes: arrays.sizes, phases: arrays.phases,
+        vim: { scores: vim.scores, thresholds: vim.thresholds, params: vim.params },
       });
       return;
     }
@@ -110,6 +137,7 @@ export function handleMessage(msg, post) {
 
     if (msg.type === 'deriveBatch') {
       const { words, wordCount, bits, from, to, scope, requestedTotal, sampleCount } = msg;
+      const payloadKind = msg.payload === 'readiness' ? 'readiness' : 'dump';
       const records = [];
       const total = to - from;
       for (let i = from; i < to; i++) {
@@ -120,14 +148,55 @@ export function handleMessage(msg, post) {
         if ((i - from) % 2000 === 0) post({ type: 'progress', id, done: i - from, total });
       }
       post({ type: 'progress', id, done: total, total });
-      const json = buildDumpJson({
+      const meta = {
         spaceBits: bits,
         requestedTotal: BigInt(requestedTotal),
         sampleCount,
         scope,
         records,
+      };
+      const json = payloadKind === 'readiness' ? buildReadinessManifest(meta) : buildDumpJson(meta);
+      post({ type: 'result', id, json, count: records.length, payload: payloadKind });
+      return;
+    }
+
+    if (msg.type === 'vim') {
+      // recompute VIM with caller-chosen k / weights (no regeneration)
+      if (!state.words || !state.n) throw new Error('vim: no population yet');
+      const k = msg.k || VIM_DEFAULTS.k;
+      const weights = msg.weights || VIM_DEFAULTS.weights;
+      const { words, wordCount: wc, n, bits, arrays } = state;
+      const scalars = new Array(n);
+      for (let i = 0; i < n; i++) scalars[i] = scalarFromWords(words, i * wc, wc);
+      const vim = computeVimState(arrays, scalars, bits, model, k, weights);
+      state.vim = vim;
+      post({
+        type: 'result', id,
+        vim: { scores: vim.scores, thresholds: vim.thresholds, params: vim.params },
       });
-      post({ type: 'result', id, json, count: records.length });
+      return;
+    }
+
+    if (msg.type === 'vimDetail') {
+      if (!state.vim) throw new Error('vimDetail: no VIM computed yet');
+      const i = msg.index | 0;
+      const vim = state.vim;
+      if (i < 0 || i >= vim.scores.length) throw new Error('vimDetail: index out of range');
+      const c = vim.components;
+      const sorted = Float64Array.from(vim.scores).sort();
+      const rank = sorted.findIndex((v) => v >= vim.scores[i]);
+      post({
+        type: 'result', id,
+        index: i,
+        score: vim.scores[i],
+        percentile: 1 - rank / sorted.length,
+        components: {
+          density: c.density[i],
+          velocity: c.velocity[i],
+          luminous: c.luminous[i],
+        },
+        thresholds: vim.thresholds,
+      });
       return;
     }
 

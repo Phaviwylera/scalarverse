@@ -147,5 +147,35 @@ await $('exportAll').onclick({ currentTarget: $('exportAll') });
 assert(globalThis.__smoke.downloads.includes('BlockchainData_Dump.json'), 'BlockchainData_Dump.json downloaded');
 assert($('exportAll').disabled === false, 'export button re-enabled');
 
+// 7) VIM overlay + anomaly signatures
+console.log('\n== DOM smoke: VIM overlay + signatures');
+const colorBefore = geo.attributes.aColor.array;
+$('vimToggle').dispatch('change', { target: { checked: true } });
+assert(geo.attributes.aColor.array !== colorBefore, 'VIM overlay rewrote star colors');
+assert($('sigList').innerHTML.includes('sigrow'), 'anomaly signature list rendered');
+$('sigList').dispatch('click', {
+  target: { closest: (sel) => (sel === '[data-index]' ? { dataset: { index: '3' } } : null) },
+});
+await waitFor(() => $('selected').innerHTML.includes('VIM anomaly score'), 20000, 'VIM detail in inspector');
+assert($('selected').innerHTML.includes('density'), 'VIM component bars rendered');
+$('vimToggle').dispatch('change', { target: { checked: false } });
+assert(geo.attributes.aColor.array === colorBefore, 'overlay off restores original colors');
+
+// 8) readiness manifest export (own generated wallets)
+console.log('\n== DOM smoke: readiness manifest');
+$('exportScope').value = 'visible';
+await $('exportReadiness').onclick({ currentTarget: $('exportReadiness') });
+assert(globalThis.__smoke.downloads.includes('Scalarverse_Readiness_Manifest.json'), 'readiness manifest downloaded');
+assert($('exportReadiness').disabled === false, 'manifest button re-enabled');
+
+// 9) defensive key audit
+console.log('\n== DOM smoke: key audit');
+$('auditInput').value = '0x1';
+$('auditKeyBtn').onclick();
+assert($('auditResults').innerHTML.includes('puzzle'), 'audit flags puzzle-range key');
+$('auditInput').value = 'correct horse battery staple';
+$('auditPhraseBtn').onclick();
+assert($('auditResults').innerHTML.includes('keccak256'), 'phrase inspection derives keys');
+
 console.log('\n' + (fail === 0 ? 'SMOKE TEST PASSED' : fail + ' SMOKE FAILURES'));
 process.exit(fail === 0 ? 0 : 1);
