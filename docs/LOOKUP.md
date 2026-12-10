@@ -1,0 +1,202 @@
+# IP_Lookup — the injection protocol, the output schema, and the enforced fallback
+
+**Status:** implemented. `src/lookup.js` (schema `scalarverse.lookup/1`), CLI
+`--lookup`. Artefact: [`examples/lookup.json`](../examples/lookup.json).
+Composes: [`UVG`](UVG.md) (the verdict), [`ExE`](ExE.md) (the vectors),
+[`STL`](STL.md) (the modes), [`FTX`](FTX.md) (the classes), [`TCA`](TCA.md) (the
+contract), and the provenance gate in `findAddress`.
+
+The lookup was the simplest function in the product: an address in, a sample
+index out. This layer keeps that function and hangs the whole interpretive stack
+off it — without letting the stack change what the lookup **found**.
+
+---
+
+## 1. The protocol
+
+```
+address
+  │
+  ├─ S0  normalise   parseEthAddress() / Bitcoin shape · EIP-55 checksum
+  ├─ S1  retrieve    sampleIndexOf() → HIT | MISS | INVALID
+  ├─ S2  context     dominantDeficit() + vectorState() + the STL mode + DAM gates
+  ├─ S3  verdict     buildUVG() — the cascade, contract first
+  ├─ S4  resolve     resolveAction() → one of four ActionTypes
+  └─ S5  fallback    fallbackDeclaration() when the lookup or the verdict cannot resolve
+```
+
+Retrieval is **step 1 of the pipeline and step 1 of nothing else**. A `MISS`
+does not skip the interpretive layers; it runs them anyway and then triggers the
+fallback, because "not part of this simulation" is a fact about the sample and
+says nothing about who owes the user an answer.
+
+### 1.1 What a HIT is
+
+A `HIT` means *this address is one the current session's population derives*. It
+is a **provenance fact**: the session generated that wallet and can re-derive it.
+It is **not** a statement about funds, a balance, or a chain.
+
+> `E08` is unchanged by a successful lookup. Finding the star is not finding the
+> money. `RetrievalStatus` carries the HIT and `ActionResolution` still refuses
+> the funds question — the two layers are different, and the output says so.
+
+The matched scalar **is the private key**, so it never enters the result. The
+output carries `scalarHash` (a keccak prefix) and nothing that reconstructs the
+scalar: a lookup log is not a key store.
+
+### 1.2 What a MISS is
+
+A `MISS` is scoped to the sample and is **not** evidence about the address:
+
+> the address is not in this session's population of N derived wallet(s) — a miss
+> is scoped to the sample and is not a statement about the address
+
+That sentence is the data, not a disclaimer laid over it.
+
+### 1.3 The stage trace
+
+Every stage is recorded with its status — `OK`, `DEGRADED` (ran with less input),
+`SKIPPED` (with a reason). A skipped stage is written down rather than omitted,
+because a missing stage reads as a stage that passed. `verifyLookup()` fails an
+output whose trace is not exactly `S0,S1,S2,S3,S4`.
+
+---
+
+## 2. The output schema
+
+Three mandatory blocks, one per layer:
+
+| Block | Source | Contents |
+|---|---|---|
+| `retrievalStatus` | the lookup | `status` (`HIT`/`MISS`/`INVALID`), `hit`, `miss`, `starNumber`, `starIndex`, `sampleSize`, `seed`, `reason` |
+| `contextualOverlay` | FTX / ExE / STL | `dominantRiskDomain` (`deficitClass` `D1`–`D5`, `domain`, `members`, `userAction`), `dominantVectorState` (`state`, `slope`, `shear`, `momentum`, `turbulence`, `mode`), `riskQuotient`, `interpretation` |
+| `actionResolution` | UVG | `verdictId`, `verdictRank`, `verdictText`, `enforceable`, `mandateFrom`, `mandateSteps`, `actionType`, `whoActs`, `actionWhy`, `reverses` |
+
+Plus `fallback` (when the state cannot resolve), `address` (canonical form,
+`derivable`, `scalarHash`), `trace`, `refuses`, `bound`, `admissible`, `errors`.
+
+The JSON Schema is `LOOKUP_SCHEMA` in `src/lookup.js` and is emitted by
+`lookupSchema()`; the doc does not restate it, because a restated schema is a
+second schema.
+
+### 2.1 The four ActionTypes — derived, never chosen
+
+| ActionType | Who acts | Produced when |
+|---|---|---|
+| `MONITOR_IDLE` | the system | `LICENSED_ACT` under Mode A — the plan stands, nothing is asked of anyone |
+| `AUTOMATE_REMEDY` | the system, inside the named remedy | `COVERED_BREACH`, a covered `MISS`, or `COVERED_UNKNOWN` inside a covered window |
+| `MANUAL_INVESTIGATE` | a named person | `GATED_ACT` or `LICENSED_PREPARE` — the evidence licenses action the authority withholds |
+| `HALT_OVERSEER` | a body above the operating unit | a fired detector, Mode C, `UNLICENSED`, or an **uncovered** `MISS` |
+
+These are not a menu. `expectedAction()` is the rule table, and `verifyLookup()`
+fails any output whose ActionType disagrees with the verdict that produced it.
+
+**A MISS resolves through the contract, never through the sample's trajectory.**
+The miss branch runs first: letting a `GATED_ACT` verdict decide what a miss does
+would read the sample's risk onto an address it never held.
+
+---
+
+## 3. The Fallback Enforcement Script (FES)
+
+### 3.1 The covered miss — the hard-coded declaration
+
+```
+schema                    scalarverse.fm/1
+trigger                   lookup:miss
+tier                      S2                    (default; read from SERVICE_TIERS)
+whoOwes                   owning specialist
+windowHours               72
+windowStarts              when this output was delivered
+remedy                    RE-RUN AND RE-DISPOSE: the directive is re-issued to a
+                          named alternate specialist, and the missed window is
+                          recorded as a declined directive
+automaticCorrectiveAction re-issue the lookup scope and route it to an alternate
+                          specialist for a disposition inside the window
+entitlement               the user does not have to establish entitlement: the
+                          clock started when the output was delivered, and this
+                          record is the evidence
+mayNotProceedSilently     the fallback delivers a remedy, not a permission
+```
+
+`S2` is the default because it is the tier that buys a **disposition**. `S1` is a
+weaker and still honest answer — the disclosure is bought and nobody's judgment
+is — and the corrective action differs accordingly:
+
+| Tier | Who owes | Clock | Automatic corrective action |
+|---|---|---|---|
+| `S1` | duty-analyst | 24h | re-issue the output with the miss labelled out-of-sample; record the acknowledgement |
+| `S2` | owning specialist | 72h | re-issue the lookup scope and route it to an alternate specialist for a disposition |
+| `S3` | oversight-body | 720h | publish the miss as a governed finding and table the population parameters for ratification |
+
+### 3.2 The uncovered miss — the statement that has to be hard-coded
+
+With no service tier there is no clock, no remedy and no named party, and the
+output says exactly that:
+
+```
+tier                      none
+whoOwes                   nobody has been named
+windowHours               null
+remedy                    none is owed, because no service tier covers this delivery
+automaticCorrectiveAction none — no corrective action is automatic without a named tier
+entitlement               NOT COVERED — the absence of a named party is the finding
+actionType                HALT_OVERSEER
+```
+
+**The default responsible party is the sample's producer, never the address's
+owner.** A miss is a fact about the sample this session generated, so the party
+that owes the answer is the party that produced the sample. Attributing it to the
+address would be inventing a holder, which is `N5` and `E08` in one step.
+
+### 3.3 What the fallback may not do
+
+> A `MISS` does not license a strategy, and it does not license a search for the
+> address: the corrective action is on the delivery, and the address itself is
+> not pursued.
+
+That is the provenance gate that predates this layer, restated where a lookup
+would be most tempted to break it.
+
+---
+
+## 4. Verification
+
+| Check | Failure it prevents |
+|---|---|
+| the trace is exactly `S0…S4` | a stage that silently did not run |
+| a `HIT` carries a star number, a `MISS` never does | the two layers disagreeing about what happened |
+| a `MISS` carries a fallback with a party, a clock and a remedy | "not part of this simulation" as an answer |
+| an uncovered fallback names no party **and says so** | a covered-looking shrug |
+| every ActionType equals `expectedAction()` | an enumerator picked rather than derived |
+| a `MISS` never resolves to a trajectory step | the sample's risk read onto a foreign address |
+| the verdict text passes `refusesFundsQuestion()` | a HIT read as a balance |
+| a dominant deficit class carries a risk domain | a class the user cannot act on |
+| the vector state is one of five, never a bare null | `REFUSED` collapsed into `CALM` |
+
+---
+
+## 5. CLI
+
+```bash
+node src/atf-cli.js --lookup --hit-index 5 --population 16 --seed 7 --tca S2
+node src/atf-cli.js --lookup --address 0x1111…1111 --tca S2        # a covered MISS
+node src/atf-cli.js --lookup --address 0x1111…1111                 # an uncovered MISS
+node src/atf-cli.js --lookup --hit-index 5 --series 0.402,…,0.451  # HIT with the trajectory
+node src/atf-cli.js --lookup --hit-index 5 --write > lookup.json   # exit 3 if inadmissible
+```
+
+`--hit-index N` looks up star N of the **seeded** sample, so a HIT is
+demonstrable without knowing an address in advance and the run is replayable
+from its parameters. `--population` and `--seed` are the sample; `--tca`,
+`--corpus`, `--state-mu` and `--graph` are forwarded to the layers above.
+
+---
+
+## 6. Files
+
+| File | Role |
+|---|---|
+| `src/lookup.js` | `lookup()`, `sampleIndexOf()`, `buildPopulation()`, `dominantDeficit()`, `vectorState()`, `resolveAction()`, `fallbackDeclaration()`, `expectedAction()`, `verifyLookup()`, `lookupBrief()`, `lookupSchema()`, `ACTION_TYPES` |
+| `examples/lookup.json` | three protocols over one seeded sample: a covered HIT, a covered MISS, an uncovered MISS |
+| `tests/run.mjs` | the protocol order, the HIT/MISS split, all four ActionTypes, the FES in both forms, and the five ways the layers could disagree |

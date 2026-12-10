@@ -594,8 +594,21 @@ export function actionMandate({ verdictId, stl = null, fm = null, dam = null } =
     };
   }
   const mode = stl ? MODE_BY_ID[stl.mode.id] : null;
+  // No mode: the verdict is contractual, so the mandate comes from the contract.
+  // "No mandate was produced" is the one thing this function may not say — an
+  // obligation with no prescribed step is a shrug with a rung number on it.
   if (!mode) {
-    return { from: 'none', steps: ['report the observed state', 'name the reason no mandate was produced'], supersedes: false, why: 'No mode was supplied.' };
+    if (fm) {
+      return {
+        from: 'FM',
+        steps: fm.coverage && fm.coverage.tier
+          ? ['open the disposition on the clock the tier names', 'hold the trajectory', `claim ${String(fm.coverage.remedy || '').split(':')[0].toLowerCase()} if the window is missed`]
+          : ['hold the trajectory', 'record that no party has been named as the finding', 'escalate the absence to the highest authority available'],
+        supersedes: true,
+        why: 'No mode exists to prescribe from, so the prescribed step is the obligation itself: open a disposition, hold the trajectory, and claim the remedy if the clock runs out.',
+      };
+    }
+    return { from: 'none', steps: ['report the observed state', 'name the reason no mandate was produced'], supersedes: false, why: 'No mode and no coverage: nothing is owed, so nothing is prescribed beyond the record.' };
   }
   // A HALT IS THE AUTHORITY RESPONSE, so it must not be gated by one. The first
   // version applied the gate first and turned Mode C's "halt and convene Tier-3"

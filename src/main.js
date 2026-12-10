@@ -18,6 +18,7 @@ import { handleMessage } from './worker-core.js';
 import { auditScalar, derivePhraseKeys, scorePhrase } from './audit.js';
 import { buildProofStructure } from './proof.js';
 import { revealRange, locateDistance, locateSummary } from './locate.js';
+import { fallbackDeclaration, resolveAction } from './lookup.js';
 import { parseEthAddress } from './derivation.js';
 import { ATF_STATES, assertTransition, commitSequence } from './atf.js';
 
@@ -375,6 +376,30 @@ function revealStar(index, point) {
     setDetail();
   }
   return reveal;
+}
+
+/**
+ * The fallback for a lookup that missed, so the panel does not say "not part of
+ * this simulation" and stop.
+ *
+ * The tier is S1: the browser session has no service contract of its own, and S1
+ * is the tier whose corrective action is *re-issuing the bound* — the one a
+ * stateless page can actually perform. It is not S2, because a page cannot name
+ * an alternate specialist, and claiming a 72h disposition it cannot deliver
+ * would be the exact failure this layer exists to prevent.
+ */
+function missFallback(address, kind) {
+  const decl = fallbackDeclaration({ tier: 'S1', retrievalStatus: 'MISS' });
+  return {
+    fallback: decl,
+    // Named `actionType`, not `type`: the panel reads the schema's field name,
+    // and a second spelling in the UI layer is a second thing to keep in sync.
+    actionResolution: (() => {
+      const a = resolveAction({ verdictId: 'COVERED_UNKNOWN', retrievalStatus: 'MISS', fallback: decl });
+      return { ...a, actionType: a.type };
+    })(),
+    lookupNote: `${kind} ${address.slice(0, 10)}… is out of sample; the fallback names who owes an answer and when`,
+  };
 }
 
 // Index the star inspector is showing; the keyboard stepper continues from it.
@@ -786,7 +811,11 @@ const ui = initUI({
         : null;
       return { ...res, reveal, locateSummary: summary.text, checksumNote, checksummed: !!(ethParsed && ethParsed.checksummed) };
     }
-    return res;
+    // A MISS is composed through the same protocol the CLI runs, so the panel
+    // and `--lookup` cannot say different things. No artefact is passed here:
+    // the browser does not hold a verdict declaration, and the fallback is
+    // computed from the contract alone.
+    return { ...res, ...missFallback(a, isEth ? 'ethereum' : 'bitcoin') };
   },
   onSyncNow: () => syncNow(false),
   onSyncAutoToggle: syncAutoToggle,

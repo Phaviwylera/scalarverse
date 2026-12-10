@@ -550,6 +550,69 @@ checkable against the live modules — **9/9 met**.
 node src/atf-cli.js --sct    # the sentence, the ladder, the criteria, and the boundary applied
 ```
 
+## The lookup — IP_Lookup, OSD and the enforced fallback
+
+The wallet lookup was the simplest function in the product: an address in, a
+sample index out. [`docs/LOOKUP.md`](docs/LOOKUP.md) keeps that function and
+hangs the whole stack off it, without letting the stack change what the lookup
+**found**.
+
+```
+address
+  ├─ S0 normalise  →  S1 retrieve (HIT | MISS)  →  S2 context (FTX · ExE · STL · DAM)
+  ├─ S3 verdict (UVG, contract first)  →  S4 resolve (ActionType)  →  S5 fallback (FES)
+```
+
+**A HIT is a provenance fact, not a balance.** It means *this session derives the
+address*. `E08` is unchanged by a successful lookup: the overlay still reports
+`D1 · Instrumental risk`, the verdict still refuses the funds question, and the
+matched scalar — which **is** the private key — never enters the output. Finding
+the star is not finding the money.
+
+**The ActionType is derived, never chosen.** Four enumerators, each the
+consequence of a rung and a mode:
+
+| ActionType | Who acts | When |
+|---|---|---|
+| `MONITOR_IDLE` | the system | `LICENSED_ACT` under Mode A — the plan stands |
+| `AUTOMATE_REMEDY` | the system, inside the named remedy | a live breach, a **covered** miss, or a covered unknown |
+| `MANUAL_INVESTIGATE` | a named person | `GATED_ACT` or `LICENSED_PREPARE` |
+| `HALT_OVERSEER` | a body above the operating unit | a fired detector, Mode C, no envelope, or an **uncovered** miss |
+
+`expectedAction()` is the rule table, and the verifier fails any output whose
+ActionType disagrees with the verdict that produced it. A miss resolves through
+the **contract**, never through the sample's trajectory: letting a `GATED_ACT`
+verdict decide what a miss does would read the sample's risk onto an address it
+never held.
+
+**The fallback is enforced, and it is the point.** A miss no longer says *"not
+part of this simulation"* and stops — it carries a party, a clock, a remedy and
+the automatic corrective action:
+
+| Tier | Who owes | Clock | Automatic corrective action |
+|---|---|---|---|
+| `S1` | duty-analyst | 24h | re-issue the output with the miss labelled out-of-sample; record the acknowledgement |
+| `S2` | owning specialist | 72h | re-issue the lookup scope and route it to an alternate specialist |
+| `S3` | oversight-body | 720h | publish the miss as a governed finding and table the parameters for ratification |
+| none | **nobody has been named** | no clock | **none — and the output says so rather than leaving it blank** |
+
+The default responsible party is **the producer of the sample, never the
+address's owner**: a miss is a fact about the sample this session generated. And
+the corrective action is on the delivery — *"the address itself is not
+pursued."* The provenance gate that predates this layer, restated where a lookup
+would be most tempted to break it.
+
+```bash
+node src/atf-cli.js --lookup --hit-index 5 --population 16 --seed 7 --tca S2  # a HIT
+node src/atf-cli.js --lookup --address 0x1111…1111 --tca S2                   # a covered MISS
+node src/atf-cli.js --lookup --address 0x1111…1111                            # an uncovered MISS
+```
+
+`--hit-index N` looks up star N of the **seeded** sample, so a HIT is
+demonstrable without knowing an address in advance — and because the sample is a
+function of its seed, the run replays from its parameters. The browser panel now
+composes the same fallback, so the page and the CLI cannot say different things.
+
 ## Ninety seconds — AM and IP
 
 Everything above is legible and none of it is **usable by someone with ninety
@@ -1339,6 +1402,7 @@ src/am.js               the three views, the meet, and the eight-step interactio
 src/exe.js              the dual extrapolation vector, the novelty detector, the L5 contract
 src/stl.js              the strategic modes, the capacity model, the two feedback ledgers
 src/uvg.js              the verdict ladder, the risk quotient, the cascade, the safe failure
+src/lookup.js           IP_Lookup: retrieval → overlay → verdict → ActionType → fallback
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -1390,6 +1454,7 @@ docs/AM.md              three views, the meet that keeps them honest, the user j
 docs/ExE.md             the extrapolation envelope, the novelty detector, and the L5 contract
 docs/STL.md             three modes, the resource model, and the feedback hook
 docs/UVG.md             the one sentence, the refusal it is built on, and the safe failure
+docs/LOOKUP.md          the injection protocol, the output schema, the enforced fallback
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate

@@ -52,6 +52,7 @@ import {
   FAILURE_MODES,
 } from '../src/radv.js';
 import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import {
   FIP_SCHEMA_ID, FIP_SEAMS, SEAM_KINDS, REQUIRED_SEAMS, FALSIFICATION_CHECKS,
   buildTemplate, validateProfile, genericityReport, runFalsification, instantiate, referenceProfile,
@@ -131,6 +132,11 @@ import {
   RQ_DEFAULTS, UVG_SCHEMA_ID, FM_SCHEMA_ID,
 } from '../src/uvg.js';
 import {
+  lookup, lookupBrief, verifyLookup, buildPopulation, sampleIndexOf, resolveAction,
+  fallbackDeclaration, expectedAction, vectorState, dominantDeficit, lookupSchema,
+  ACTION_TYPES, ACTION_TYPE_IDS, LOOKUP_SCHEMA_ID,
+} from '../src/lookup.js';
+import {
   buildSTL, stlBrief, triangulate, allocate, strategicMode, momentum, turbulence,
   verifySTL, verifyRAM, verifySFH, registerAction, observeCycle, calibrationLedger,
   outcomeLedger, referenceClassUpdate, recalibrationProposal, MODES, UNLICENSED,
@@ -159,6 +165,12 @@ const msgs = [];
 const assert = (cond, msg) => {
   if (!cond) { console.log('  FAIL:', msg); fail++; }
   else { pass++; }
+};
+const assertThrows = (fn, re, msg) => {
+  try { fn(); } catch (err) {
+    return assert(re.test(String(err && err.message)), msg + ' (threw: ' + (err && err.message) + ')');
+  }
+  return assert(false, msg + ' — it did not throw');
 };
 const section = (name) => console.log('\n== ' + name);
 
@@ -5924,6 +5936,311 @@ section('UVG — the specification\'s citations and numbers resolve (ERR E14)');
   // The ladder the doc tabulates is the ladder the code declares.
   for (const v of VERDICTS) assert(doc.includes(v.id), 'the doc tabulates ' + v.id);
   assert(tca.length === 4, 'the four original breach kinds are untouched by the verdict layer');
+}
+
+// ------------- The lookup, with the whole stack injected (IP_Lookup, OSD, FES)
+section('LOOKUP — the protocol runs S0→S4 in order, and retrieval is only step one');
+{
+  const pop = buildPopulation({ n: 16, seed: 7 });
+  const facts = translate(minimalInstance()).facts;
+  const cyc = (mu) => ({ cycle: 'c', signal: { available: true, mu }, constraints: ['E08'] });
+  const h = [0.402, 0.418, 0.431, 0.437, 0.451].map((m) => cyc(m));
+  const hitAddr = pop.addresses[5].ethereum;
+  const missAddr = '0x1111111111111111111111111111111111111111';
+
+  // The sample is a function of its seed: a lookup that cannot be replayed is an
+  // assertion, so an unseeded population is refused rather than randomised.
+  assertThrows(() => buildPopulation({ n: 8, seed: null }), /needs a seed/, 'an unseeded population is refused');
+  const pop2 = buildPopulation({ n: 16, seed: 7 });
+  assert(pop2.addresses[5].ethereum === hitAddr, 'the same seed derives the same sample');
+
+  const hit = lookup({ address: hitAddr, population: pop, facts, tca: 'S2' });
+  assert(hit.trace.map((t) => t.id).join(',') === 'S0,S1,S2,S3,S4', 'the trace is the protocol, in order');
+  assert(hit.admissible === true, 'the HIT verifies: ' + (hit.errors[0] || 'ok'));
+
+  // LAYER 1 — the simple lookup.
+  assert(hit.retrievalStatus.status === 'HIT', 'the address in the sample retrieves');
+  assert(hit.retrievalStatus.starNumber === 6, 'and its star number is the index plus one: ' + hit.retrievalStatus.starNumber);
+  assert(hit.retrievalStatus.seed === 7, 'and the sample is recorded with the result');
+
+  // The scalar IS the private key, and the result must not carry it.
+  assert(!JSON.stringify(hit).includes(pop.scalars[5].toString()), 'the private scalar never enters the output');
+  assert(typeof hit.address.scalarHash === 'string' && hit.address.scalarHash.length === 16,
+    'the output carries a hash the caller can re-derive against, not the key');
+
+  // LAYER 2 — the overlay, from FTX and ExE.
+  assert(hit.contextualOverlay.dominantRiskDomain.deficitClass === 'D1', 'the dominant class is the earliest live one');
+  assert(hit.contextualOverlay.dominantRiskDomain.domain === 'Instrumental risk', 'and it lands in a domain a user can act on');
+  assert(hit.contextualOverlay.dominantVectorState.state === 'REFUSED',
+    'with no reference class the vector state is REFUSED — never CALM');
+
+  // LAYER 3 — the resolution.
+  assert(ACTION_TYPE_IDS.includes(hit.actionResolution.actionType), 'the resolution carries a declared ActionType');
+  assert(hit.actionResolution.verdictText.length > 0, 'and a verdict text');
+  assert(verifyLookup(hit).length === 0, 'and the three layers agree');
+
+  // A MISS runs the same protocol. It does not skip the interpretive layers.
+  const miss = lookup({ address: missAddr, population: pop, facts, tca: 'S2' });
+  assert(miss.trace.map((t) => t.id).join(',') === 'S0,S1,S2,S3,S4', 'a MISS runs every stage too');
+  assert(miss.retrievalStatus.starNumber === null, 'and carries no star number');
+  assert(miss.contextualOverlay && miss.contextualOverlay.riskQuotient.value >= 0, 'and still carries the overlay');
+
+  // The miss is scoped to the sample, not asserted about the address.
+  assert(/scoped to the sample/.test(miss.retrievalStatus.reason), 'a miss states its own scope');
+
+  // INVALID stops at S1 with a reason, and is not admissible.
+  const bad = lookup({ address: '0x1234', population: pop });
+  assert(bad.retrievalStatus.status === 'INVALID', 'a malformed address is INVALID');
+  assert(bad.admissible === false && bad.errors.length > 0, 'and cannot be admitted');
+  assert(bad.trace.length === 2, 'and stops at retrieval rather than interpreting nothing');
+}
+
+section('LOOKUP — the ActionType is the consequence of the verdict, not a choice');
+{
+  const pop = buildPopulation({ n: 16, seed: 7 });
+  const facts = translate(minimalInstance()).facts;
+  const dam = assignAuthority(translate(minimalInstance()));
+  const cyc = (mu) => ({ cycle: 'c', signal: { available: true, mu }, constraints: ['E08'] });
+  const h = [0.402, 0.418, 0.431, 0.437, 0.451].map((m) => cyc(m));
+  const hitAddr = pop.addresses[5].ethereum;
+  const missAddr = '0x1111111111111111111111111111111111111111';
+
+  // Every declared ActionType is reachable, and each one from a named verdict.
+  assert(ACTION_TYPES.length === 4, 'four actions, as specified');
+  assert(ACTION_TYPES.every((a) => a.rule && a.whoActs && a.reverses), 'each states its rule, its actor and what it reverses');
+
+  const licensed = lookup({ address: hitAddr, population: pop, history: h, current: h[4], facts, dam: null, tca: 'S2' });
+  assert(licensed.actionResolution.verdictId === 'LICENSED_ACT', 'a trend with no gate is a licensed act');
+  assert(licensed.actionResolution.actionType === 'MONITOR_IDLE', 'and the action is to keep observing');
+
+  const gated = lookup({ address: hitAddr, population: pop, history: h, current: h[4], facts, dam, tca: 'S2' });
+  assert(gated.actionResolution.verdictId === 'GATED_ACT', 'the same trend under a live finding is gated');
+  assert(gated.actionResolution.actionType === 'MANUAL_INVESTIGATE', 'and the action is a person clearing it');
+
+  // A covered MISS: the remedy is written down, so running it is not a judgment.
+  for (const tier of ['S1', 'S2', 'S3']) {
+    const m = lookup({ address: missAddr, population: pop, facts, tca: tier });
+    assert(m.actionResolution.actionType === 'AUTOMATE_REMEDY', 'a covered miss (' + tier + ') automates its remedy');
+    assert(m.fallback.tier === tier && m.fallback.windowHours > 0, 'and the clock comes from the tier that was bought');
+    assert(m.admissible === true, 'and verifies: ' + (m.errors[0] || 'ok'));
+  }
+
+  // An uncovered MISS: nobody has been named, so nothing may act.
+  const uncovered = lookup({ address: missAddr, population: pop, facts, tca: null });
+  assert(uncovered.actionResolution.actionType === 'HALT_OVERSEER', 'an uncovered miss halts');
+  assert(/nobody|no party/i.test(uncovered.actionResolution.verdictText), 'and the verdict says nobody has been named');
+
+  // The rule table refuses to be a menu: a wrong pairing is caught.
+  const wrong = lookup({ address: hitAddr, population: pop, facts, tca: 'S2' });
+  wrong.retrievalStatus.status = 'MISS';
+  wrong.retrievalStatus.hit = false;
+  wrong.retrievalStatus.miss = true;
+  wrong.actionResolution.actionType = 'MONITOR_IDLE';
+  assert(verifyLookup(wrong).some((e) => /resolves to/.test(e)), 'a MISS resolved to monitor-idle is caught');
+
+  const lying = lookup({ address: hitAddr, population: pop, facts, tca: 'S2' });
+  lying.actionResolution.actionType = 'AUTOMATE_REWARD';
+  assert(verifyLookup(lying).some((e) => /not a declared ActionType/.test(e)), 'an ActionType outside the enumerator is caught');
+
+  // expectedAction is the rule, stated once and exported.
+  assert(expectedAction('COVERED_BREACH') === 'AUTOMATE_REMEDY', 'a breach automates the remedy');
+  assert(expectedAction('UNLICENSED') === 'HALT_OVERSEER', 'no envelope escalates');
+  assert(expectedAction('LICENSED_ACT').includes('MONITOR_IDLE'), 'a licensed act is mode-dependent and says so');
+}
+
+section('LOOKUP — the fallback is enforced, not narrated');
+{
+  const pop = buildPopulation({ n: 8, seed: 3 });
+  const facts = translate(minimalInstance()).facts;
+  const missAddr = '0x1111111111111111111111111111111111111111';
+
+  // The hard-coded declaration, per tier: the values are read from the contract.
+  const s2 = fallbackDeclaration({ tier: 'S2' });
+  assert(s2.whoOwes === 'owning specialist', 'S2 names the owning specialist: ' + s2.whoOwes);
+  assert(s2.windowHours === 72, 'and a 72h window');
+  assert(/RE-RUN AND RE-DISPOSE/.test(s2.remedy), 'and the remedy the contract specifies');
+  assert(s2.automaticCorrectiveAction.length > 0, 'and an automatic corrective action');
+  assert(/does not have to establish entitlement/.test(s2.entitlement), 'and entitlement is automatic');
+
+  const s1 = fallbackDeclaration({ tier: 'S1' });
+  const s3 = fallbackDeclaration({ tier: 'S3' });
+  assert(s1.windowHours === 24 && s3.windowHours === 720, 'the clock belongs to the tier that was bought');
+  assert(s1.automaticCorrectiveAction !== s2.automaticCorrectiveAction, 'and so does the corrective action');
+
+  // The party that owes is the producer of the sample, never the address owner.
+  assert(/produced the sample/.test(s2.whoOwesBecause), 'the responsible party is the sample\'s producer, not the address\'s owner');
+
+  // No tier: the absence is the finding, stated as data.
+  const none = fallbackDeclaration({ tier: null });
+  assert(none.tier === null && /nobody has been named/.test(none.whoOwes), 'with no tier, nobody has been named');
+  assert(none.windowHours === null && /none is owed/.test(none.remedy), 'and no clock and no remedy exist');
+  assert(none.automaticCorrectiveAction && /no corrective action is automatic/.test(none.automaticCorrectiveAction),
+    'and the output says the automation does not exist rather than leaving it blank');
+
+  // A miss must carry the fallback, and the fallback must refuse to proceed.
+  const miss = lookup({ address: missAddr, population: pop, facts, tca: 'S2' });
+  assert(miss.fallback.state === 'SAFE_FAILURE', 'a miss produces the safe-failure state');
+  assert(miss.fallback.trigger === 'lookup:miss', 'and records what triggered it');
+  assert(/remedy, not a permission/.test(miss.fallback.mayNotProceedSilently), 'and refuses to proceed silently');
+
+  const stripped = lookup({ address: missAddr, population: pop, facts, tca: 'S2' });
+  delete stripped.fallback;
+  assert(verifyLookup(stripped).some((e) => /not part of this simulation/.test(e)),
+    'a miss with no fallback is rejected as "not part of this simulation"');
+
+  const covered = lookup({ address: missAddr, population: pop, facts, tca: 'S2' });
+  covered.fallback.tier = 'S2';
+  covered.fallback.windowHours = null;
+  assert(verifyLookup(covered).some((e) => /no window/.test(e)), 'a covered fallback with no clock is caught');
+
+  const silent = lookup({ address: missAddr, population: pop, facts, tca: 'S2' });
+  delete silent.fallback.mayNotProceedSilently;
+  assert(verifyLookup(silent).some((e) => /does not refuse to proceed silently/.test(e)), 'a fallback that may act is caught');
+}
+
+section('LOOKUP — the layers are not allowed to disagree');
+{
+  const pop = buildPopulation({ n: 8, seed: 3 });
+  const facts = translate(minimalInstance()).facts;
+  const hit = lookup({ address: pop.addresses[1].ethereum, population: pop, facts, tca: 'S2' });
+
+  const noStar = JSON.parse(JSON.stringify(hit));
+  noStar.retrievalStatus.starNumber = null;
+  assert(verifyLookup(noStar).some((e) => /HIT without a star number/.test(e)), 'a HIT without a star is not a lookup');
+
+  const missStar = lookup({ address: '0x1111111111111111111111111111111111111111', population: pop, facts, tca: 'S2' });
+  missStar.retrievalStatus.starNumber = 3;
+  assert(verifyLookup(missStar).some((e) => /carries a star number/.test(e)), 'a MISS carrying a star is caught');
+
+  const noDomain = JSON.parse(JSON.stringify(hit));
+  noDomain.contextualOverlay.dominantRiskDomain.domain = null;
+  assert(verifyLookup(noDomain).some((e) => /no risk domain/.test(e)), 'a dominant class with no domain is caught');
+
+  const badVector = JSON.parse(JSON.stringify(hit));
+  badVector.contextualOverlay.dominantVectorState.state = 'CALM';
+  assert(verifyLookup(badVector).some((e) => /five declared states/.test(e)), 'a vector state outside the five is caught — CALM is not one');
+
+  const promise = JSON.parse(JSON.stringify(hit));
+  promise.actionResolution.verdictText = 'You will receive the funds at the close of the window.';
+  assert(verifyLookup(promise).some((e) => /promises an outcome on funds/.test(e)), 'a funds promise in the verdict text is caught');
+
+  const reordered = JSON.parse(JSON.stringify(hit));
+  reordered.trace = [reordered.trace[1], reordered.trace[0], ...reordered.trace.slice(2)];
+  assert(verifyLookup(reordered).some((e) => /expected S0,S1,S2,S3,S4/.test(e)), 'a trace out of order is caught');
+
+  // The retrieval function itself, isolated from the stack.
+  const eth = sampleIndexOf(pop.addresses[2].ethereum, pop);
+  assert(eth.status === 'HIT' && eth.index === 2, 'sampleIndexOf finds the address it derives');
+  const btc = sampleIndexOf(pop.addresses[2].bitcoin, pop);
+  assert(btc.status === 'HIT' && btc.index === 2, 'and the Bitcoin address of the same scalar');
+  assert(sampleIndexOf('0x2222222222222222222222222222222222222222', pop).status === 'MISS', 'and reports a stranger as a MISS');
+
+  // EIP-55: a typo in the casing is refused, not silently resolved.
+  const good = pop.addresses[2].ethereum;
+  const body = good.slice(2);
+  const at = body.split('').findIndex((c) => /[a-fA-F]/.test(c));
+  const flipped = body[at] === body[at].toUpperCase() ? body[at].toLowerCase() : body[at].toUpperCase();
+  const swapped = '0x' + body.slice(0, at) + flipped + body.slice(at + 1);
+  assert(swapped !== good, 'the fixture actually differs from the canonical address');
+  const typo = sampleIndexOf(swapped, pop);
+  assert(typo.status === 'INVALID' && /checksum/.test(typo.reason), 'an EIP-55 mismatch is refused as a typo: ' + (typo.reason || ''));
+
+  // A HIT never authorises a halt on its own account.
+  const haltHit = JSON.parse(JSON.stringify(hit));
+  haltHit.actionResolution.actionType = 'HALT_OVERSEER';
+  assert(verifyLookup(haltHit).some((e) => /resolves to/.test(e)), 'a HIT cannot halt on a verdict that does not halt');
+}
+
+section('LOOKUP — the output schema is emitted, and the artefact matches it');
+{
+  const schema = lookupSchema();
+  assert(schema.$id === LOOKUP_SCHEMA_ID, 'the schema names its own id');
+  assert(schema.required.includes('retrievalStatus') && schema.required.includes('contextualOverlay')
+    && schema.required.includes('actionResolution'), 'the three layers are all required');
+  assert(schema.properties.actionResolution.properties.actionType.enum.join(',') === ACTION_TYPE_IDS.join(','),
+    'the ActionType enum in the schema is the enumerator in the code');
+  assert(schema.properties.retrievalStatus.properties.status.enum.join(',') === 'HIT,MISS,INVALID', 'and the retrieval enum');
+  assert(schema.properties.contextualOverlay.properties.dominantVectorState.properties.state.enum.length === 5,
+    'and the five vector states');
+
+  const disk = JSON.parse(readFileSync(new URL('../examples/lookup.json', import.meta.url), 'utf8'));
+  assert(disk.schema === 'scalarverse.lookup-set/1', 'the artefact is the three-protocol set');
+  for (const k of ['hit', 'miss', 'uncoveredMiss']) {
+    assert(disk[k].schema === LOOKUP_SCHEMA_ID, k + ' is a lookup status');
+    assert(verifyLookup(disk[k]).length === 0, k + ' verifies: ' + (verifyLookup(disk[k])[0] || 'ok'));
+    assert(ufgHasNoPromise(disk[k].actionResolution), k + ' carries no funds promise');
+  }
+  assert(disk.hit.retrievalStatus.status === 'HIT' && disk.hit.retrievalStatus.starNumber === 6, 'the committed HIT is star #6 of seed 7');
+  assert(disk.miss.actionResolution.actionType === 'AUTOMATE_REMEDY', 'the covered miss automates its remedy');
+  assert(disk.uncoveredMiss.actionResolution.actionType === 'HALT_OVERSEER', 'the uncovered miss halts');
+  assert(disk.uncoveredMiss.fallback.tier === null && /nobody has been named/.test(disk.uncoveredMiss.fallback.whoOwes),
+    'and names nobody, as the finding');
+  assert(lookupBrief(disk.miss).includes('FALLBACK'), 'the brief renders the fallback block');
+}
+
+section('LOOKUP — the CLI emits the status and nothing else on a write');
+{
+  const root = new URL('..', import.meta.url).pathname;
+  const run = (...args) => execFileSync(process.execPath, [root + 'src/atf-cli.js', ...args], { encoding: 'utf8' });
+  // A machine-readable artefact carries no banner: the first byte of stdout must
+  // open a JSON object. This is the failure the other `--write` paths already
+  // guard against, and it is asserted here rather than assumed.
+  const raw = run('--lookup', '--hit-index', '5', '--population', '16', '--seed', '7', '--write');
+  assert(raw.trimStart().startsWith('{'), 'the write path emits JSON first, not a banner');
+  const parsed = JSON.parse(raw);
+  assert(parsed.schema === LOOKUP_SCHEMA_ID, 'and it is the lookup status');
+  assert(parsed.admissible === true && verifyLookup(parsed).length === 0, 'which verifies');
+  assert(parsed.retrievalStatus.status === 'HIT' && parsed.retrievalStatus.starNumber === 6, 'star #6 of seed 7');
+
+  const missJson = JSON.parse(run('--lookup', '--address', '0x1111111111111111111111111111111111111111', '--population', '8', '--seed', '3', '--tca', 'S1', '--write'));
+  assert(missJson.fallback.tier === 'S1' && missJson.fallback.windowHours === 24, 'the CLI miss carries the tier it was run under');
+  assert(missJson.actionResolution.actionType === 'AUTOMATE_REMEDY', 'and resolves the way the protocol says');
+}
+
+section('LOOKUP — the specification cites live symbols and live numbers (ERR E14)');
+{
+  const doc = readFileSync(new URL('../docs/LOOKUP.md', import.meta.url), 'utf8');
+  const mod = await import('../src/lookup.js');
+  const uvg = await import('../src/uvg.js');
+  // Line by line, because the protocol diagram sits inside a fence and its
+  // symbols are citations too: matching the whole document turns the block into
+  // one token and the check passes on a document it never read.
+  const toks = [...new Set(doc.split('\n').flatMap((line) => [...line.matchAll(/`([^`]+)`/g)].map((m) => m[1])))]
+    .filter((t) => /^(src\/[a-z0-9-]+\.js|[A-Za-z_][A-Za-z0-9_]*\(\)|[A-Z][A-Z0-9_]{3,}|[A-Z][A-Z0-9_]{2,}_[A-Z_]+)$/.test(t));
+  // Values the doc names in caps that are not exports: the four ActionTypes (a
+  // declared enumerator), the retrieval and stage statuses, the five vector
+  // states, and the rungs, which belong to UVG's ladder. CALM is on the list
+  // precisely because it is NOT a state — the assertion below is that the enum
+  // refuses it, and the doc names it only to say so.
+  const vectorStates = lookupSchema().properties.contextualOverlay
+    .properties.dominantVectorState.properties.state.enum;
+  const values = [
+    ...ACTION_TYPE_IDS, 'HIT', 'MISS', 'INVALID', 'OK', 'DEGRADED', 'SKIPPED',
+    'LOOKUP_SCHEMA', ...Object.keys(VERDICT_BY_ID), ...vectorStates, 'CALM',
+  ];
+  const foreign = ['E08', 'N5', 'M07', 'TCA', 'DAM', 'FTX', 'ExE', 'STL', 'UVG', 'FM', 'OSD', 'FES', 'S1', 'S2', 'S3', 'D1', 'D5'];
+  const cited = toks.filter((t) => !values.includes(t) && !foreign.includes(t));
+  assert(cited.length >= 8, 'the spec cites its own mechanism (' + cited.length + ' citations)');
+  for (const c of cited) {
+    if (c.endsWith('.js')) {
+      assert(existsSync(new URL('../' + c, import.meta.url)), 'LOOKUP.md cites ' + c + ', which exists');
+      continue;
+    }
+    const name = c.replace(/\(\)$/, '');
+    // A cross-layer symbol is cited from the module that owns it: this layer
+    // re-exports the question, not every screen it composes.
+    assert(name in mod || name in uvg, 'LOOKUP.md cites ' + name + ', which a live module exports');
+  }
+  // The numbers the doc prints are the numbers the code uses.
+  const s2 = fallbackDeclaration({ tier: 'S2' });
+  assert(doc.includes(String(s2.windowHours) + 'h') || doc.includes('`72`'), 'the doc prints the S2 window the code applies');
+  assert(s2.windowHours === 72 && fallbackDeclaration({ tier: 'S1' }).windowHours === 24
+    && fallbackDeclaration({ tier: 'S3' }).windowHours === 720, 'and the three clocks are the tiers\'');
+  assert(doc.includes('owning specialist') && s2.whoOwes === 'owning specialist', 'and the S2 party');
+  // Every enumerated value the doc tabulates is one the code declares.
+  for (const id of ACTION_TYPE_IDS) assert(doc.includes(id), 'the doc tabulates ' + id);
+  assert(vectorStates.length === 5 && !vectorStates.includes('CALM'),
+    'CALM is not a vector state: a refused vector is REFUSED, and the fifth state is UNDETERMINED');
 }
 
 /** Every string in the declaration, screened at once. */
