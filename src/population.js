@@ -8,11 +8,28 @@ import { pointFromScalar } from './keyspace.js';
 
 export const MAX_RENDER = 200000;
 
-/** Cryptographically random mock scalars of the given bit width. */
-export function randomScalars(n, bits) {
+/**
+ * Mock scalars of the given bit width.
+ *
+ * By default these are CRYPTOGRAPHICALLY random, which means the same call
+ * twice gives different populations — fine for a live universe, fatal for a
+ * reproducible test. Passing `seed` switches to a deterministic stream
+ * (xorshift32), so a run can be re-derived from its parameters alone. The
+ * protocol requires the seeded path: sample(n, seed) must be a function of its
+ * arguments (docs/FIP.md, falsification check F1b).
+ */
+export function randomScalars(n, bits, seed = null) {
   const words = Math.ceil(bits / 32);
   const raw = new Uint32Array(n * words);
-  if (globalThis.crypto && crypto.getRandomValues) {
+  if (seed !== null && seed !== undefined) {
+    let s = (seed >>> 0) || 0x9e3779b9;
+    for (let j = 0; j < raw.length; j++) {
+      s ^= s << 13; s >>>= 0;
+      s ^= s >>> 17;
+      s ^= s << 5; s >>>= 0;
+      raw[j] = s;
+    }
+  } else if (globalThis.crypto && crypto.getRandomValues) {
     for (let at = 0; at < raw.length; at += 16384) {
       crypto.getRandomValues(raw.subarray(at, Math.min(at + 16384, raw.length)));
     }

@@ -140,7 +140,12 @@ export function pointFromScalar(scalar, bits, model) {
     let d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (d < v.radius) {
       let ux = dx, uy = dy, uz = dz;
-      if (d < 1e-5) { ux = u[1] - 0.5; uy = u[2] - 0.5; uz = u[3] - 0.5; d = 1e-5; }
+      // The fallback direction must not reuse u[1..3]: on the retail-foam
+      // branch those ARE the coordinates, so a point landing exactly on a void
+      // centre while poking outward along +u received a direction parallel to
+      // its own offset — which collapses the direction to zero and puts the
+      // point back at the centre it was supposed to be pushed out of.
+      if (d < 1e-5) { ux = u[6] - 0.5; uy = u[7] - 0.5; uz = u[8] - 0.5; d = 1e-5; }
       const k = (v.radius + 0.015) / Math.max(d, 1e-5);
       x = v.center[0] + ux * k;
       y = v.center[1] + uy * k;

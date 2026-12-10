@@ -291,6 +291,44 @@ node src/atf-cli.js --n 3000 --mass 100 --radv
 Measured: raw 0.56 ("STAGE" by arithmetic) gated to 0.10 ("STAND DOWN" by
 evidence). The gap between those two readings is the deliverable.
 
+## Portability and the risk register
+
+Two artifacts close the project: how to move it, and what is wrong with it.
+
+**FIP** ([`docs/FIP.md`](docs/FIP.md)) declares the eight seams a deployment
+must fill and refuses to run until they are. Measured on the shipped framework:
+**5 of 8 seams port unchanged (63%)** — the measurement, decision and
+aggregation layers are domain-free; `project`, `sample` and `fusion` must be
+written. A seam whose shipped implementation is domain-specific **cannot** be
+declared reusable, which is the claim a port is most tempted to make.
+
+The falsification suite re-runs against the new asset class's **own**
+constraints. Running it on the reference implementation failed three checks and
+changed the code: the population source was unseeded (no run was re-derivable),
+the interior null was an artefact of near-duplicate jitter (effect went from
+−0.19 to +1.85 CI widths once fixed), and one check was asking the wrong
+question. It also found a void push-out degeneracy in `pointFromScalar`.
+
+**ERR** ([`docs/ERR.md`](docs/ERR.md)) catalogues all **14** known limitations
+with, for each, the control, the *residual the control does not fix*, and the
+business trade-off:
+
+```
+14 known limitations: 3 critical, 5 high, 5 medium, 1 low.
+6 are hard gates that refuse to produce output;
+3 are disclosures that label it without stopping it.
+```
+
+Disclosure-only controls are the honest ones: the limitation is live and the
+operator is the control. Every entry cites the code it describes, and the suite
+fails if a citation stops resolving — a register that drifts from the code is
+worse than none.
+
+```bash
+node src/atf-cli.js --n 50 --fip --template
+node src/atf-cli.js --n 50 --err
+```
+
 ## The deliverable: proof structure, not dashboard
 
 **Export proof structure (Ω + SIH)** writes `Scalarverse_Proof_Structure.json`
@@ -398,6 +436,9 @@ src/arbiter.js          Mode Arbiter Unit + cascading falsification
 src/odal.js             DCQ executive metric + Heuristic Proxy Agent
 src/edfp.js             T_Eco fusion, hybrid Locality Index, RWD, AHC chain
 src/radv.js             deployment vector + fail-safe hierarchy narrative
+src/fip.js              portability protocol: seams, validation, falsification
+src/fip-crypto.js       reference FIP context (the shipped crypto profile)
+src/err.js              epistemic risk register: limitations, controls, residuals
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -424,6 +465,8 @@ docs/ARBITER.md         mode decision matrix, damping, cascade, risk brief
 docs/ODAL.md            DCQ aggregation, caps, HPA flowchart, target list
 docs/EDFP.md            T_Eco transform, permutation-anchored RWD, AHC loop
 docs/RADV.md            vector normalization, weight ceilings, failure modes
+docs/FIP.md             seam table, instantiation template, falsification suite
+docs/ERR.md             the 14-entry risk register and its schema
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
 docs/DEFENSIVE_HARDENING.md  weak-key risk classes + mitigations
