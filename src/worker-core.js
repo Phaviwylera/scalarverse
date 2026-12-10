@@ -99,7 +99,10 @@ export async function handleMessage(msg, post) {
       // as an indefinite "Deriving wallet in engine worker…". Yielding between
       // chunks lets a locate/pick land in well under a second.
       const n = msg.n, bits = msg.bits;
-      const scalars = randomScalars(n, bits);
+      // A live universe is unseeded by default (crypto RNG). Passing `seed`
+      // makes the population reproducible, which is what DCL item D01 checks
+      // and what any result must be re-derivable from.
+      const scalars = randomScalars(n, bits, msg.seed !== undefined ? msg.seed : null);
       const arrays = {
         positions: new Float32Array(n * 3),
         colors: new Float32Array(n * 3),
