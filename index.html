@@ -80,6 +80,17 @@
   <div class="sub" id="sihVerdict" style="margin-top:7px">Not yet tested. Injection power φ = m/(N+m); an effect below the sampling noise floor is reported as underpowered, not as support.</div>
   <div id="sihDetail"></div>
   <div class="divider"></div>
+  <div class="eyebrow">Decision Engine · ATF</div>
+  <p class="sub" style="margin-top:6px">The Action Trigger Function converts the epistemic state into one of three mandates: <b>COMMIT</b> (high), <b>INVESTIGATE</b> (medium), <b>MONITOR</b> (low). Hard thresholds and the state machine: <b>docs/ATF.md</b>.</p>
+  <label class="control-label" for="atfTargeting"><span>Candidate ordering</span><span>LI rank</span></label>
+  <select id="atfTargeting" class="select"><option value="boundary" selected>boundary — ascending LI (nearest ∂𝓜)</option><option value="interior">interior — descending LI (literal spec)</option></select>
+  <div class="findrow" style="margin-top:8px"><input id="atfMass" class="input" type="text" inputmode="numeric" value="200" placeholder="injected mass"><button id="atfBtn" class="btn primary">Run ATF</button></div>
+  <div class="statrow" style="margin-top:9px"><span>Action</span><strong class="accent" id="atfAction">—</strong></div>
+  <div class="statrow"><span>Urgency</span><strong id="atfUrgency">—</strong></div>
+  <div class="sub" id="atfRationale" style="margin-top:6px">No decision on record. The engine does not act on an untested hypothesis.</div>
+  <div id="atfCandidates"></div>
+  <div id="atfMandate"></div>
+  <div class="divider"></div>
   <div class="eyebrow">Boundary probes · 𝓜</div>
   <p class="sub" style="margin-top:6px">Synthetic probe scalars whose projections land in the sparsest regions — the boundary condition of the manifold. Probes are not sample stars: no signing, no key material.</p>
   <div class="findrow" style="margin-top:8px"><input id="probeCount" class="input" type="text" inputmode="numeric" value="24" placeholder="probe count"><button id="probeBtn" class="btn primary">Generate probes</button></div>

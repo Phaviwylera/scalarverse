@@ -26,6 +26,10 @@ import {
 } from '../src/mse.js';
 import { buildProofStructure, PROOF_SCHEMA_ID } from '../src/proof.js';
 import {
+  evaluateATF, rankCandidates, assertTransition, commitSequence,
+  ATF_THRESHOLDS, ATF_SCHEMA_ID, ATF_STATES, ATF_ACTIONS,
+} from '../src/atf.js';
+import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
   base58checkEncode, base58checkDecode, p2pkhAddressFromPubkey,
@@ -846,6 +850,113 @@ section('worker MSE messages (Ω + SIH end-to-end)');
   posts.length = 0;
   handleMessage({ type: 'omegaDetail', index: 999999, id: 955 }, post);
   assert(posts[0].type === 'error', 'omegaDetail out-of-range → error contract');
+}
+
+// ------------------------------------------- ATF: decision engine
+section('ATF — Action Trigger Function (thresholds, ordering, precedence)');
+{
+  // synthetic Ω field: LI spread so both orderings are distinguishable
+  const n = 200;
+  const omega = new Float32Array(n);
+  const locality = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    locality[i] = 0.05 + (i / n) * 0.9;
+    omega[i] = 0.2 + (i / n) * 0.6;
+  }
+  const field = {
+    omega,
+    components: { locality, entropy: new Float32Array(n).fill(0.7), variance: new Float32Array(n).fill(0.5) },
+    scalar: { Omega: 0.5, divergence: 0.5, confidenceInterval: { confidence: 0.95, lo95: 0.49, hi95: 0.51 } },
+    thresholds: { p50: 0.5, p90: 0.6, p99: 0.7 },
+  };
+  const strongSih = {
+    verdict: 'supported', effect: 0.4, power: 0.2, ratio: 5, resolution: 3,
+    gapfill: { delta: 0.01, injected: 10, attempted: 20 }, nullControl: { delta: 0.001 },
+  };
+
+  const boundary = rankCandidates({ locality, omega, targeting: 'boundary', topK: 5 });
+  const interior = rankCandidates({ locality, omega, targeting: 'interior', topK: 5 });
+  assert(boundary[0].locality < boundary[4].locality, 'boundary targeting sorts ascending LI (nearest ∂𝓜)');
+  assert(interior[0].locality > interior[4].locality, 'interior targeting sorts descending LI');
+  assert(boundary[0].index !== interior[0].index, 'the two orderings disagree at the top');
+
+  // COMMIT reached when every gate passes
+  const commit = evaluateATF({ sih: strongSih, omega: field });
+  assert(commit.action === 'COMMIT' && commit.urgency === 'high', 'COMMIT on supported + resolved effect');
+  assert(commit.candidates.length === ATF_THRESHOLDS.commit.topK, 'COMMIT carries the top 5');
+  assert(commit.mandate && commit.mandate.sample_index === commit.candidates[0].index, 'mandate bound to the top candidate index');
+  assert(commit.mandate.key_material.includes('none'), 'mandate forbids key material');
+  assert(commit.stateTransition.join('>') === commitSequence().join('>'), 'COMMIT trace matches the documented sequence');
+
+  // a weak effect cannot commit even with a supported verdict
+  const weak = evaluateATF({ sih: { ...strongSih, effect: 1e-6 }, omega: field });
+  assert(weak.action !== 'COMMIT', 'supported verdict with a negligible effect does NOT commit');
+  assert(weak.diagnostics.effectSigma < ATF_THRESHOLDS.commit.minEffectSigma, 'effect-sigma floor computed');
+
+  // a barely-shrunk posterior cannot commit
+  const unshrunk = {
+    ...field,
+    scalar: { ...field.scalar, confidenceInterval: { confidence: 0.5, lo95: 0.4, hi95: 0.6 } },
+  };
+  const noShrink = evaluateATF({ sih: strongSih, omega: unshrunk });
+  assert(noShrink.action !== 'COMMIT', 'unshrunk interval blocks COMMIT');
+  assert(noShrink.rationale.some((r) => r.includes('shrinkage')), 'shrinkage failure is explained');
+  assert(noShrink.diagnostics.shrinkage < 0.9, 'shrinkage reported separately from the confidence level');
+
+  // precedence: ambiguous → INVESTIGATE, null → MONITOR
+  const inv = evaluateATF({ sih: { ...strongSih, verdict: 'ambiguous' }, omega: field });
+  assert(inv.action === 'INVESTIGATE' && inv.urgency === 'medium', 'ambiguous → INVESTIGATE');
+  assert(inv.mandate.kind.endsWith('acquisition/1'), 'INVESTIGATE emits an acquisition plan, not a mandate');
+  const mon = evaluateATF({ sih: { ...strongSih, verdict: 'null' }, omega: field });
+  assert(mon.action === 'MONITOR' && mon.mandate === null, 'null → MONITOR with no mandate');
+
+  // degenerate input: no SIH → MONITOR, never throws, states its ignorance
+  const none = evaluateATF({ sih: null, omega: field });
+  assert(none.action === 'MONITOR' && none.rationale[0].includes('untested'), 'absent SIH → MONITOR, no action');
+  let threw = false;
+  try { evaluateATF({ sih: strongSih, omega: null }); } catch (_) { threw = true; }
+  assert(threw, 'ATF refuses to decide without an Ω field');
+
+  // determinism
+  const again = evaluateATF({ sih: strongSih, omega: field });
+  assert(again.action === commit.action && again.diagnostics.effectSigma === commit.diagnostics.effectSigma, 'ATF deterministic');
+
+  // state machine: legal edges only
+  assert(assertTransition('THEORY', 'SIGNAL') === 'SIGNAL', 'THEORY → SIGNAL legal');
+  assert(assertTransition('AWAITING_CONFIRMATION', 'EXECUTION_TRIGGER') === 'EXECUTION_TRIGGER', 'confirmation → execution legal');
+  const illegal = [
+    ['THEORY', 'EXECUTION_TRIGGER'],
+    ['SIGNAL', 'MANDATE_STAGED'],
+    ['MANDATE_STAGED', 'EXECUTION_TRIGGER'],
+    ['COMPLETED', 'SIGNAL'],
+  ];
+  let allThrew = true;
+  for (const [from, to] of illegal) {
+    try { assertTransition(from, to); allThrew = false; } catch (_) { /* expected */ }
+  }
+  assert(allThrew, 'illegal transitions rejected (no path skips confirmation)');
+  assert(ATF_STATES.includes('AWAITING_CONFIRMATION'), 'human gate is a first-class state');
+  assert(ATF_ACTIONS.join(',') === 'COMMIT,INVESTIGATE,MONITOR', 'three prioritized actions');
+  assert(ATF_THRESHOLDS.commit.minConfidence === 0.9 && ATF_THRESHOLDS.commit.minShrinkage === 0.9, 'hard thresholds published');
+}
+
+section('worker ATF message (decision engine end-to-end)');
+{
+  const posts = [];
+  const post = (m) => posts.push(m);
+  const { handleMessage } = await import('../src/worker-core.js');
+  handleMessage({ type: 'generate', n: 1200, bits: 256, id: 961 }, post);
+  posts.length = 0;
+  handleMessage({ type: 'atf', count: 32, seed: 4, id: 962 }, post);
+  const res = posts[0];
+  assert(res.type === 'result' && res.decision, 'atf message returns a decision');
+  assert(['COMMIT', 'INVESTIGATE', 'MONITOR'].includes(res.decision.action), 'decision action is one of three');
+  assert(res.decision.schema === ATF_SCHEMA_ID, 'decision carries the ATF schema id');
+  assert(res.sih && res.sih.verdict, 'decision carries the underlying SIH result');
+  assert(res.decision.diagnostics.power > 0, 'decision reports injection power');
+  posts.length = 0;
+  handleMessage({ type: 'atf', count: 32, seed: 4, id: 963 }, post);
+  assert(posts[0].decision.action === res.decision.action, 'ATF deterministic for the same seed');
 }
 
 // ---------------------------------------------------------------- benchmark

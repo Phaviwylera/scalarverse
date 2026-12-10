@@ -173,6 +173,26 @@ assert(/Verdict:/.test($('sihVerdict').textContent), 'SIH verdict rendered: ' + 
 assert($('sihDetail').innerHTML.includes('effect / noise'), 'SIH power + noise floor reported');
 assert($('sihBtn').disabled === false, 'SIH button re-enabled');
 
+// 7c2) Decision Engine (ATF): policy fires, mandate gating holds
+console.log('\n== DOM smoke: Decision Engine (ATF)');
+$('atfMass').value = '24';
+await $('atfBtn').onclick({ currentTarget: $('atfBtn') });
+const atfAction = $('atfAction').textContent;
+assert(['COMMIT', 'INVESTIGATE', 'MONITOR'].includes(atfAction), 'ATF returned an action: ' + atfAction);
+assert($('atfUrgency').textContent !== '—', 'ATF urgency rendered');
+assert($('atfRationale').innerHTML.includes('·'), 'ATF rationale rendered');
+assert($('atfBtn').disabled === false, 'ATF button re-enabled');
+if (atfAction === 'COMMIT') {
+  assert($('atfMandate').innerHTML.includes('MANDATE STAGED'), 'COMMIT stages a mandate');
+  assert($('atfMandate').innerHTML.includes('Confirm mandate'), 'confirmation gate rendered');
+} else {
+  assert(!$('atfMandate').innerHTML.includes('EXECUTION'), 'no execution path without a COMMIT');
+}
+// confirming without a staged mandate must be refused
+const guardBefore = $('signOut').innerHTML;
+$('atfMandate').dispatch('click', { target: { closest: (sel) => (sel === '[data-atf]' ? { dataset: { atf: 'confirm', index: '999' } } : null) } });
+assert($('signOut').innerHTML === guardBefore, 'confirmation without a staged mandate signs nothing');
+
 // 7d) proof-structure export (the deliverable)
 await $('exportState').onclick({ currentTarget: $('exportState') });
 assert(globalThis.__smoke.downloads.includes('Scalarverse_Proof_Structure.json'), 'proof structure downloaded');

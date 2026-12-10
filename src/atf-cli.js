@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+/**
+ * Scalarverse — Decision Engine CLI.
+ *
+ * Runs the full MSE pipeline end to end and prints the ATF decision plus the
+ * exact state-transition trace:
+ *
+ *   Theory Generator ──► Execution Trigger
+ *
+ *   node src/atf-cli.js [--n 8000] [--bits 256] [--mass 200] [--seed 3]
+ *                       [--sih-seed 3] [--targeting boundary|interior]
+ *                       [--oracle supported|null|ambiguous|underpowered]
+ *                       [--json]
+ *
+ * `--oracle` overrides the SIH verdict (and lifts effect to 1σ) purely to
+ * exercise the COMMIT branch, which the real pipeline cannot currently reach
+ * on a random sample. It is labelled as a policy self-test in the output —
+ * it is not evidence of anything.
+ */
+import { pointFromScalar, defaultModel } from './keyspace.js';
+import { randomScalars } from './population.js';
+import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS } from './mse.js';
+import { evaluateATF, ATF_SCHEMA_ID, ATF_THRESHOLDS, assertTransition, commitSequence } from './atf.js';
+
+const argv = process.argv.slice(2);
+const arg = (name, dflt) => {
+  const i = argv.indexOf('--' + name);
+  return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : dflt;
+};
+const flag = (name) => argv.includes('--' + name);
+
+const n = Math.max(50, Number(arg('n', 8000)) | 0);
+const bits = Number(arg('bits', 256)) | 0;
+const mass = Math.max(1, Number(arg('mass', 200)) | 0);
+const seed = Number(arg('seed', 20261210)) | 0;
+const sihSeed = Number(arg('sih-seed', 3)) | 0;
+const targeting = arg('targeting', 'boundary');
+const oracle = arg('oracle', null);
+
+const model = defaultModel();
+const scalars = randomScalars(n, bits);
+const positions = new Float32Array(n * 3);
+const luminosity = new Float32Array(n);
+for (let i = 0; i < n; i++) {
+  const p = pointFromScalar(scalars[i], bits, model);
+  positions[i * 3] = p.x;
+  positions[i * 3 + 1] = p.y;
+  positions[i * 3 + 2] = p.z;
+  luminosity[i] = p.wealth;
+}
+
+console.log('─'.repeat(74));
+console.log('SCALARVERSE · DECISION ENGINE · Metaphysical State Enumeration');
+console.log('─'.repeat(74));
+console.log(`space 2^${bits} · sample ${n} · grid B=${OMEGA_DEFAULTS.bins} · k=${OMEGA_DEFAULTS.k}`);
+
+// ── THEORY: enumerate Ω ─────────────────────────────────────────────────
+const omega = computeOmega({ positions, luminosity });
+omega.scalar.confidenceInterval = omegaConfidence(omega.omega, { seed });
+const ci = omega.scalar.confidenceInterval;
+
+console.log('\n[THEORY] Ontological State Vector');
+console.log(`  Ω̄          = ${omega.scalar.Omega.toFixed(6)}`);
+console.log(`  H(𝒟)       = ${omega.scalar.entropyGlobal.toFixed(6)}`);
+console.log(`  |∇Ω|       = ${omega.scalar.gradientDensity.toFixed(4)} (max ${omega.scalar.gradientMax.toFixed(3)})`);
+console.log(`  CI level   = ${(100 * ci.confidence).toFixed(2)}%   interval [${ci.lo95.toFixed(6)}, ${ci.hi95.toFixed(6)}]`);
+console.log(`  shrinkage  = ${(100 * (1 - (ci.hi95 - ci.lo95) / ATF_THRESHOLDS.commit.priorWidth)).toFixed(2)}% of prior width 0.25`);
+
+// ── SIGNAL: stress-test the hypothesis ──────────────────────────────────
+let sih = stressTestSIH({ positions, luminosity, bits, model, n, count: mass, seed: sihSeed, maxPoints: 20000 });
+if (oracle) {
+  const sd = (() => {
+    let m = 0; for (let i = 0; i < omega.omega.length; i++) m += omega.omega[i]; m /= omega.omega.length;
+    let s = 0; for (let i = 0; i < omega.omega.length; i++) { const d = omega.omega[i] - m; s += d * d; }
+    return Math.sqrt(s / (omega.omega.length - 1));
+  })();
+  sih = { ...sih, verdict: oracle, effect: sd > 0 ? sd : sih.effect };
+  console.log('\n  ⚠ ORACLE OVERRIDE — policy self-test only, not evidence.');
+}
+
+console.log('\n[SIGNAL] Simulation Integrity Hypothesis');
+console.log(`  verdict    = ${sih.verdict}`);
+console.log(`  ΔΩ gap     = ${sih.gapfill.delta.toExponential(3)}  (${sih.gapfill.injected} probes / ${sih.gapfill.attempted} candidates)`);
+console.log(`  ΔΩ null    = ${sih.nullControl.delta.toExponential(3)}`);
+console.log(`  effect     = ${sih.effect.toExponential(3)}   ratio ${sih.ratio.toFixed(2)}× floor · ${sih.resolution.toFixed(2)}σ noise`);
+console.log(`  power φ    = ${(100 * sih.power).toFixed(2)}%  → ${sih.verdict === 'supported' ? 'resolved' : 'raise φ before committing'}`);
+
+// ── DECIDE ──────────────────────────────────────────────────────────────
+const decision = evaluateATF({ sih, omega, ci, opts: { targeting } });
+
+console.log('\n[DECISION] Action Trigger Function');
+console.log(`  action     = ${decision.action}  (urgency: ${decision.urgency})`);
+for (const r of decision.rationale) console.log('  rationale  · ' + r);
+const d = decision.diagnostics;
+console.log(`  gate       sih=${d.sihVerdict} conf=${(100 * d.confidenceLevel).toFixed(1)}% shrink=${(100 * d.shrinkage).toFixed(1)}% effect=${d.effectSigma.toFixed(3)}σ highLI=${d.highLICount}`);
+
+if (decision.candidates.length) {
+  console.log(`\n[PRIORITIZED] targeting = ${decision.targeting} (${decision.targeting === 'boundary' ? 'ascending LI — nearest ∂𝓜' : 'descending LI — literal spec reading'})`);
+  for (const c of decision.candidates) {
+    console.log(`  #${c.rank}  index ${String(c.index).padStart(6)}  LI ${c.locality.toFixed(4)}  boundary ${c.boundaryProximity.toFixed(4)}  Ω ${c.omega.toFixed(4)}`);
+  }
+}
+
+// ── STATE MACHINE TRACE ─────────────────────────────────────────────────
+console.log('\n[TRANSITION] Theory Generator → ' + decision.action);
+let prev = 'THEORY';
+const trace = [prev];
+for (const state of decision.stateTransition.slice(1)) {
+  assertTransition(prev, state);
+  trace.push(state);
+  prev = state;
+}
+console.log('  ' + trace.join('\n    ↓\n  '));
+
+if (decision.mandate && decision.action === 'COMMIT') {
+  console.log('\n[MANDATE] staged — awaiting explicit human confirmation');
+  console.log(`  sample index : ${decision.mandate.sample_index}`);
+  console.log(`  provenance   : ${decision.mandate.provenance}`);
+  console.log(`  key material : ${decision.mandate.key_material}`);
+  console.log(`  confirm with : ${decision.mandate.confirmation_token}`);
+  console.log('  · signing stays gated on the index; no private key ever enters the signer.');
+} else if (decision.mandate && decision.action === 'INVESTIGATE') {
+  console.log('\n[ACQUISITION] probe plan');
+  console.log(`  acquire ${decision.mandate.probe_count} boundary probes (${decision.mandate.target})`);
+  console.log(`  purpose: ${decision.mandate.purpose}`);
+} else {
+  console.log('\n[MONITORING] passive — no mandate, no acquisition scheduled by this run.');
+}
+
+if (flag('json')) {
+  console.log('\n' + JSON.stringify({
+    schema: ATF_SCHEMA_ID,
+    sample: n, bits, mass, seed, sihSeed,
+    oracle_override: oracle || null,
+    decision,
+    trace,
+  }, null, 2));
+}
+
+console.log('\n' + '─'.repeat(74));
+console.log('The process is the profit: this run resolved informational debt, it did not move value.');
+console.log('─'.repeat(74));
