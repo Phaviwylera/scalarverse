@@ -286,6 +286,20 @@ $('probeList').dispatch('click', {
 await waitFor(() => $('selected').innerHTML.includes('offline signing unavailable'), 20000, 'probe star inspector');
 assert($('starTitle').textContent.includes('Probe star'), 'probe star announced');
 
+// 12b) external data fusion + hypothesis chain
+console.log('\n== DOM smoke: EDFP + AHC');
+$('edfpTv').value = '2.5';
+$('edfpSent').value = '78';
+$('edfpVol').value = '2.2';
+await $('edfpBtn').onclick({ currentTarget: $('edfpBtn') });
+assert($('edfpPanel').innerHTML.includes('T_Eco applied'), 'fusion panel rendered');
+assert($('edfpPanel').innerHTML.includes('pairs reordered'), 'reordering reported, not just the mean shift');
+assert($('edfpPanel').innerHTML.includes('AUTOMATED HYPOTHESIS CHAIN'), 'chain trace rendered');
+assert($('edfpPanel').innerHTML.includes('dcq'), 'the chain starts from the DCQ link');
+assert($('edfpPanel').innerHTML.includes('Real-world deviation'), 'RWD surfaced');
+assert(/financial advice/.test($('edfpPanel').innerHTML), 'scope exclusions rendered with the chain');
+assert($('edfpBtn').disabled === false, 'fuse button re-enabled');
+
 // 13) phrase strength metering
 console.log('\n== DOM smoke: phrase strength');
 $('auditInput').value = 'correct horse battery staple';

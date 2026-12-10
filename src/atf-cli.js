@@ -24,6 +24,7 @@ import { evaluateATF, ATF_SCHEMA_ID, ATF_THRESHOLDS, assertTransition, commitSeq
 import { selectParetoCandidates, generatePerturbations } from './iroi.js';
 import { arbitrate, findHWI, cascade, deviationTest } from './arbiter.js';
 import { executiveSummary, runHPA } from './odal.js';
+import { fuseLocality, realWorldDeviation, runAHC, EDFP_OBSERVATION_SCHEMA_ID } from './edfp.js';
 
 const argv = process.argv.slice(2);
 const arg = (name, dflt) => {
@@ -213,6 +214,77 @@ if (flag('odal')) {
     for (const p of hpa.targetList.points) console.log(`     #${p.rank} idx ${p.index} LI ${p.locality.toFixed(3)}`);
     console.log('   ' + hpa.targetList.caveat);
   }
+}
+
+if (flag('edfp')) {
+  // External Data Fusion Protocol: the streams are supplied as ratios against
+  // the operator's own baseline (value / reference), never as raw addresses.
+  const tv = Number(arg('tv', 1.35));
+  const sent = Number(arg('sentiment', 62));
+  const vol = Number(arg('oracle-vol', 1.8));
+  const observation = {
+    schema: EDFP_OBSERVATION_SCHEMA_ID,
+    observed_at: new Date().toISOString(),
+    window_seconds: 3600,
+    streams: {
+      transactionVelocity: { value: tv, reference: 1, unit: 'ratio-to-baseline' },
+      sentiment: { value: sent, reference: 50, unit: 'index' },
+      oracleVolatility: { value: vol, reference: 1, unit: 'ratio-to-baseline' },
+    },
+  };
+  const locality = omega.components.locality;
+
+  // Recompute the chain's two upstream links at the same settings the --odal
+  // block uses, so the printed sequence is one run, not two.
+  const sel = selectParetoCandidates({ omega, positions, model, count: 12 });
+  const pert = generatePerturbations({ positions, luminosity, bits, model, n, baseMass: mass, seed });
+  const sih = stressTestSIH({ positions, luminosity, bits, model, n, count: mass, seed, maxPoints: 20000 });
+  const ciLevel = ci ? ci.confidence : 0;
+  const decision = arbitrate({ measurement: { powerLaw: pert.powerLaw, ciLevel, verdict: sih.verdict } });
+  const A = Float32Array.from(sel.candidates.map((c) => c.objectives.A_infoYield));
+  const B = Float32Array.from(sel.candidates.map((c) => c.objectives.B_coverage));
+  const hwi = findHWI({ selection: sel, fieldInfoYield: A, fieldCoverage: B });
+  const cas = cascade({ mode: decision.mode, hwi, ciLevel, deviation: null });
+  const ex = executiveSummary({ omega, sih, decision, cascade: cas });
+  const hpa = runHPA({ executive: ex, hpa: ex.hpa, omega, decision });
+
+  const fusion = fuseLocality({ positions, locality, observation });
+  const rwd = realWorldDeviation({ fusion, kinematicLocality: locality, positions });
+  const chain = runAHC({ executive: ex, hpa, positions, locality, observation });
+
+  console.log('\n' + '─'.repeat(74));
+  console.log('[EDFP] External Data Fusion Protocol · T_Eco');
+  console.log(`  streams: velocity ×${tv} · sentiment ${sent}/50 · oracle-vol ×${vol}`);
+  console.log(`  availability ${(fusion.availability * 100).toFixed(0)}% · κ=${fusion.gamma ?? '-'} · baseWeight=${fusion.baseWeight ?? '-'}`);
+  if (!fusion.available) {
+    console.log('  ' + fusion.reason);
+  } else {
+    console.log(`  LI kinematic → hybrid: ${fusion.scalars.kinematicMean} → ${fusion.scalars.hybridMean} (shift ${fusion.scalars.shift}, ${(fusion.scalars.shiftRelative * 100).toFixed(1)}%)`);
+    console.log(`  J mean ${fusion.scalars.jMean} spread ${fusion.scalars.jSpread} · reordered pairs ${(fusion.scalars.reorderFraction * 100).toFixed(2)}%`);
+    console.log(`  kernel: ${fusion.kernelSpec.stream} σ=${fusion.kernelSpec.params.sigma} at dense core`);
+    console.log('  ' + fusion.verdict.text);
+    console.log('  ceiling: ' + fusion.verdict.ceiling);
+    for (const w of fusion.warnings) console.log('  ! ' + w);
+  }
+
+  console.log('\n[AHC] Automated Hypothesis Chaining');
+  for (const st of chain.stages) {
+    console.log(`  ${st.step}. ${st.link} — ${st.detail}`);
+  }
+  if (chain.rwd && chain.rwd.available && chain.rwd.rwd !== null) {
+    console.log(`  RWD ${chain.rwd.rwd} (${chain.rwd.direction}) · p ${chain.rwd.p} · mean|ΔLI| ${chain.rwd.meanAbsResidual} · ${chain.rwd.permutations} re-anchored nulls`);
+    console.log('  ' + chain.rwd.verdict);
+  }
+  if (chain.hypotheses && chain.hypotheses.length) {
+    console.log('  hypotheses chained:');
+    for (const h of chain.hypotheses) {
+      console.log(`    #${h.rank} idx ${h.index} LI ${h.localityKinematic} → ${h.localityHybrid} (α ${h.exponent}, ${h.rwdPoint} se)`);
+    }
+  }
+  console.log('  INSIGHT: ' + chain.insight.headline);
+  console.log('  ' + chain.insight.text);
+  console.log('  WHAT THIS DOES NOT MEAN');
+  for (const l of chain.insight.whatThisDoesNotMean) console.log('   ✕ ' + l);
 }
 
 if (flag('json')) {
