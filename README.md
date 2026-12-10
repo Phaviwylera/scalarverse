@@ -137,6 +137,32 @@ node src/atf-cli.js --oracle supported           # policy self-test (labelled)
 Ω field, so the pipeline lands on **INVESTIGATE**, not COMMIT. Thresholds,
 corrections to the spec, and the transition table: [`docs/ATF.md`](docs/ATF.md).
 
+## IROI — maximizing informational return inside INVESTIGATE
+
+Since COMMIT is infeasible, the objective is informational return per unit of
+computation. Two mechanisms ([`docs/IROI.md`](docs/IROI.md)):
+
+- **Pareto Frontier Selector** — replaces "top-K by LI" with a non-dominated sort
+  over two competing objectives: `infoYield = H·(1−V)/max(1−LI, 1/12)` (entropy
+  headroom per unit of divergence proximity) against
+  `coverage = sparsity · voidAffinity` (gap-filling against the void map).
+  Candidates are drawn by greedy max-min sampling so the set spans the trade-off.
+- **Minimal Perturbation Hypothesis Generation** — measures a resolution ladder,
+  fits `resolution(m) = A·m^β`, solves for the smallest mass clearing the bar,
+  and ranks prescriptions by `IROI = ΔCI / cost`.
+
+```bash
+node src/atf-cli.js --n 6000 --mass 100 --iroi
+```
+
+**Two guards worth knowing about.** When the ladder is non-monotone — the effect
+estimate changes sign across masses, which happens on real samples — the power
+law is unsound, so `m*` is **withheld** and a calibration prescription is emitted
+instead of an invented number. And the perturbation set excludes every parameter
+of the decision rule (`sensitivity`, `minPower`, `resolutionBar`): tuning those
+"resolves" ambiguity by moving the goalposts, so they are not perturbed and the
+exclusion is reported.
+
 ## The deliverable: proof structure, not dashboard
 
 **Export proof structure (Ω + SIH)** writes `Scalarverse_Proof_Structure.json`
@@ -229,6 +255,7 @@ src/mse.js              Ω field, Locality Index, gradient, bootstrap CI, SIH te
 src/proof.js            proof-structure schema + plain-language statements
 src/atf.js              Action Trigger Function, thresholds, state machine
 src/atf-cli.js          runnable Decision Engine (Theory → Execution trace)
+src/iroi.js             Pareto selector + minimal perturbation hypotheses
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -250,6 +277,7 @@ docs/DATA_SCHEMA.md     export schema (normative)
 docs/AGGREGATE_STATS_ADAPTER.md  adapter interface (normative)
 docs/MSE.md             Ω, Locality Index, SIH, stress test, proof schema
 docs/ATF.md             ATF thresholds, corrections, state transition table
+docs/IROI.md            Pareto selector, power-law gate, IROI cost model
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
 docs/DEFENSIVE_HARDENING.md  weak-key risk classes + mitigations
@@ -283,7 +311,11 @@ power, the underpowered guard, proof-structure schema and honest statements,
 the `omega`/`omegaDetail`/`sih` worker messages), the **ATF** (COMMIT gate
 precedence, effect-sigma and shrinkage gates, the two candidate orderings,
 rationale on refusal, the strict state machine rejecting every confirmation-skip
-edge, and the `atf` worker message), and a derivation-throughput benchmark.
+edge, and the `atf` worker message), the **IROI** layer (dominance correctness,
+spread preservation, the closed-form CI model, power-law recovery, the
+monotonicity gate withholding `m*`, the goalpost exclusion, falsifier presence on
+every prescription, and the `iroi` worker message), and a derivation-throughput
+benchmark.
 
 `tests/smoke.mjs` boots the real `src/main.js` against a stub DOM/THREE and
 an in-process worker, then drives the full user flow — load, **Generate

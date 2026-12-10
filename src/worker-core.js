@@ -17,6 +17,7 @@ import { computeVim, VIM_DEFAULTS } from './metrics.js';
 import { generateProbes } from './probes.js';
 import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS } from './mse.js';
 import { evaluateATF } from './atf.js';
+import { selectParetoCandidates, generatePerturbations, IROI_DEFAULTS } from './iroi.js';
 import { signEip1559, signP2pkh, base58checkDecode } from './txsign.js';
 import { isWithinKeyRange, publicKeyPoint, getPublicKey } from './secp256k1.js';
 import {
@@ -434,6 +435,40 @@ export function handleMessage(msg, post) {
         opts: { targeting: msg.targeting },
       });
       post({ type: 'result', id, decision, sih });
+      return;
+    }
+
+    if (msg.type === 'iroi') {
+      // INVESTIGATE mandate: Pareto candidate selection + minimal perturbation
+      // hypotheses. Emits testable next steps; stages nothing, signs nothing.
+      if (!state.arrays || !state.n) throw new Error('iroi: no generated population — generate a manifold first');
+      const n = state.n;
+      if (!state.omega) {
+        const scalars = new Array(n);
+        for (let i = 0; i < n; i++) scalars[i] = scalarFromWords(state.words, i * state.wordCount, state.wordCount);
+        state.omega = computeOmegaState(state.arrays, scalars, state.bits, model);
+      }
+      const selection = selectParetoCandidates({
+        omega: state.omega,
+        positions: state.arrays.positions,
+        model,
+        count: Math.max(1, Math.min(64, msg.count | 0 || IROI_DEFAULTS.candidateCount)),
+      });
+      const lum = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const s = scalarFromWords(state.words, i * state.wordCount, state.wordCount);
+        lum[i] = pointFromScalar(s, state.bits, model).wealth;
+      }
+      const perturbations = generatePerturbations({
+        positions: state.arrays.positions,
+        luminosity: lum,
+        bits: state.bits,
+        model,
+        n,
+        baseMass: Math.max(1, Math.min(2000, msg.baseMass | 0 || 200)),
+        seed: msg.seed !== undefined ? msg.seed : 20261210,
+      });
+      post({ type: 'result', id, selection, perturbations });
       return;
     }
 
