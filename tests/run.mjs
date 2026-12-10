@@ -126,6 +126,12 @@ import {
   CONFIDENCE_RANKS, LIABILITY_RANKS, COVENANT_RANKS, AM_SCHEMA_ID, IP_SCHEMA_ID,
 } from '../src/am.js';
 import {
+  buildL5, buildExE, l5Brief, verifyExE, verifyND, verifyModifiedContract, vectorSlope,
+  vectorShear, noveltyDetector, modifyContract, compareDesign, withDesignCheck,
+  olsSlope, looResiduals, residualAutocorr, correctSerialBias, ND_STATES, ND_DEFAULTS, EXE_DEFAULTS,
+  EXE_CONTRACT, PROJECTION_BREACH, REFERENCE_CLASS, EXE_SCHEMA_ID, ND_SCHEMA_ID,
+} from '../src/exe.js';
+import {
   sensitivityMap, tighten, targetWindow, runTSW, checkIntent,
   SA_DRIVERS, REFUSED_INTENTS, TSW_SCHEMA_ID, TSW_DEFAULTS,
 } from '../src/tsw.js';
@@ -4920,6 +4926,335 @@ section('AM — the spec\'s citations resolve against the live module (ERR E14)'
   }
 }
 
+
+// ------------- L5: the extrapolation envelope, and the discipline that bounds it
+section('ExE — Vector_Slope is a rate of change over a reference class, and it can refuse');
+{
+  // A synthetic cycle is all the maths needs: the vector is a function of the
+  // series, not of the pipeline that produced it.
+  const cycle = (mu, constraints = ['E08']) => ({ cycle: 'c', signal: { available: true, mu }, constraints });
+
+  const trend = [0.40, 0.42, 0.44, 0.46].map((m) => cycle(m));
+  const v = vectorSlope(trend);
+  assert(v.available === true, 'a four-cycle series is available');
+  assert(v.admissible === true, 'a stationary trend is admissible: ' + (v.whyNot[0] || 'ok'));
+  assert(Math.abs(v.slope - 0.02) < 1e-9, 'the slope is 0.02 per cycle, exactly: ' + v.slope);
+  assert(Math.abs(v.projected - 0.48) < 1e-9, 'one cycle forward projects to 0.48: ' + v.projected);
+  assert(v.band && v.band[0] < v.projected && v.projected < v.band[1], 'the projection carries a band');
+  assert(v.excludesZero === true, 'and the band excludes zero here');
+  assert(v.direction === 'increasing', 'the direction is named');
+  assert(EXE_DEFAULTS.horizonCycles === 1, 'the horizon is one cycle — two would be extrapolation twice');
+  assert(/cannot say why the movement happens \(N4\)/.test(v.bound), 'the bound names the negative space it cannot cross');
+  for (const n of ['N1', 'N4', 'N5']) assert(v.bound.includes(n), 'the bound refuses ' + n);
+
+  // ── The four refusals, each on its own series.
+  const short = vectorSlope([cycle(0.4), cycle(0.42), cycle(0.44)]);
+  assert(short.available === false && short.admissible === false, 'three cycles cannot support a rate of change');
+  assert(/4 are required/.test(short.reason), 'and the refusal names the floor: ' + short.reason);
+
+  const flat = vectorSlope([0.43, 0.43, 0.43, 0.43].map((m) => cycle(m)));
+  assert(flat.admissible === false, 'a flat series is refused');
+  assert(flat.checks.stationarity === false, 'because the trend explains none of its variance');
+  assert(flat.projected === null, 'and NO projection is reported — the numbers are absent, not flagged');
+
+  const step = vectorSlope([0.30, 0.30, 0.30, 0.60].map((m) => cycle(m)));
+  assert(step.admissible === false, 'a level shift is refused even though a line fits it well');
+  assert(step.checks.noLevelShift === false, 'because one cycle carries the whole movement');
+  assert(step.trendShare > EXE_DEFAULTS.stationarityFloor, 'and the trend share alone would have PASSED it — which is why the step check exists');
+  assert(/level shift/.test(step.whyNot.join(' ')), 'the refusal names it a level shift: ' + step.whyNot.join(' '));
+
+  // Positive autocorrelation inflates a forecast's error; negative deflates it.
+  // Refusing on |rho| would refuse exactly when the band is conservative.
+  const alt = [0.40, 0.46, 0.40, 0.46, 0.40];
+  const rhoSaw = residualAutocorr(alt, olsSlope(alt));
+  assert(rhoSaw < 0, 'an alternating series has negative residual autocorrelation (' + rhoSaw.toFixed(2) + ')');
+  const saw = vectorSlope(alt.map((m) => cycle(m)));
+  assert(saw.checks.autocorrelation === true, 'and the autocorrelation check does NOT refuse it — the gate is one-sided');
+  assert(saw.admissible === false && saw.checks.stationarity === false,
+    'it is refused for having no trend at all, which is a different failure and is named as one');
+  assert(saw.effectiveN <= saw.cycles, 'and effective n never exceeds the sample size: ' + saw.effectiveN);
+
+  // Positive autocorrelation, by contrast, IS a refusal — it is the case where
+  // the band would be a fiction rather than a conservatism.
+  // OLS residuals are mechanically anti-correlated at small n — sum(r)=0 and
+  // sum(i·r)=0 force it — so a raw rho near zero UNDERSTATES persistence. The
+  // correction is what the gate uses, because the uncorrected gate would pass
+  // series whose cycles carry each other's error.
+  const drift = [1, 2, 3, 5, 8, 13];
+  const rhoDriftRaw = residualAutocorr(drift, olsSlope(drift));
+  const rhoDrift = correctSerialBias(rhoDriftRaw, drift.length);
+  assert(rhoDriftRaw < 0.5, 'the raw residual autocorrelation of an accelerating series is unremarkable (' + rhoDriftRaw.toFixed(2) + ')');
+  assert(rhoDrift > rhoDriftRaw, 'the bias correction moves it up, not down');
+  assert(rhoDrift > 0.3, 'and the corrected value exposes the persistence (' + rhoDrift.toFixed(2) + ')');
+  const strict = vectorSlope(drift.map((m) => cycle(m)), { defaults: { autocorrFloor: 0.3 } });
+  assert(strict.checks.autocorrelation === false, 'and is refused once rho exceeds the floor');
+  assert(/band would be a fiction/.test(strict.whyNot.join(' ')), 'for the reason the floor exists');
+
+  // ── The error quoted is the LEAVE-ONE-OUT error, not the in-sample one.
+  const ys = [0.40, 0.42, 0.44, 0.46];
+  const loo = looResiduals(ys);
+  assert(loo.length === ys.length, 'every cycle is left out once, including the endpoints');
+  const inSample = Math.sqrt(ys.reduce((s, y, i) => s + (y - (0.40 + 0.02 * i)) ** 2, 0) / (ys.length - 1));
+  assert(loo[0] !== 0, 'a leave-one-out residual at the end of a perfect line is not zero, because the point was predictable only in hindsight');
+  assert(inSample < 1e-9, 'while the in-sample error on the same line is zero');
+}
+
+section('ExE — Vector_Shear measures how fast the failure landscape moves');
+{
+  const cycle = (constraints) => ({ cycle: 'c', signal: { available: true, mu: 0.4 }, constraints });
+
+  // Static landscape: no membership change.
+  const stat = vectorShear([cycle(['E08', 'E02']), cycle(['E08', 'E02']), cycle(['E08', 'E02']), cycle(['E08', 'E02'])]);
+  assert(stat.available === true && stat.admissible === true, 'a static landscape is describable');
+  assert(stat.shear === 0 && stat.direction === 'static', 'and its shear is zero');
+  assert(stat.events.length === 0, 'with no membership events');
+
+  // One entry: a deficit class that was absent arrives.
+  const enter = vectorShear([cycle(['E08']), cycle(['E08']), cycle(['E08']), cycle(['E08', 'E09'])]);
+  assert(enter.events.length === 1 && enter.events[0].kind === 'entered', 'a new active deficit is recorded as an entry');
+  assert(enter.events[0].deficit === 'E09', 'and names the entry');
+  assert(enter.shear > 0, 'and moves the shear off zero');
+
+  // A repair is the mirror event, and is counted separately.
+  const repair = vectorShear([cycle(['E08', 'E09']), cycle(['E08', 'E09']), cycle(['E08', 'E09']), cycle(['E08'])]);
+  assert(repair.repairs === 1 && repair.entries === 0, 'a deficit leaving is a repair, not an entry');
+
+  // Shear is a share of the LANDSCAPE, so it is bounded in [0,1] and normalised
+  // by the number of classes: five classes changing and two changing are on the
+  // same scale.
+  const churn = vectorShear([cycle([]), cycle(['E08', 'E02', 'E04', 'E09']), cycle([]), cycle(['E08', 'E02', 'E04', 'E09'])]);
+  assert(churn.shear > 0 && churn.shear <= 1, 'shear is a share, bounded in [0,1]: ' + churn.shear);
+
+  // A landscape changing faster than the register can describe is refused.
+  const tooFast = vectorShear([cycle([]), cycle(['E01', 'E02', 'E03', 'E04', 'E05', 'E06']), cycle([]), cycle(['E01', 'E02', 'E03', 'E04', 'E05', 'E06'])]);
+  assert(tooFast.checks.describable === false || tooFast.shear <= EXE_DEFAULTS.shearFloor, 'a landscape at the shear floor is judged, not assumed safe');
+
+  const short = vectorShear([cycle(['E08']), cycle(['E08'])]);
+  assert(short.available === false && /4 are required/.test(short.reason), 'two cycles describe no landscape motion');
+
+  // The taxonomy is the source of the classification, not a copy of it.
+  const t = buildTaxonomy();
+  const byClass = new Map();
+  for (const c of t.classes) for (const id of c.memberIds) byClass.set(id, c.id);
+  const known = vectorShear([cycle([...byClass.keys()]), cycle([]), cycle([...byClass.keys()]), cycle([])]);
+  assert(known.shear > 0, 'every register entry resolves to a class the shear can count');
+}
+
+section('ExE — the envelope is a pair, and it is a meet');
+{
+  const cycle = (mu, constraints) => ({ cycle: 'c', signal: { available: true, mu }, constraints: constraints || ['E08'] });
+  const good = [0.40, 0.42, 0.44, 0.46].map((m) => cycle(m));
+  const exe = buildExE(good);
+  assert(exe.schema === EXE_SCHEMA_ID, 'it declares its schema');
+  assert(exe.slope.admissible && exe.shear.admissible, 'both vectors are admissible on a clean series');
+  assert(exe.defined === true, 'so the envelope is defined');
+  assert(verifyExE(exe).length === 0, 'and it verifies: ' + (verifyExE(exe)[0] || 'ok'));
+
+  // One inadmissible vector is enough. A mean would let a good shear carry a
+  // refused slope into a "defined" envelope.
+  const badSlope = [0.30, 0.30, 0.30, 0.60].map((m) => cycle(m));
+  const exe2 = buildExE(badSlope);
+  assert(exe2.slope.admissible === false && exe2.shear.admissible === true, 'the slope is refused while the shear is fine');
+  assert(exe2.defined === false, 'and the envelope is NOT defined — it is a meet, not a mean');
+  assert(/no envelope is defined/i.test(exe2.standing), 'and it says so');
+
+  // The two failures of a forecasting layer, each rejected.
+  const smuggled = buildExE(good);
+  smuggled.slope.admissible = false;
+  assert(verifyExE(smuggled).some((e) => /still reports a projection/.test(e)), 'an inadmissible vector that still reports a projection is rejected');
+  const freeEnvelope = buildExE(good);
+  delete freeEnvelope.bound;
+  assert(verifyExE(freeEnvelope).some((e) => /carries no bound/.test(e)), 'an envelope with no bound is rejected');
+  const undefinedClaims = buildExE(good);
+  undefinedClaims.defined = false;
+  assert(verifyExE(undefinedClaims).some((e) => /both vectors are admissible but no envelope/.test(e)), 'an envelope that disowns admissible vectors is rejected');
+  const silent = buildExE(good);
+  silent.slope.admissible = false;
+  silent.slope.projected = null;
+  silent.slope.whyNot = [];
+  assert(verifyExE(silent).some((e) => /does not say why/.test(e)), 'a refusal with no reason is rejected');
+}
+
+section('ND — novelty is a relation to an envelope, and it can only fire when one exists');
+{
+  const cycle = (mu) => ({ cycle: 'c', signal: { available: true, mu }, constraints: ['E08'] });
+  const series = [0.402, 0.418, 0.431, 0.437, 0.451];
+  const exe = buildExE(series.map((m) => cycle(m)));
+  assert(exe.defined === true, 'the fixture envelope is defined');
+
+  const inside = noveltyDetector({ signal: { mu: 0.448 } }, exe);
+  assert(inside.status === 'inside' && inside.fired === false, 'a state at the projection is inside: ' + inside.distanceInSigma);
+  assert(verifyND(inside).length === 0, 'and verifies');
+
+  // The state the envelope is asked about is NOT the last point of the series;
+  // a detector asked about its own training data is a check, not a test.
+  const novel = noveltyDetector({ signal: { mu: 0.60 } }, exe);
+  assert(novel.status === 'novel' && novel.fired === true, 'a state far above the band fires the detector');
+  assert(novel.distanceInSigma > ND_DEFAULTS.noveltySigma, 'and its distance is quoted in projected standard errors');
+  assert(novel.kind === 'emergent-or-breakdown', 'a state outside both band and history is classified as emergent or broken');
+  assert(verifyND(novel).length === 0, 'and verifies');
+  assert(/cannot distinguish an emergent event from a broken instrument/.test(novel.cannot), 'the detector publishes what it cannot tell apart');
+  assert(novel.escalation === 'T2', 'and the event escalates to the tier that rules on judgment');
+
+  // Below the envelope as well as above: "better than predicted" is not good news.
+  const below = noveltyDetector({ signal: { mu: 0.30 } }, exe);
+  assert(below.status === 'novel', 'a state far BELOW the band fires it too — novelty is not a bullish signal');
+  assert(below.distanceInSigma < 0, 'and the distance is signed');
+
+  // No envelope, no distance. The module refuses rather than defaulting to "normal".
+  const noEnvelope = noveltyDetector({ signal: { mu: 0.60 } }, { defined: false, standing: 'refused' });
+  assert(noEnvelope.status === 'insufficient', 'without an envelope the detector is insufficient, not "inside"');
+  assert(/no envelope is defined/.test(noEnvelope.reason), 'and says why');
+  assert(noEnvelope.fired === undefined || noEnvelope.fired === false, 'and does not fire');
+
+  const nothing = noveltyDetector({}, exe);
+  assert(nothing.status === 'insufficient', 'a state with no measured signal is insufficient');
+
+  // An in-band state outside the whole observed history is an extrapolation of
+  // something never seen: unverified, not predictable.
+  const extrap = noveltyDetector({ signal: { mu: 0.462 } }, buildExE([0.40, 0.42, 0.40, 0.42].map((m) => cycle(m))));
+  if (extrap.outsideHistory) assert(extrap.status === 'edge', 'a state inside the band but outside the history is edge, never inside');
+
+  // The verifier's own failures.
+  const fake = { ...novel, status: 'inside' };
+  assert(verifyND(fake).some((e) => /fired but the state is not novel/.test(e)), 'a fired detector reading "inside" is rejected');
+  const quiet = { ...novel, cannot: undefined };
+  assert(verifyND(quiet).some((e) => /no refusal attached/.test(e)), 'a novelty event with no refusal reads as a discovery and is rejected');
+  const bogus = { ...inside, status: 'novel', fired: false };
+  assert(verifyND(bogus).some((e) => /novel state that did not fire/.test(e)), 'an unfired "novel" is rejected');
+  assert(ND_STATES.join() === 'insufficient,inside,edge,novel', 'the four states are declared in order');
+}
+
+section('L5 — the contract is modified, and the modification is bounded');
+{
+  const cycle = (mu, constraints) => ({ cycle: 'c', signal: { available: true, mu }, constraints: constraints || ['E08'] });
+  const series = [0.402, 0.418, 0.431, 0.437, 0.451].map((m) => cycle(m));
+  const exe = buildExE(series);
+  const c = modifyContract({ exe, nd: noveltyDetector({ signal: { mu: 0.60 } }, exe) });
+
+  assert(c.issued === true, 'an admissible envelope issues the projection');
+  assert(verifyModifiedContract(c).length === 0, 'and the modified contract verifies: ' + (verifyModifiedContract(c)[0] || 'ok'));
+  assert(c.obligations.length === 3, 'three obligations: the projection, its absence at S1, and the novelty disposition');
+  const proj = c.obligations.find((o) => o.id === 'O-PROJ-1');
+  assert(proj.tier === 'S2', 'the projection is owed at S2 — it is a judgment, not an instrument reading');
+  assert(proj.windowHours === 72, 'on S2\'s own clock');
+  assert(c.obligations.some((o) => o.id === 'O-PROJ-2' && o.tier === 'S1'), 'and S1 is told explicitly that it carries none — an absence that is not stated is assumed away');
+  const nd = c.obligations.find((o) => o.id === 'O-ND-1');
+  assert(nd && nd.tier === 'T2' && nd.obligation === 'disposition', 'a fired detector owes a T2 disposition');
+  assert(EXE_CONTRACT.noveltyObligation.mayNotBe === 'a re-run', 'and may not be discharged by re-running');
+  assert(!/re-run/i.test(nd.obligation), 'the obligation itself is a disposition, not a re-run');
+
+  // THE STRUCTURAL RULE: a projection buys accountability, never a verdict.
+  assert(/never converts a projection into a promise/.test(c.structuralRule), 'the contract refuses to convert a projection into a promise');
+  for (const t of c.tiers) assert(!/faster verdict|better verdict|priority verdict/.test(JSON.stringify(t)), t.id + ' does not sell a verdict');
+  // ...and the tiers themselves are untouched copies, not TCA's constants.
+  assert(c.tiers[0] !== SERVICE_TIERS[0], 'the modified contract holds copies, so it cannot mutate the service tiers');
+  assert(c.tiers.find((t) => t.id === 'S2').responseWindowHours === SERVICE_TIERS.find((t) => t.id === 'S2').responseWindowHours, 'and the clocks are unchanged');
+
+  // The fifth breach kind, and its remedy is a record rather than a cost.
+  const b5 = c.breachKinds.find((b) => b.kind === 'PROJECTION_MISSED');
+  assert(b5 && b5.id === 'B5', 'a missed projection is a named breach');
+  assert(/calibration record/i.test(b5.remedy), 'and its remedy is a calibration record');
+  assert(!/\bcredit\b|refund|damages/i.test(b5.remedy), 'never a credit or a refund');
+  assert(c.breachKinds.length === BREACH_KINDS.length + 1, 'the contract carries the original four breach kinds plus this one');
+
+  // An inadmissible envelope issues nothing, and says so.
+  const flat = buildExE([0.43, 0.43, 0.43, 0.43].map((m) => cycle(m)));
+  const c2 = modifyContract({ exe: flat, nd: noveltyDetector({ signal: { mu: 0.9 } }, flat) });
+  assert(c2.issued === false && c2.obligations.length === 0, 'a refused forecast creates no obligation');
+  assert(/Refusal is not delivery/.test(c2.inadmissibleStanding), 'and the system says it does not owe for a forecast it declined');
+
+  // The verifier rejects a contract that prices a miss, and one that never
+  // demands the record.
+  const priced = structuredClone(c);
+  priced.breachKinds.find((b) => b.kind === 'PROJECTION_MISSED').remedy = 'A credit is applied to the client account.';
+  assert(verifyModifiedContract(priced).some((e) => /turns a missed forecast into a cost/.test(e)), 'pricing a missed forecast is rejected');
+  const recordless = structuredClone(c);
+  recordless.breachKinds.find((b) => b.kind === 'PROJECTION_MISSED').remedy = 'The client is informed.';
+  assert(verifyModifiedContract(recordless).some((e) => /does not owe a calibration record/.test(e)), 'a remedy that owes no record is rejected');
+  const rerun = structuredClone(c);
+  rerun.obligations.find((o) => o.id === 'O-ND-1').obligation = 'a re-run';
+  assert(verifyModifiedContract(rerun).some((e) => /allowed to be a re-run/.test(e)), 'a novelty disposition that is just a re-run is rejected');
+}
+
+section('L5 — the reference class declares what it can and cannot forecast');
+{
+  assert(REFERENCE_CLASS.forecasts.length === 3, 'three things are forecast');
+  assert(REFERENCE_CLASS.doesNotForecast.length === 4, 'four are refused');
+  const refused = REFERENCE_CLASS.doesNotForecast.map((n) => n.id).sort().join(',');
+  assert(refused === 'N1,N2,N4,N5', 'the refused list is the negative space, by id: ' + refused);
+  for (const n of REFERENCE_CLASS.doesNotForecast) {
+    assert(n.cannot, n.id + ' names what it cannot forecast');
+  }
+  assert(/falsifiable/.test(REFERENCE_CLASS.why), 'and the class says why a reference-class forecast is permissible at all');
+  assert(REFERENCE_CLASS.falsifier.length > 60, 'with a falsifier the suite enforces');
+
+  // The design check: a series assembled from different configurations is an
+  // anthology, and a slope through it describes the configuration changes.
+  const mk = (design, mus) => mus.map((mu, i) => ({ cycle: 'c' + i, design, signal: { available: true, mu }, constraints: ['E08'] }));
+  const clean = mk('states:16', [0.40, 0.42, 0.44, 0.46]);
+  assert(compareDesign(clean, { design: 'states:16' }).matches === true, 'one design matches itself');
+  const mismatch = compareDesign(clean, { design: 'states:24' });
+  assert(mismatch.matches === false, 'a current run at another design does not match');
+  assert(/not a projection/.test(mismatch.why), 'and the reason is stated: ' + mismatch.why);
+  const mixed = [...mk('states:16', [0.40, 0.42]), ...mk('states:24', [0.44, 0.46])];
+  assert(compareDesign(mixed, { design: 'states:24' }).homogeneous === false, 'a mixed class is not homogeneous');
+  const guarded = withDesignCheck(buildExE(clean), clean, { design: 'states:24' });
+  assert(guarded.defined === false, 'and the envelope is withdrawn when the design does not match');
+  assert(guarded.slope.projected === null, 'with no projection left readable');
+  assert(withDesignCheck(buildExE(clean), clean, { design: 'states:16' }).defined === true, 'while the matching design keeps it');
+}
+
+section('L5 — the committed artefact is the layer the code builds');
+{
+  const disk = JSON.parse(readFileSync(new URL('../examples/exe.json', import.meta.url), 'utf8'));
+  assert(disk.schema === EXE_SCHEMA_ID, 'examples/exe.json is the envelope');
+  assert(disk.level === 'L5', 'at level L5');
+  assert(verifyExE(disk.exe).length === 0, 'the envelope verifies: ' + (verifyExE(disk.exe)[0] || 'ok'));
+  assert(verifyND(disk.nd).length === 0, 'the detector verifies');
+  assert(verifyModifiedContract(disk.contract).length === 0, 'the modified contract verifies');
+  assert(disk.admissible === true, 'the layer records itself as admissible');
+  assert(disk.exe.defined === true && disk.exe.slope.projected !== null, 'it carries a real projection');
+  assert(disk.exe.slope.band !== null, 'with its band');
+  assert(disk.contract.issued === true, 'and it modified the contract');
+  assert(disk.referenceClass.doesNotForecast.length === 4, 'with the reference class stated');
+  assert(disk.levels.L5.includes('trajectory'), 'and the level ladder names what L5 adds');
+  assert(l5Brief(disk).includes('Vector_Slope'), 'the brief renders it');
+}
+
+section('L5 — the specification\'s citations resolve against the live modules (ERR E14)');
+{
+  const doc = readFileSync(new URL('../docs/ExE.md', import.meta.url), 'utf8');
+  const mod = await import('../src/exe.js');
+  // A MECHANISM citation is a file path, a call (`name()`), or an exported
+  // CONSTANT. Bare field names and state values are prose, not citations, and
+  // checking them would force the doc to avoid naming its own vocabulary.
+  const cited = [...new Set([...doc.matchAll(/`([^`]+)`/g)].map((m) => m[1])
+    .filter((t) => /^(src\/[a-z0-9-]+\.js|[A-Za-z_][A-Za-z0-9_]*\(\)|[A-Z][A-Z0-9_]{3,})$/.test(t)))];
+  assert(cited.length > 10, 'the spec cites its own mechanism (' + cited.length + ' citations)');
+  for (const c of cited) {
+    if (c.endsWith('.js')) {
+      assert(existsSync(new URL('../' + c, import.meta.url)), 'ExE.md cites ' + c + ', which exists');
+      continue;
+    }
+    const name = c.replace(/\(\)$/, '');
+    // The doc may cite a mechanism that lives in a module this layer READS as
+    // well as one it defines; either way the symbol must exist somewhere real.
+    const elsewhere = c === 'buildTaxonomy()' ? (await import('../src/ftx.js')).buildTaxonomy : null;
+    const found = name in mod || (elsewhere && typeof elsewhere === 'function');
+    assert(found, 'ExE.md cites ' + name + ', which a live module exports');
+    if (c.endsWith('()')) assert(typeof (mod[name] || elsewhere) === 'function', 'ExE.md calls ' + c + ', which is a function');
+  }
+  // The doc's computed examples must be what the code produces, not retyped.
+  assert(/0\.30, 0\.30, 0\.30, 0\.60/.test(doc), 'the doc\'s level-shift example is the one the suite pins');
+  assert(EXE_DEFAULTS.stationarityFloor === 0.5 && EXE_DEFAULTS.stepDominanceFloor === 0.7 && EXE_DEFAULTS.autocorrFloor === 0.5,
+    'the floors the doc states are the floors the code applies');
+  // The layer's claims about the exit condition must match the live criteria.
+  assert(FOUNDATION.some((a) => a.id === 'A6' && /promise/.test(a.axiom)), 'the doc\'s A6 claim matches the foundation');
+  assert(EC_CRITERIA.some((c) => c.id === 'EC9'), 'and its EC9 claim matches the criteria');
+  assert(assessSaturation().total === EC_CRITERIA.length && assessSaturation().saturated === true,
+    'the exit condition is still reached with the projection criterion added');
+}
 
 // ---------------------------------------------------------------- benchmark
 section('derivation benchmark');

@@ -105,7 +105,17 @@ export function buildKGS({
   const D = { ...TSW_DEFAULTS, ...opts };
 
   // ── 1. Signal state ────────────────────────────────────────────────────
-  const t = estimateTargetScalar({ model, states: opts.states | 0 || 20, points: opts.points | 0 || 180, draws: opts.draws | 0 || 400 });
+  // The state estimate accepts an explicit seed. Without one it uses TSF's
+  // default, so every existing call is bit-identical; a caller building a TIME
+  // SERIES passes a different seed per cycle, which is the only way a sequence
+  // of runs can differ in anything but its label.
+  const t = estimateTargetScalar({
+    model,
+    states: opts.states | 0 || 20,
+    points: opts.points | 0 || 180,
+    draws: opts.draws | 0 || 400,
+    ...(typeof opts.seed === 'number' ? { seed: opts.seed } : {}),
+  });
   const tsfId = id.tsf(run);
   nodes.push({
     id: tsfId,
@@ -206,7 +216,14 @@ export function buildKGS({
   }
 
   // ── 4. Actionable output ───────────────────────────────────────────────
-  const w = runTSW({ model, scalars, intent, opts: { ...D, runs: 1 } });
+  // `sampleSeed` is separate from `seed`: the former drives the TSW sampling and
+  // sensitivity maps, the latter the TSF state estimate. A time series needs
+  // both to move, and defaulting either to the module default would make two
+  // cycles differ only in their label.
+  const w = runTSW({
+    model, scalars, intent,
+    opts: { ...D, runs: 1, ...(typeof opts.sampleSeed === 'number' ? { seed: opts.sampleSeed } : {}) },
+  });
   const tswId = id.tsw(run);
   const tswNode = {
     id: tswId,
