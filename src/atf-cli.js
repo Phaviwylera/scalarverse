@@ -32,6 +32,7 @@ import { summarizeRegister, verifyRegister, ERR_SCHEMA_ID } from './err.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { runReadiness, auditTemplate, shadowTemplate, DCL_SCHEMA_ID, DCL_PHASES } from './dcl.js';
 import { createHash } from 'node:crypto';
+import { estimateTargetScalar, TSF_SCHEMA_ID, TSF_DEFAULTS } from './tsf.js';
 
 const argv = process.argv.slice(2);
 const arg = (name, dflt) => {
@@ -410,6 +411,59 @@ if (flag('dcl')) {
     console.log('    node src/atf-cli.js --shadow-template > shadow.json');
     console.log('    node src/atf-cli.js --dcl --audit-file audit.json --shadow-file shadow.json \\');
     console.log('      --acceptance "This system is a triage ordering; it is not financial advice."');
+  }
+}
+
+if (flag('tsf')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[TSF] Target Scalar Function · Bayesian interval estimation');
+  const states = Number(arg('states', TSF_DEFAULTS.states));
+  const points = Number(arg('state-points', TSF_DEFAULTS.points));
+  const draws = Number(arg('draws', TSF_DEFAULTS.draws));
+  const psiBar = Number(arg('psi', TSF_DEFAULTS.volatilityThreshold));
+  const r = estimateTargetScalar({
+    states, points, draws, seed, model,
+    opts: { volatilityThreshold: psiBar, seed },
+  });
+  if (!r.available) {
+    console.log('  ' + r.reason);
+  } else {
+    console.log(`  states ${r.states}/${r.examined} informative (|RWD| ≥ ${r.thresholds.minAbsRwd}, DCQ ≥ ${r.thresholds.minDcq}) · ${r.draws} posterior draws · ${r.ms}ms`);
+    console.log(`  limiters: ${Object.entries(r.limiters).map(([k, v]) => k + ' ' + v).join(' · ')}`);
+    console.log('');
+    console.log(`  μ_TSF   = ${r.mu}   (magnitude)`);
+    console.log(`  CI95    = [${r.ci95[0]}, ${r.ci95[1]}]   half-width ${r.halfWidth}`);
+    console.log(`  Ψ       = ${r.psi ?? '∞'}  (bar ${r.psiThreshold})  → volatility check ${r.volatilityCheck}`);
+    console.log(`  signed  = ${r.muSigned} [${r.ci95Signed[0]}, ${r.ci95Signed[1]}]  · direction consistency ${(r.directionConsistency * 100).toFixed(0)}% (${r.majorityDirection})`);
+    console.log('');
+    console.log('  REPORT = { μ_TSF ' + r.report.meanEstimate + ', CI95 [' + r.report.interval.join(', ') + '], volatility ' + r.report.volatilityCheck + ' }');
+    console.log('  ' + r.verdict);
+    console.log('  ' + r.interpretation);
+    if (r.verdict === 'UNCERTAINTY_DOMINATES') {
+      console.log('\n  The estimate is withheld. The risk register is the advice:');
+      const reg = summarizeRegister();
+      console.log('  ' + reg.headline);
+      for (const e of reg.ranked.filter((x) => x.severity === 'critical')) console.log(`    ${e.id} ${e.limitation} — ${e.operationalImpact}`);
+    } else {
+      console.log('\n  companion: the HPA target list for this configuration');
+      const sel = selectParetoCandidates({ omega, positions, model, count: 12 });
+      const A = Float32Array.from(sel.candidates.map((c) => c.objectives.A_infoYield));
+      const B = Float32Array.from(sel.candidates.map((c) => c.objectives.B_coverage));
+      const hwi = findHWI({ selection: sel, fieldInfoYield: A, fieldCoverage: B });
+      const pert = generatePerturbations({ positions, luminosity, bits, model, n, baseMass: Math.min(64, mass), seed });
+      const sih = stressTestSIH({ positions, luminosity, bits, model, n, count: Math.min(64, mass), seed, maxPoints: 20000 });
+      const decision = arbitrate({ measurement: { powerLaw: pert.powerLaw, ciLevel: ci ? ci.confidence : 0, verdict: sih.verdict } });
+      const cas = cascade({ mode: decision.mode, hwi, ciLevel: ci ? ci.confidence : 0, deviation: null });
+      const ex = executiveSummary({ omega, sih, decision, cascade: cas });
+      const hpa = runHPA({ executive: ex, hpa: ex.hpa, omega, decision });
+      if (hpa.targetList) {
+        for (const p of hpa.targetList.points) console.log(`    #${p.rank} idx ${p.index} LI ${p.locality.toFixed(3)}`);
+        console.log('    ' + hpa.targetList.caveat);
+      } else {
+        console.log('    no target list at this configuration (HPA gate not fired)');
+      }
+    }
+    console.log('\n  ' + r.caveat);
   }
 }
 

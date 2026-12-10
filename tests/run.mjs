@@ -70,6 +70,9 @@ import {
   screenBasis, directionVector, keyToDirection, stepFrom, neighbourWindow, DIRECTIONS,
 } from '../src/navigate.js';
 import {
+  targetScalar, estimateTargetScalar, TSF_SCHEMA_ID, TSF_DEFAULTS,
+} from '../src/tsf.js';
+import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
   base58checkEncode, base58checkDecode, p2pkhAddressFromPubkey,
@@ -2334,6 +2337,102 @@ section('navigate — candidate windows keep the search local and bounded');
 
   const strided = neighbourWindow(5000, 10000, 2000, 4);
   assert(strided.length <= 500, 'a stride thins the window for a coarse pass');
+}
+
+// ------------------------------------------- TSF (magnitude estimation)
+section('TSF — the index is signed, bounded, and cannot be rescued by one term');
+{
+  const ex = (dcq) => ({ dcq });
+  const rwd = (z) => ({ signedResidual: z, rwd: z });
+  const fus = (d) => ({ scalars: { meanAbsResidual: d, shift: d } });
+
+  // sign is carried by agreement; magnitude by placement × ceiling
+  const up = targetScalar({ rwd: rwd(3), fusion: fus(0.02), executive: ex(0.6) });
+  const down = targetScalar({ rwd: rwd(-3), fusion: fus(0.02), executive: ex(0.6) });
+  assert(up.tsf > 0 && down.tsf < 0, 'TSF is signed by the agreement term');
+  assert(Math.abs(up.tsf + down.tsf) < 1e-9, 'and antisymmetric in it — the sign is the only asymmetry');
+
+  // bounded
+  const extreme = targetScalar({ rwd: rwd(50), fusion: fus(5), executive: ex(1) });
+  assert(Math.abs(extreme.tsf) <= 1 + 1e-9, 'TSF stays inside (−1, 1) even at saturation (' + extreme.tsf + ')');
+
+  // the DCQ ceiling genuinely caps: a strong RWD cannot outrun a low ceiling
+  const weakCeiling = targetScalar({ rwd: rwd(3), fusion: fus(0.02), executive: ex(0.35) });
+  const strongCeiling = targetScalar({ rwd: rwd(3), fusion: fus(0.02), executive: ex(0.9) });
+  assert(strongCeiling.tsf > weakCeiling.tsf, 'a higher confidence ceiling permits a larger index');
+  assert(weakCeiling.tsf <= Math.sqrt(0.35) * 1.0001, 'and the ceiling bounds it by sqrt(C), not by a post-hoc clip');
+
+  // a zero in either magnitude term zeroes the index: no rescue
+  assert(targetScalar({ rwd: rwd(3), fusion: fus(0), executive: ex(0.9) }).tsf === 0,
+    'no placement means no index, however strong the agreement');
+  assert(targetScalar({ rwd: rwd(3), fusion: fus(0.5), executive: ex(0) }).tsf === 0,
+    'no confidence means no index, however strong the placement');
+
+  // the limiter is named, because that is the reader's next question
+  assert(targetScalar({ rwd: rwd(3), fusion: fus(0.002), executive: ex(0.9) }).limiter === 'placement',
+    'the binding term is identified when placement is the constraint');
+  assert(targetScalar({ rwd: rwd(3), fusion: fus(0.5), executive: ex(0.35) }).limiter === 'confidence',
+    'and when confidence is the constraint');
+
+  assert(targetScalar({ rwd: { signedResidual: null }, fusion: fus(0.1), executive: ex(0.5) }).available === false,
+    'no RWD means no index — it does not silently read as zero');
+
+  // the geometric mean is the reason a weak state is still informative
+  // (the raw product of the same terms would be 0.8*0.6*0.35 = 0.168)
+  const geoTypical = targetScalar({ rwd: rwd(2.2), fusion: fus(0.006), executive: ex(0.35) });
+  const product = 0.8 * 0.6 * 0.35;
+  assert(Math.abs(geoTypical.tsf) > product,
+    'the geometric form keeps a typical state informative (' + geoTypical.tsf + ' vs product ' + product.toFixed(3) + ')');
+}
+
+section('TSF — the Monte Carlo loop reports a magnitude with a credible interval');
+{
+  const model = defaultModel();
+  const r = estimateTargetScalar({ states: 24, points: 300, draws: 800, seed: 11, model });
+  assert(r.available !== false, 'the loop produces an estimate at a workable configuration');
+  assert(typeof r.mu === 'number' && r.mu >= 0, 'μ_TSF is a magnitude, hence non-negative');
+  assert(r.ci95[0] <= r.mu && r.mu <= r.ci95[1], 'the mean lies inside its own credible interval');
+  assert(r.ci95[0] >= 0, 'the magnitude interval does not cross zero');
+  assert(r.halfWidth >= 0 && Math.abs(r.halfWidth - (r.ci95[1] - r.ci95[0]) / 2) < 1e-6,
+    'half-width is exactly half the interval');
+  assert(['ESTIMATE', 'UNCERTAINTY_DOMINATES'].includes(r.verdict), 'the verdict is one of the two reportable states');
+  assert(r.report && r.report.meanEstimate === r.mu, 'the brief\'s REPORT block carries the same mean');
+  assert(Array.isArray(r.report.interval) && r.report.interval.length === 2, 'and the interval');
+  assert(['PASS', 'FAIL'].includes(r.report.volatilityCheck), 'and the volatility check');
+  assert(r.draws === 800 && r.states > 0, 'the run reports its own sample sizes');
+
+  // reproducibility: same seed, same report
+  const a = estimateTargetScalar({ states: 16, points: 300, draws: 400, seed: 5, model });
+  const b = estimateTargetScalar({ states: 16, points: 300, draws: 400, seed: 5, model });
+  assert(a.mu === b.mu && a.ci95[0] === b.ci95[0] && a.ci95[1] === b.ci95[1],
+    'the same seed reproduces the interval exactly');
+
+  // ── the volatility gate, both ways ────────────────────────────────────
+  const easy = estimateTargetScalar({ states: 24, points: 300, draws: 800, seed: 11, model, opts: { volatilityThreshold: 1e6 } });
+  assert(easy.verdict === 'ESTIMATE' && easy.volatilityCheck === 'PASS', 'a permissive Ψ passes a narrow interval');
+  const strict = estimateTargetScalar({ states: 24, points: 300, draws: 800, seed: 11, model, opts: { volatilityThreshold: 1e-9 } });
+  assert(strict.verdict === 'UNCERTAINTY_DOMINATES' && strict.volatilityCheck === 'FAIL',
+    'a strict Ψ refuses the same interval — the gate is a real comparison, not a constant');
+  assert(/risk register/i.test(strict.interpretation), 'and the refusal routes the reader to the register');
+  assert(strict.mu === easy.mu, 'the gate changes the verdict, never the estimate');
+
+  // ── direction is reported separately, and can be coin-flip ────────────
+  assert(r.directionConsistency >= 0.5 && r.directionConsistency <= 1, 'direction consistency is a share');
+  assert(['aligned', 'anti-aligned'].includes(r.majorityDirection), 'the majority direction is named');
+  assert(typeof r.muSigned === 'number', 'the signed mean is kept as a diagnostic');
+
+  // ── the caveat is load-bearing ────────────────────────────────────────
+  assert(/dimensionless/i.test(r.caveat) && /not a currency/i.test(r.caveat),
+    'the report states in writing that the index is not money');
+  assert(/external scale factor/i.test(r.caveat), 'and who would have to supply the conversion');
+
+  // ── no informative states is a refusal, not a zero ────────────────────
+  const impossible = estimateTargetScalar({
+    states: 8, points: 200, draws: 200, seed: 3, model, opts: { minAbsRwd: 1e6 },
+  });
+  assert(impossible.available === false, 'an unreachable informativeness bar returns a refusal');
+  assert(/not estimable/i.test(impossible.reason), 'and says the target is not estimable');
+  assert(impossible.report === undefined, 'a refusal does not carry a report block to be mistaken for a result');
 }
 
 
