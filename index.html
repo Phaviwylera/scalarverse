@@ -18,6 +18,7 @@
   .toggle{display:flex;gap:9px;align-items:center;font-size:11px;color:#a9bad3;margin:9px 0}.toggle input{accent-color:#48d4ff}.toggle-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
   .sigrow{display:flex;gap:8px;align-items:center;font-size:10px;color:#a9bad3;padding:4px 6px;border-radius:7px;cursor:pointer}.sigrow:hover{background:#12253e;color:#dff2ff}.sigrank{color:#48d4ff;font-weight:600;width:22px}.sigidx{flex:1;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.sigscore{color:#ffd58a;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
   .vimbar{display:flex;align-items:center;gap:8px;font-size:9px;color:#8fa4c2;margin-top:5px}.vimbar span{width:58px}.bar{flex:1;height:4px;background:#0d2036;border-radius:2px;overflow:hidden}.barfill{height:100%;background:linear-gradient(90deg,#2a6bd4,#48d4ff,#ffd58a);border-radius:2px}
+  .formula{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;line-height:1.8;color:#9fc4e6;background:#071122;border:1px solid #152b47;border-radius:8px;padding:8px 9px;margin-top:7px;overflow-x:auto;white-space:nowrap}
   .auditrow{font-size:10px;line-height:1.6;color:#a9bad3;margin-top:6px;word-break:break-all}.auditres{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
   .signout{margin-top:8px;background:#071122;border:1px solid #152b47;border-radius:9px;padding:10px;font-size:10px;line-height:1.6;color:#a9bad3;word-break:break-all;display:none}.signout code{color:#7ee7ff;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
   .selected{min-height:88px;border-radius:11px;background:#071122;border:1px solid #152b47;padding:12px;margin-top:12px;max-height:34vh;overflow:auto}.selected .hint{color:#8091af;font-size:11px;line-height:1.5}.selected .value{font-size:11px;color:#e6f6ff;word-break:break-all;margin-top:5px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.coord{font-size:10px;color:#8fa4c2;margin-top:7px;line-height:1.5}.copyrow{display:flex;gap:6px;margin-top:9px}.copybtn{border:1px solid #284c6e;background:#0b1e35;color:#aeeaff;border-radius:7px;padding:6px 8px;font-size:10px;cursor:pointer}.copybtn:hover{background:#153255}
@@ -57,21 +58,36 @@
     <label class="toggle"><input type="checkbox" id="foamToggle" checked> Quantum foam</label>
     <label class="toggle"><input type="checkbox" id="latticeToggle" checked> Curve lattice</label>
     <label class="toggle"><input type="checkbox" id="twinkleToggle" checked> Stellar twinkle</label>
-    <label class="toggle"><input type="checkbox" id="vimToggle"> VIM overlay</label>
+    <label class="toggle"><input type="checkbox" id="vimToggle"> Ω field overlay</label>
   </div>
   <div class="divider"></div>
-  <div class="eyebrow">Anomaly signatures · VIM</div>
-  <div class="statrow"><span>Anomaly gate</span><strong class="accent" id="vimGate">—</strong></div>
-  <div class="sigrow" style="cursor:default;color:#7287a3"><span class="sigrank">#</span><span class="sigidx">star index</span><span class="sigscore">VIM score</span></div>
-  <div id="sigList"><div class="hint" style="margin:0">Generate a universe to rank anomaly signatures.</div></div>
-  <button id="vimRecompute" class="btn" style="width:100%;margin-top:9px">Recompute VIM</button>
-  <p class="sub">VIM = weighted geometric mean of k-nearest-neighbour density, aggregate-conditioned velocity, and luminosity differential — computed over the simulated population only (see docs/METRICS.md). Click a signature to inspect its star.</p>
+  <div class="eyebrow">Ontological state · Ω</div>
+  <div class="statrow"><span>Divergence Ω̄</span><strong class="accent" id="omegaDivergence">—</strong></div>
+  <div class="statrow"><span>Confidence CI</span><strong id="omegaConfidence">—</strong></div>
+  <div class="statrow"><span>Entropy H(𝒟)</span><strong id="omegaEntropy">—</strong></div>
+  <div class="statrow"><span>Gradient |∇Ω|</span><strong id="omegaGradient">—</strong></div>
+  <div class="statrow"><span>Sensitivity floor</span><strong id="omegaFloor">—</strong></div>
+  <div class="eyebrow" style="margin-top:11px">Ω̄ = f( Entropy(𝒟), Variance(𝒱), Locality )</div>
+  <div class="formula">Ω<sub>i</sub> = ( H<sub>i</sub><sup>w<sub>H</sub></sup> V<sub>i</sub><sup>w<sub>V</sub></sup> LI<sub>i</sub><sup>w<sub>L</sub></sup> )<sup>1/Σw</sup> &nbsp;·&nbsp; LI<sub>i</sub> = e<sup>−r<sub>k</sub>/r<sub>med</sub></sup></div>
+  <div class="formula">Divergence := Ω̄ = n<sup>−1</sup> Σ<sub>i</sub> Ω<sub>i</sub> &nbsp;·&nbsp; CI = 1 − (u<sub>95</sub>−l<sub>95</sub>)/2Ω̄</div>
+  <div class="buttonrow"><button id="omegaRecompute" class="btn">Recompute Ω</button></div>
+  <p class="sub" style="margin-top:7px">Ω is the weighted informational distance between the deterministic mapping 𝒟 and the observed variance 𝒱, localized by proximity in 𝓜. Full derivation: <b>docs/MSE.md</b>.</p>
   <div class="divider"></div>
-  <div class="eyebrow">Gap-filling probes · model fidelity</div>
-  <p class="sub" style="margin-top:6px">Generates synthetic probe scalars whose projections land in the sparsest regions (model voids and sub-median-density neighborhoods) to inspect the twin where the population is thinnest. Probes are not part of the sample — signing stays unavailable for them.</p>
+  <div class="eyebrow">Simulation Integrity Hypothesis</div>
+  <p class="sub" style="margin-top:6px">The gap-filling probe generator is repurposed as the stress engine: it <b>injects mass at the boundary of 𝓜</b> (void shells, sub-median-density band) and compares the divergence response against a null injection of equal mass at interior points.</p>
+  <div class="formula">SIH: effect = ΔΩ<sub>gap</sub> − ΔΩ<sub>null</sub> ≠ 0</div>
+  <div class="findrow" style="margin-top:8px"><input id="sihCount" class="input" type="text" inputmode="numeric" value="200" placeholder="injected mass"><button id="sihBtn" class="btn primary">Stress-test SIH</button></div>
+  <div class="sub" id="sihVerdict" style="margin-top:7px">Not yet tested. Injection power φ = m/(N+m); an effect below the sampling noise floor is reported as underpowered, not as support.</div>
+  <div id="sihDetail"></div>
+  <div class="divider"></div>
+  <div class="eyebrow">Boundary probes · 𝓜</div>
+  <p class="sub" style="margin-top:6px">Synthetic probe scalars whose projections land in the sparsest regions — the boundary condition of the manifold. Probes are not sample stars: no signing, no key material.</p>
   <div class="findrow" style="margin-top:8px"><input id="probeCount" class="input" type="text" inputmode="numeric" value="24" placeholder="probe count"><button id="probeBtn" class="btn primary">Generate probes</button></div>
   <div class="sub" id="probeSummary" style="margin-top:7px"></div>
   <div id="probeList"></div>
+  <div class="divider"></div>
+  <div class="eyebrow">Resolving informational debt</div>
+  <p class="sub" style="margin-top:6px">The export pipeline resolves informational debt: it materializes the deterministic identity records of the sample this system generated so the discrepancy between model and observation can be audited offline. Nothing is broadcast, nothing is queried.</p>
   <div class="divider"></div>
   <div class="eyebrow">Wallet lookup · generated sample</div>
   <p class="sub" style="margin-top:6px">Paste an Ethereum (0x…) or Bitcoin (1…) address to find whether it belongs to a wallet <b>this session generated</b> — camera flies to its star with full metadata. Other addresses return a plain "not part of this simulation": no key material is ever derived for keys this system did not create.</p>
@@ -82,9 +98,10 @@
   <div class="eyebrow">Data export</div>
   <label class="control-label" for="exportScope"><span>Dump scope</span><span>BlockchainData_Dump.json</span></label>
   <select id="exportScope" class="select"><option value="visible">Visible Star Points</option><option value="sample">Full sample (may take minutes)</option></select>
-  <button id="exportAll" class="btn primary" style="width:100%;margin-top:10px">Download All Blockchain Details</button>
-  <button id="exportReadiness" class="btn" style="width:100%;margin-top:8px">Download Readiness Manifest</button>
-  <p class="sub">Derivation runs in a web worker — the render loop stays live. Selected stars export as Wallet_[ScalarHash].txt. The readiness manifest bundles the wallets <b>this system generated</b> with unsigned, placeholder-only transfer skeletons.</p>
+  <button id="exportAll" class="btn primary" style="width:100%;margin-top:10px">Resolve informational debt · full dump</button>
+  <button id="exportReadiness" class="btn" style="width:100%;margin-top:8px">Map stochastic leakage · manifest</button>
+  <button id="exportState" class="btn" style="width:100%;margin-top:8px">Export proof structure (Ω + SIH)</button>
+  <p class="sub">Derivation runs in a web worker — the render loop stays live. Selected stars export as Wallet_[ScalarHash].txt. The proof-structure export is the actual deliverable: Ω̄, CI, the entropy gradient, and the SIH verdict with its power and noise floor.</p>
   <div class="divider"></div>
   <div class="eyebrow">Live population sync</div>
   <div class="statrow"><span>Population source</span><strong id="syncStatus" class="accent">mock model</strong></div>

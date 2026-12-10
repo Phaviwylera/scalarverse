@@ -15,6 +15,7 @@ import { deriveWallet } from './derivation.js';
 import { buildWalletTxt, buildDumpJson, buildReadinessManifest, walletFilename } from './export.js';
 import { computeVim, VIM_DEFAULTS } from './metrics.js';
 import { generateProbes } from './probes.js';
+import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS } from './mse.js';
 import { signEip1559, signP2pkh, base58checkDecode } from './txsign.js';
 import { isWithinKeyRange, publicKeyPoint, getPublicKey } from './secp256k1.js';
 import {
@@ -26,12 +27,28 @@ let model = defaultModel(); // mutable: overwritten by live-sync models
 // owned state for re-projection under live population models
 // addrIndex: address → sample index map, populated for free by deriveBatch
 // exports; covered = contiguous prefix [0, covered) that the map holds.
-let state = { words: null, wordCount: 8, n: 0, bits: 256, vim: null, addrIndex: { map: new Map(), covered: 0 } };
+let state = { words: null, wordCount: 8, n: 0, bits: 256, vim: null, omega: null, addrIndex: { map: new Map(), covered: 0 } };
 
 function cacheAddr(index, rec) {
   if (!state.addrIndex) state.addrIndex = { map: new Map(), covered: 0 };
   state.addrIndex.map.set('ethereum:' + rec.public_ethereum_address.toLowerCase(), index);
   state.addrIndex.map.set('bitcoin:' + rec.bitcoin_address, index);
+}
+
+/**
+ * Per-point model terms → the Ontological State Vector Ω over the
+ * simulated manifold. Ω replaces the VIM reading: it does not score
+ * "wealth", it measures the informational distance between the
+ * deterministic mapping 𝒟 and the observed parameter variance 𝒱,
+ * localized by the Locality Index. See src/mse.js / docs/MSE.md.
+ */
+function computeOmegaState(arrays, scalars, bits, model, bins = OMEGA_DEFAULTS.bins, weights = OMEGA_DEFAULTS.weights) {
+  const n = scalars.length;
+  const luminosity = new Float32Array(n);
+  for (let i = 0; i < n; i++) luminosity[i] = pointFromScalar(scalars[i], bits, model).wealth;
+  const omega = computeOmega({ positions: arrays.positions, luminosity, bins, weights });
+  omega.scalar.confidenceInterval = omegaConfidence(omega.omega, { seed: OMEGA_DEFAULTS.seed });
+  return omega;
 }
 
 /** Per-point model terms → VIM over the simulated population. */
@@ -80,14 +97,17 @@ export function handleMessage(msg, post) {
         let d = scalars[i];
         for (let k = wordCount - 1; k >= 0; k--) { words[i * wordCount + k] = Number(d & 0xffffffffn); d >>= 32n; }
       }
-      state = { words, wordCount, n, bits, arrays, vim: null, addrIndex: { map: new Map(), covered: 0 } };
+      state = { words, wordCount, n, bits, arrays, vim: null, omega: null, addrIndex: { map: new Map(), covered: 0 } };
       const vim = computeVimState(arrays, scalars, bits, model);
+      const omega = computeOmegaState(arrays, scalars, bits, model);
       state.vim = vim;
+      state.omega = omega;
       post({
         type: 'result', id, n, bits, wordCount,
         positions: arrays.positions, colors: arrays.colors,
         sizes: arrays.sizes, phases: arrays.phases, words,
         vim: { scores: vim.scores, thresholds: vim.thresholds, params: vim.params },
+        omega: { omega: omega.omega, scalar: omega.scalar, thresholds: omega.thresholds, params: omega.params },
       });
       return;
     }
@@ -115,14 +135,17 @@ export function handleMessage(msg, post) {
       };
       fillRange(arrays, scalars, 0, n, bits, model);
       const prevAddr = state.addrIndex; // addresses are model-independent — cache stays valid
-      state = { words, wordCount: wc, n, bits, arrays, vim: null, addrIndex: prevAddr || { map: new Map(), covered: 0 } };
+      state = { words, wordCount: wc, n, bits, arrays, vim: null, omega: null, addrIndex: prevAddr || { map: new Map(), covered: 0 } };
       const vim = computeVimState(arrays, scalars, bits, model);
+      const omega = computeOmegaState(arrays, scalars, bits, model);
       state.vim = vim;
+      state.omega = omega;
       post({
         type: 'result', id, n, reprojected: true,
         positions: arrays.positions, colors: arrays.colors,
         sizes: arrays.sizes, phases: arrays.phases,
         vim: { scores: vim.scores, thresholds: vim.thresholds, params: vim.params },
+        omega: { omega: omega.omega, scalar: omega.scalar, thresholds: omega.thresholds, params: omega.params },
       });
       return;
     }
@@ -188,10 +211,13 @@ export function handleMessage(msg, post) {
       const scalars = new Array(n);
       for (let i = 0; i < n; i++) scalars[i] = scalarFromWords(words, i * wc, wc);
       const vim = computeVimState(arrays, scalars, bits, model, k, weights);
+      const omega = computeOmegaState(arrays, scalars, bits, model, msg.bins || OMEGA_DEFAULTS.bins, msg.omegaWeights || OMEGA_DEFAULTS.weights);
       state.vim = vim;
+      state.omega = omega;
       post({
         type: 'result', id,
         vim: { scores: vim.scores, thresholds: vim.thresholds, params: vim.params },
+        omega: { omega: omega.omega, scalar: omega.scalar, thresholds: omega.thresholds, params: omega.params },
       });
       return;
     }
@@ -307,6 +333,70 @@ export function handleMessage(msg, post) {
         }
       }
       post({ type: 'result', id, found: false, scanned: total - start, covered: start });
+      return;
+    }
+
+    if (msg.type === 'omega') {
+      // Ontological State Vector field (MSE) — recompute under caller params
+      if (!state.words || !state.n) throw new Error('omega: no population yet');
+      const { words, wordCount: wc, n, bits, arrays } = state;
+      const scalars = new Array(n);
+      for (let i = 0; i < n; i++) scalars[i] = scalarFromWords(words, i * wc, wc);
+      const omega = computeOmegaState(arrays, scalars, bits, model, msg.bins || OMEGA_DEFAULTS.bins, msg.weights || OMEGA_DEFAULTS.weights);
+      state.omega = omega;
+      post({
+        type: 'result', id,
+        omega: { omega: omega.omega, scalar: omega.scalar, thresholds: omega.thresholds, params: omega.params },
+      });
+      return;
+    }
+
+    if (msg.type === 'omegaDetail') {
+      if (!state.omega) throw new Error('omegaDetail: no Ω field computed yet');
+      const i = msg.index | 0;
+      const o = state.omega;
+      if (i < 0 || i >= o.omega.length) throw new Error('omegaDetail: index out of range');
+      const sorted = Float64Array.from(o.omega).sort();
+      const rank = sorted.findIndex((v) => v >= o.omega[i]);
+      post({
+        type: 'result', id,
+        index: i,
+        omega: o.omega[i],
+        percentile: 1 - rank / sorted.length,
+        components: {
+          entropy: o.components.entropy[i],
+          variance: o.components.variance[i],
+          locality: o.components.locality[i],
+        },
+        thresholds: o.thresholds,
+      });
+      return;
+    }
+
+    if (msg.type === 'sih') {
+      // Simulation Integrity Hypothesis stress test: boundary injection vs
+      // null interior injection. The gap-filling generator is the boundary
+      // engine; the deliverable is a verdict + confidence statement.
+      if (!state.arrays || !state.n) throw new Error('sih: no generated population — generate a universe first');
+      const res = stressTestSIH({
+        positions: state.arrays.positions,
+        luminosity: (() => {
+          const n = state.n;
+          const lum = new Float32Array(n);
+          for (let i = 0; i < n; i++) {
+            const s = scalarFromWords(state.words, i * state.wordCount, state.wordCount);
+            lum[i] = pointFromScalar(s, state.bits, model).wealth;
+          }
+          return lum;
+        })(),
+        bits: state.bits,
+        model,
+        n: state.n,
+        count: Math.max(1, Math.min(200, msg.count | 0 || 24)),
+        seed: msg.seed !== undefined ? msg.seed : 20261210,
+        effectFloorRatio: msg.effectFloorRatio ?? 0.01,
+      });
+      post({ type: 'result', id, ...res });
       return;
     }
 

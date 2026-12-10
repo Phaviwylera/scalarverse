@@ -148,19 +148,34 @@ await $('exportAll').onclick({ currentTarget: $('exportAll') });
 assert(globalThis.__smoke.downloads.includes('BlockchainData_Dump.json'), 'BlockchainData_Dump.json downloaded');
 assert($('exportAll').disabled === false, 'export button re-enabled');
 
-// 7) VIM overlay + anomaly signatures
-console.log('\n== DOM smoke: VIM overlay + signatures');
+// 7) Ω field overlay + ontological state panel (MSE)
+console.log('\n== DOM smoke: Ω field overlay + ontological state');
 const colorBefore = geo.attributes.aColor.array;
+assert($('omegaDivergence').textContent !== '—', 'Ω̄ displayed after generation');
+assert($('omegaConfidence').textContent.endsWith('%'), 'confidence interval displayed');
+assert($('omegaEntropy').textContent !== '—', 'entropy of 𝒟 displayed');
 $('vimToggle').dispatch('change', { target: { checked: true } });
-assert(geo.attributes.aColor.array !== colorBefore, 'VIM overlay rewrote star colors');
-assert($('sigList').innerHTML.includes('sigrow'), 'anomaly signature list rendered');
-$('sigList').dispatch('click', {
-  target: { closest: (sel) => (sel === '[data-index]' ? { dataset: { index: '3' } } : null) },
-});
-await waitFor(() => $('selected').innerHTML.includes('VIM anomaly score'), 20000, 'VIM detail in inspector');
-assert($('selected').innerHTML.includes('density'), 'VIM component bars rendered');
+assert(geo.attributes.aColor.array !== colorBefore, 'Ω field overlay rewrote star colors');
 $('vimToggle').dispatch('change', { target: { checked: false } });
 assert(geo.attributes.aColor.array === colorBefore, 'overlay off restores original colors');
+
+// 7b) Ω detail in the inspector
+console.log('\n== DOM smoke: Ω detail in inspector');
+$('pick').onclick();
+await waitFor(() => $('selected').innerHTML.includes('Ontological state'), 20000, 'Ω detail in inspector');
+assert($('selected').innerHTML.includes('LI locality'), 'Ω component bars rendered');
+
+// 7c) SIH stress test (boundary injection vs null interior control)
+console.log('\n== DOM smoke: SIH stress test');
+$('sihCount').value = '24';
+await $('sihBtn').onclick({ currentTarget: $('sihBtn') });
+assert(/Verdict:/.test($('sihVerdict').textContent), 'SIH verdict rendered: ' + $('sihVerdict').textContent);
+assert($('sihDetail').innerHTML.includes('effect / noise'), 'SIH power + noise floor reported');
+assert($('sihBtn').disabled === false, 'SIH button re-enabled');
+
+// 7d) proof-structure export (the deliverable)
+await $('exportState').onclick({ currentTarget: $('exportState') });
+assert(globalThis.__smoke.downloads.includes('Scalarverse_Proof_Structure.json'), 'proof structure downloaded');
 
 // 8) readiness manifest export (own generated wallets)
 console.log('\n== DOM smoke: readiness manifest');

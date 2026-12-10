@@ -1,8 +1,25 @@
-# Scalarverse
+# Scalarverse — Metaphysical State Enumeration
 
-An interactive WebGL **3D keyspace observatory** — a navigable digital twin of
-the theoretical $2^{256}$ scalar universe, built with Three.js, with a
-hardened **wallet-data export pipeline**.
+A **theoretical proof structure** rendered as a navigable WebGL manifold: a
+digital twin of the theoretical $2^{256}$ scalar universe, built with Three.js.
+
+The system's object of study is no longer empirical discovery inside the
+keyspace. It is the **ontological gap** between the discrete mathematical
+construct (the simulation space, mapped by a deterministic function
+$\mathcal{D}$) and the continuous probabilistic reality (the external market,
+observed only as parameter variance $\mathcal{V}$). The system enumerates
+metaphysical states of its own manifold $\mathcal{M}$ and reports how far its
+model can be trusted.
+
+> **The discrepancy is the commodity.** The deliverable is a confidence level
+> $\text{CI}$, not a list of addresses.
+
+Normative framework — $\Omega$, the Locality Index, the SIH and its stress
+test: **[`docs/MSE.md`](docs/MSE.md)**.
+
+```
+Generation  →  Ω  →  Audit        (𝒟 → gap → induction)
+```
 
 Every scalar in the space maps **deterministically** to a Star Point and to
 derived wallet data:
@@ -19,17 +36,21 @@ located in the universe: type it into **Locate a scalar** and the camera flies
 to its exact star. That is the digital twin: the point exists mathematically
 whether or not it has been rendered.
 
-## Data export (primary utility)
+## Export pipeline — resolving informational debt
 
 - **Single Point Export** — selecting a star (click, pick, or locate)
-  immediately generates `Wallet_[ScalarHash].txt` **asynchronously in the
+  immediately materializes `Wallet_[ScalarHash].txt` **asynchronously in the
   engine worker** and offers it as a one-click download. Fields, line by
   line: `ScalarValue`, `PrivateKey_Hex`, `Public_Ethereum_Address`,
   `Bitcoin_Address` (plus metadata lines).
-- **Download All Blockchain Details** — aggregates the visible or full
-  sampled population into `BlockchainData_Dump.json` (schema
+- **Resolve informational debt · full dump** — materializes the visible or
+  full sampled population into `BlockchainData_Dump.json` (schema
   `scalarverse.blockchain-dump/1`), a flat, BigInt-safe, machine-readable
-  dump for Python/R analysis.
+  record of the deterministic mapping, for offline audit in Python/R.
+- **Map stochastic economic leakage · manifest** — the readiness manifest
+  (schema `scalarverse.readiness-manifest/1`): identity records of the sample
+  this system generated, with unsigned placeholder-only skeletons.
+- **Export proof structure (Ω + SIH)** — the actual deliverable. See below.
 
 Normative schema: [`docs/DATA_SCHEMA.md`](docs/DATA_SCHEMA.md).
 
@@ -56,15 +77,51 @@ aggregates only — **no per-wallet balance queries, no key material**.
 Endpoint URL stays in browser localStorage (own key, proxy recommended for
 production). Strategy + mapping tables: [`docs/LIVE_SYNC.md`](docs/LIVE_SYNC.md).
 
-## Anomaly metrics (VIM) & defensive audit
+## Ontological State Vector Ω
 
-The **Vector Imbalance Metric** scores every simulated star on three axes —
-k-nearest-neighbour density in the projection, aggregate-conditioned
-velocity, and luminosity differential — combined as a weighted geometric
-mean. An overlay recolors the field by score percentile, the anomaly panel
-ranks the top signatures, and gates sit at p99.9 / p99.99. Full formulation:
-[`docs/METRICS.md`](docs/METRICS.md). Everything is computed over the
-simulation (aggregates only — the live-sync boundary holds).
+The **VIM is redefined as $\Omega$**, the system's derived *Ontological State
+Vector*: the weighted measure of informational distance between the
+deterministic mapping $\mathcal{D}$ and the observed parameter variance
+$\mathcal{V}$, localized by the **Locality Index** — the statistical measure of
+proximity within $\mathcal{M}$.
+
+```
+Ω_i = ( H_i^wH · V_i^wV · LI_i^wL )^(1/Σw)      H = entropy of 𝒟
+LI_i = exp(−r_k(i)/r_med)                        V = variance of 𝒱
+Divergence := Ω̄ = n⁻¹ Σ Ω_i                     CI = 1 − (u95−l95)/2Ω̄
+```
+
+The panel reports divergence $\bar\Omega$, confidence $\text{CI}$ (bootstrap),
+global entropy $H(\mathcal{D})$, and the informational entropy **density
+gradient** $|\nabla\Omega|$ over the manifold. The Ω overlay recolors the
+field by Ω percentile so the gradient is visible rather than read.
+Derivation: [`docs/MSE.md`](docs/MSE.md). The older VIM formulation survives
+only as a descriptive statistic of the projection — [`docs/METRICS.md`](docs/METRICS.md).
+
+## Simulation Integrity Hypothesis (SIH)
+
+The **SIH** posits that the divergence $\bar\Omega$ is the *boundary condition*
+at which external, unmodeled capital can correlate with internal mathematical
+instability. It is falsifiable by perturbation, and the system stress-tests it:
+
+```
+effect = ΔΩ_gap − ΔΩ_null        (boundary injection − equal-mass interior null)
+```
+
+The **gap-filling probe generator is repurposed as the boundary engine**: it
+injects mass at void shells and the sub-median-density band. The verdict is one
+of `supported` / `null` / `ambiguous` / `underpowered`, reported with injection
+power $\varphi = m/(N+m)$, a sensitivity floor, and a $2\sigma$ noise floor. A
+small injection is honestly reported as *underpowered* rather than as support.
+
+## The deliverable: proof structure, not dashboard
+
+**Export proof structure (Ω + SIH)** writes `Scalarverse_Proof_Structure.json`
+(schema `scalarverse.proof-structure/1`): the definitions, the ontological
+state vector, the bootstrap confidence with its prior→posterior shrinkage, the
+SIH verdict with power and noise floor, and two plain-language statements
+("confidence given the known constraints" and "what the SIH test actually
+showed"). It is the artifact, not a report about one.
 
 **Readiness manifests** bundle the wallets *this system generated* with
 identity records and **unsigned, placeholder-only** transfer skeletons
@@ -87,11 +144,11 @@ address returns a plain "not part of this simulation" — no key material is
 ever derived for keys this system did not create. Scans run in the engine
 worker with progress; bulk exports warm an address cache for instant hits.
 
-**Gap-filling probes (model fidelity)** — deterministic synthetic probe
-scalars projected into the sparsest regions of the twin (sub-median-density
-band and void shells; void interiors are unreachable by the projection's
-push-out). Probes are not sample stars — signing stays unavailable for
-them. Spec: [`docs/METRICS.md`](docs/METRICS.md) §6.
+**Boundary probes of 𝓜** — deterministic synthetic probe scalars projected into
+the sparsest regions of the manifold (sub-median-density band and void shells;
+void interiors are unreachable by the projection's push-out). These are the
+boundary engine of the SIH stress test. Probes are not sample stars — signing
+stays unavailable for them. Spec: [`docs/MSE.md`](docs/MSE.md) §3.
 
 **Defensive hardening** — the audit now also flags keyboard walks,
 sequential runs, repeated tokens, and date-like fragments in keys you
@@ -116,6 +173,9 @@ runs in the worker with progress, minutes-scale by design).
 - This project **never** checks balances, never reads or touches existing
   wallets, and never handles key material beyond the locally generated
   scalars. It generates keys; it does not hunt them.
+- $\Omega$ and the SIH statistic are properties of a **modeled projection**. A
+  high-$\Omega$ state means "this region of the model is ontologically distant"
+  — nothing about any external actor, balance, or address.
 - Optional **Live Sync** queries public RPC endpoints for *aggregate block
   statistics only* (see docs/LIVE_SYNC.md §7 for the normative boundary).
 - **Never fund a key generated by this simulation** — it was created in a
@@ -124,8 +184,9 @@ runs in the worker with progress, minutes-scale by design).
 ## Use
 
 Open the deployed page, drag to orbit, scroll to zoom, click a star to
-inspect and export its wallet record, or enter any decimal / `0x`-hex scalar
-to locate its exact star. Select a mock space size from 2^64 through 2^256
+inspect its Ω state and identity record, or enter any decimal / `0x`-hex
+scalar to locate its exact star. Then press **Stress-test SIH** and export the
+proof structure — that is the result. Select a mock space size from 2^64 through 2^256
 and set `N_wallets` (no ceiling; rendering samples up to 200,000 points).
 
 ## Architecture
@@ -141,8 +202,10 @@ src/secp256k1.js        scalar → public key (Jacobian, Solinas reduction)
 src/derivation.js       wallet records: ETH EIP-55 + BTC P2PKH
 src/hashes.js           sha256 / keccak256 / ripemd160 wrappers
 src/export.js           Wallet_[hash].txt + BlockchainData_Dump.json + readiness manifest
-src/metrics.js          VIM: kNN density, velocity, luminosity differential
-src/probes.js           gap-filling probe generator (model fidelity)
+src/mse.js              Ω field, Locality Index, gradient, bootstrap CI, SIH test
+src/proof.js            proof-structure schema + plain-language statements
+src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
+src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
 src/txsign.js           offline EIP-1559 / P2PKH signing (provenance-gated)
 src/adapter.js          aggregate-stats adapter seam (fallback policy)
@@ -160,7 +223,8 @@ vendor/three.*          Three.js r187 (MIT)
 vendor/noble/hashes/*   @noble/hashes 2.5.0 (MIT) — audited primitives
 docs/DATA_SCHEMA.md     export schema (normative)
 docs/AGGREGATE_STATS_ADAPTER.md  adapter interface (normative)
-docs/METRICS.md         VIM formulation, scan protocol, manifest schema, probes
+docs/MSE.md             Ω, Locality Index, SIH, stress test, proof schema
+docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
 docs/DEFENSIVE_HARDENING.md  weak-key risk classes + mitigations
 tests/run.mjs           test suite + benchmark
@@ -186,11 +250,18 @@ phrase-strength metering), offline signing (RFC 4231 HMAC vectors, ECDSA
 sign/verify/recover round-trips, EIP-1559 sender recovery to published
 addresses, P2PKH published address vectors, the provenance gate), the
 gap-filling probe generator (determinism, acceptance-rule invariants,
-void-shell labeling), and a derivation-throughput benchmark.
+void-shell labeling), **MSE** (Ω normalization to (0,1], component ranges,
+weighted-geometric-mean identity, determinism, Locality Index ordering across
+density ridges, bootstrap CI bracketing and seeding, SIH effect identity, φ
+power, the underpowered guard, proof-structure schema and honest statements,
+and the `omega`/`omegaDetail`/`sih` worker messages), and a derivation-throughput
+benchmark.
 
 `tests/smoke.mjs` boots the real `src/main.js` against a stub DOM/THREE and
 an in-process worker, then drives the full user flow — load, **Generate
-button click**, star pick, locate, wallet TXT + dump JSON exports. It is
+button click**, Ω panel population, Ω overlay recolor/restore, Ω detail in the
+inspector, SIH stress test, proof-structure export, star pick, locate, wallet
+TXT + dump JSON exports. It is
 the regression net for the engine message-transport layer (message-id
 routing across `callWorker`): a broken roundtrip now fails CI-style
 instead of hanging the live UI.
