@@ -80,6 +80,9 @@ import {
 } from '../src/vpc.js';
 import { revealRange, locateDistance, locateSummary } from '../src/locate.js';
 import {
+  covenant, verifyCovenant, MVN, MC_ARTICLES, MC_TENSIONS, FORBIDDEN_CLAIMS, FORBIDDEN_STEMS, MC_SCHEMA_ID,
+} from '../src/mc.js';
+import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
   base58checkEncode, base58checkDecode, p2pkhAddressFromPubkey,
@@ -2701,6 +2704,141 @@ section('locate — framing and what the operator is told');
   const unreachable = locateSummary(9e9, revealRange(9e9, { visible: 6000, sampled: 200000 }));
   assert(unreachable.extended === false && /outside the generated sample/.test(unreachable.text),
     'an unreachable index says so instead of pretending to move');
+}
+
+// ------------------------------------- Methodological Covenant + narrative
+section('MC — the covenant describes the system it lives in');
+{
+  const errors = verifyCovenant({ exists: (p) => existsSync(p) });
+  assert(errors.length === 0, 'the covenant verifies clean against the repository: ' + (errors[0] || 'ok'));
+
+  assert(MC_ARTICLES.length === 12, 'twelve articles, got ' + MC_ARTICLES.length);
+  assert(MC_TENSIONS.length === 3, 'three reconciled mandates, got ' + MC_TENSIONS.length);
+
+  // Every mandate must actually be reconciled — an unreconciled mandate is the
+  // shrug this document exists to prevent.
+  const named = new Set(MC_TENSIONS.flatMap((t) => t.between));
+  for (const m of ['LI', 'RWD', 'DCQ']) {
+    assert(named.has(m), m + ' is reconciled by a named tension');
+  }
+
+  // Every article must name a mechanism, not an aspiration.
+  for (const a of MC_ARTICLES) {
+    assert(/[:.]/.test(a.enforcedBy) || /\.(js|md)/.test(a.enforcedBy),
+      a.id + ' names an enforcement mechanism');
+  }
+  // ...and every citation must resolve. A covenant that cites moved code is
+  // a document of what was once true (the register's own E14 lesson).
+  for (const a of MC_ARTICLES) {
+    const paths = String(a.evidence).match(/[a-z0-9_\-/.]+\/(?:[a-z0-9_\-.]+)\.(js|md)/gi) || [];
+    assert(paths.length > 0, a.id + ' has resolvable evidence');
+    for (const p of paths) assert(existsSync(p), a.id + ' cites ' + p + ', which exists');
+  }
+}
+
+section('MC — the drift test rejects the failure it exists to catch');
+{
+  const ok = (o) => verifyCovenant(o);
+  assert(ok({}).length === 0, 'the shipped covenant passes');
+
+  // an article with no enforcement is a slogan
+  const slogan = structuredClone(MC_ARTICLES);
+  slogan[0].enforcedBy = 'good intentions';
+  const e1 = verifyCovenant({ articles: slogan });
+  assert(e1.some((e) => /slogan/.test(e)), 'an unenforced article is rejected as a slogan');
+
+  // a covenant citing code that no longer exists is stale
+  const stale = structuredClone(MC_ARTICLES);
+  stale[1].evidence = 'docs/IMAGINARY.md';
+  const e2 = verifyCovenant({ articles: stale, exists: (p) => existsSync(p) });
+  assert(e2.some((e) => /does not exist/.test(e)), 'a dangling citation is caught');
+  assert(verifyCovenant({ articles: stale, exists: () => true }).length === 0,
+    'and only the citation check catches it — the shape check cannot');
+
+  // a tension with no rule is a shrug
+  const shrug = structuredClone(MC_TENSIONS);
+  shrug[0].rule = '';
+  const e3 = verifyCovenant({ tensions: shrug });
+  assert(e3.some((e) => /shrug/.test(e)), 'an unresolved conflict is rejected as a shrug');
+
+  // a dropped mandate must be caught
+  const partial = structuredClone(MC_TENSIONS).slice(1);
+  const e4 = verifyCovenant({ tensions: partial });
+  assert(e4.some((e) => /LI is not reconciled/.test(e)), 'dropping a mandate from the reconciliations is caught');
+
+  // duplicate ids
+  const dup = structuredClone(MC_ARTICLES);
+  dup[2].id = dup[1].id;
+  assert(verifyCovenant({ articles: dup }).some((e) => /duplicate/.test(e)), 'duplicate article ids are caught');
+}
+
+section('MVN — three sentences, none of them unbacked');
+{
+  assert(MVN.sentences.length === 3, 'the narrative is exactly three sentences');
+  assert(MVN.sentences.map((s) => s.slot).join(',') === '1,2,3', 'in the brief\'s order');
+
+  const ids = new Set(MC_ARTICLES.map((a) => a.id));
+  for (const s of MVN.sentences) {
+    assert(s.claims.length > 0, 'sentence ' + s.slot + ' claims something');
+    for (const c of s.claims) assert(ids.has(c), 'sentence ' + s.slot + ' backs ' + c + ', a real article');
+    assert(s.words <= 60, 'sentence ' + s.slot + ' stays pitchable (' + s.words + ' words)');
+  }
+
+  // every article is either cited or explicitly declared surplus WITH a reason
+  const cited = new Set(MVN.sentences.flatMap((s) => s.claims));
+  for (const a of MC_ARTICLES) {
+    if (cited.has(a.id)) {
+      assert(a.pitchSurplus !== true, a.id + ' is cited and not also called surplus');
+    } else {
+      assert(a.pitchSurplus === true, a.id + ' is outside the pitch and says so');
+      assert(a.surplusReason && a.surplusReason.length > 20, a.id + ' explains why it is surplus');
+    }
+  }
+
+  // the forbidden vocabulary — words the system cannot honour
+  const all = JSON.stringify(MVN).toLowerCase();
+  for (const bad of FORBIDDEN_CLAIMS) {
+    assert(!all.includes(bad), 'the pitch does not claim "' + bad + '"');
+  }
+  for (const stem of FORBIDDEN_STEMS) {
+    assert(!all.includes(stem), 'the pitch contains no promise stem "' + stem + '"');
+  }
+  assert(/none over the outcome/.test(MVN.sentences[2].text),
+    'the pitch ends on the limit of its own authority, not on a gain');
+  assert(/informational debt/i.test(MVN.meta), 'and states what the system does instead');
+
+  // negative controls: the drift test must reject a drifting pitch
+  const overclaim = structuredClone(MVN);
+  overclaim.sentences[0].text += ' It guarantees value.';
+  assert(verifyCovenant({ mvn: overclaim }).some((e) => /cannot honour|no obligor/.test(e)),
+    'a narrative asserting a guarantee is rejected');
+
+  // a phrase list alone is defeated by paraphrase: the STEM is what carries
+  // the promise, so "returns are guaranteed" must fail too
+  const paraphrase = structuredClone(MVN);
+  paraphrase.sentences[1].text += ' Returns are guaranteed.';
+  assert(verifyCovenant({ mvn: paraphrase }).some((e) => /stem "guarantee"/.test(e)),
+    'a paraphrased guarantee is caught by the stem, not the phrase list');
+
+  const unbacked = structuredClone(MVN);
+  unbacked.sentences[1].claims = ['M99'];
+  assert(verifyCovenant({ mvn: unbacked }).some((e) => /not an article/.test(e)),
+    'a narrative citing a non-existent article is rejected');
+
+  const unsupported = structuredClone(MVN);
+  unsupported.sentences[2].claims = [];
+  assert(verifyCovenant({ mvn: unsupported }).some((e) => /claims nothing backable/.test(e)),
+    'an unbacked sentence is rejected');
+
+  const long = structuredClone(MVN);
+  long.sentences[0].text = Array(70).fill('wordy').join(' ');
+  assert(verifyCovenant({ mvn: long }).some((e) => /stops being pitched/.test(e)),
+    'a sentence that stops being a pitch is rejected');
+
+  const twoSentence = structuredClone(MVN);
+  twoSentence.sentences.pop();
+  assert(verifyCovenant({ mvn: twoSentence }).some((e) => /exactly 3 sentences/.test(e)),
+    'a two-sentence narrative is rejected');
 }
 
 
