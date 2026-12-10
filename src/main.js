@@ -17,6 +17,7 @@ import { EthRpcCollector, BtcRpcCollector } from './sync/collectors.js';
 import { handleMessage } from './worker-core.js';
 import { auditScalar, derivePhraseKeys, scorePhrase } from './audit.js';
 import { buildProofStructure } from './proof.js';
+import { revealRange, locateDistance, locateSummary } from './locate.js';
 import { ATF_STATES, assertTransition, commitSequence } from './atf.js';
 
 const canvas = document.getElementById('universe');
@@ -343,6 +344,23 @@ async function describeStar(title, scalar, index, fly = false) {
 function selectIndex(i, fly = false) {
   if (i < 0 || i >= sampled) return;
   describeStar('Star #' + formatGrouped(BigInt(i + 1)), scalarAt(i), i, fly);
+}
+
+/**
+ * Bring a star that the lookup just matched into the rendered field.
+ *
+ * A sample index is not a visible star: the renderer draws the first `visible`
+ * points, and on a 200k population that is 3% of them. Flying to a matched
+ * index without widening the draw range moves the camera to a point that is
+ * simply not drawn — which reads as a failed lookup.
+ */
+function revealStar(index, point) {
+  const reveal = revealRange(index, { visible, sampled });
+  if (reveal.extended) {
+    visible = reveal.drawCount;
+    setDetail();
+  }
+  return reveal;
 }
 
 // Index the star inspector is showing; the keyboard stepper continues from it.
@@ -717,8 +735,17 @@ const ui = initUI({
       (done, total) => ui.setLookupProgress(done, total),
     );
     if (res.found) {
-      selectIndex(res.index, true);
-      ui.toast('Matched generated star #' + formatGrouped(BigInt(res.index + 1)));
+      const reveal = revealStar(res.index);
+      const p = pointFromScalar(scalarAt(res.index), bits, model);
+      // Fly on the resolved POSITION rather than letting describeStar re-derive
+      // it: the lookup already knows which star it found, and a fly-to that
+      // waits on a worker roundtrip lands after the camera has settled.
+      controls.flyTo(new THREE.Vector3(p.x, p.y, p.z), locateDistance(res.index, { sampled, size: p.size }));
+      selectIndex(res.index, false);
+      placeMarker(p.x, p.y, p.z);
+      const summary = locateSummary(res.index, reveal);
+      ui.toast('Located star #' + formatGrouped(BigInt(res.index + 1)));
+      return { ...res, reveal, locateSummary: summary.text };
     }
     return res;
   },

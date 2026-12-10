@@ -277,9 +277,29 @@ assert($('signBtn').disabled === false, 'sign button re-enabled');
 console.log('\n== DOM smoke: wallet lookup');
 const addrMatch = $('selected').innerHTML.split('Public Ethereum address')[1].match(/0x[0-9a-fA-F]{40}/);
 assert(addrMatch && addrMatch[0], 'captured selected star ETH address');
+// Shrink the drawn window to its floor (5,000 → 2,500 → … → 256). A matched
+// star is then almost certainly OUTSIDE it — the real failure mode, at the real
+// 200k/6,000 ratio, where 97% of sample indices are in the buffer but undrawn.
+for (let k = 0; k < 5; k++) $('zoomOut').onclick();
+const geoLookup = findStarGeo();
+const drawnBefore = geoLookup.drawRange.count;
+assert(drawnBefore === 256, 'drawn window shrunk to the floor before lookup, got ' + drawnBefore);
 $('lookupAddr').value = addrMatch[0];
 await $('lookupBtn').onclick();
-assert($('lookupResult').innerHTML.includes('matched star'), 'lookup finds the generated star');
+assert($('lookupResult').innerHTML.includes('star #'), 'lookup reports the star NUMBER, not just "matched"');
+const starNo = Number((($('lookupResult').innerHTML.match(/star #([\d,]+)/) || [null, '0'])[1]).replace(/,/g, ''));
+assert(starNo > 0, 'the number is rendered: ' + starNo);
+// THE acceptance criterion: after a lookup the matched star is actually drawn.
+assert(geoLookup.drawRange.count >= starNo,
+  'matched star #' + starNo + ' is inside the draw range (' + geoLookup.drawRange.count + ' drawn)');
+assert(geoLookup.drawRange.count >= drawnBefore, 'the window was widened, never narrowed');
+assert(starNo > 256
+  ? $('lookupResult').innerHTML.includes('outside the drawn range')
+  : $('lookupResult').innerHTML.includes('already in view'),
+  'the panel states whether the drawn window had to move');
+assert($('starTitle').textContent.startsWith('Star #'), 'inspector re-titled to the located star');
+assert($('starTitle').textContent.replace(/[^0-9,]/g, '') === String(starNo).replace(/\B(?=(\d{3})+(?!\d))/g, ','),
+  'inspector title carries the SAME star number (' + $('starTitle').textContent + ')');
 $('lookupAddr').value = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf';
 await $('lookupBtn').onclick();
 assert($('lookupResult').innerHTML.includes('Not part of this simulation'), 'foreign address → plain miss, no key material');

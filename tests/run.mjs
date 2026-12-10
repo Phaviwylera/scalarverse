@@ -78,6 +78,7 @@ import {
 import {
   convertToRange, exposureFromRegister, registerAdvice, VPC_SCHEMA_ID, VPC_DEFAULTS,
 } from '../src/vpc.js';
+import { revealRange, locateDistance, locateSummary } from '../src/locate.js';
 import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
@@ -2633,6 +2634,73 @@ section('VPC — the register discount is derived, not asserted');
   const gatedOnly = exposureFromRegister([{ id: 'G', severity: 'low', controlKind: CONTROL_KINDS.HARD_GATE }]);
   assert(disclosedOnly.exposureFactor < gatedOnly.exposureFactor,
     'disclosure alone protects less than a gate that can refuse output');
+}
+
+// ------------------------------------- locating a matched star in the field
+section('locate — a matched sample index is not yet a visible star');
+{
+  // The failure this module exists for: the renderer draws `visible` of
+  // `sampled` points, so most lookups match a point that is in the buffer but
+  // not drawn. Flying there moves the camera to nothing.
+  const cfg = { visible: 6000, sampled: 200000 };
+
+  const inside = revealRange(42, cfg);
+  assert(inside.reachable === true && inside.extended === false, 'an index inside the drawn window needs no change');
+  assert(inside.drawCount === 6000, 'and the draw range is left alone');
+
+  const outside = revealRange(150000, cfg);
+  assert(outside.reachable === true, 'an index beyond the drawn window is still reachable');
+  assert(outside.extended === true && outside.drawCount === 150001,
+    'the draw range must grow to include it (' + outside.drawCount + ')');
+  assert(outside.drawCount > cfg.visible, 'which means the render window widened');
+
+  // boundary: the last drawn and first undrawn index
+  assert(revealRange(5999, cfg).extended === false, 'index 5999 is the last already-drawn point');
+  assert(revealRange(6000, cfg).extended === true, 'index 6000 is the first one that is not');
+  assert(revealRange(6000, cfg).drawCount === 6001, 'and needs exactly one more point drawn');
+
+  // the extend is monotone and never narrows
+  for (const i of [0, 5999, 6000, 20000, 199999]) {
+    assert(revealRange(i, cfg).drawCount >= Math.min(cfg.visible, i + 1) ||
+      revealRange(i, cfg).drawCount === cfg.visible, 'never narrows the window at index ' + i);
+  }
+
+  // outside the sample entirely is not locatable
+  const beyond = revealRange(200000, cfg);
+  assert(beyond.reachable === false && beyond.extended === false, 'an index past the sample is not reachable');
+  assert(revealRange(-1, cfg).reachable === false, 'a negative index is not reachable');
+  assert(revealRange(NaN, cfg).reachable === false, 'a non-finite index is not reachable');
+
+  // a fully drawn population needs no extension anywhere
+  const allDrawn = { visible: 5000, sampled: 5000 };
+  assert(revealRange(4999, allDrawn).extended === false, 'when everything is drawn nothing is extended');
+  assert(revealRange(4999, allDrawn).reachable === true, 'and every index is reachable');
+}
+
+section('locate — framing and what the operator is told');
+{
+  const dSmall = locateDistance(0, { sampled: 200000, size: 1 });
+  const dBig = locateDistance(0, { sampled: 200000, size: 8 });
+  assert(dSmall > 0 && dBig > dSmall, 'a bigger star gets a wider berth (' + dSmall + ' → ' + dBig + ')');
+  assert(dBig < 1.15, 'and every locate distance is closer than the generic fly-to');
+  const dDefault = locateDistance(0, {});
+  assert(dDefault > dSmall && dDefault < dBig,
+    'an unknown size falls back to mid-size, between the two extremes (' + dDefault + ')');
+  assert(Number.isFinite(locateDistance(0, { size: NaN })), 'a NaN size does not poison the distance');
+
+  // the summary distinguishes the three outcomes, because "extended the render
+  // window by 190,000 points" is something the operator must be told
+  const widened = locateSummary(150000, revealRange(150000, { visible: 6000, sampled: 200000 }));
+  assert(widened.extended === true, 'a widened window is flagged');
+  assert(/star #150001/.test(widened.text), 'and the star number is in the text');
+  assert(/extended to 150001/.test(widened.text), 'along with what the window became');
+
+  const already = locateSummary(10, revealRange(10, { visible: 6000, sampled: 200000 }));
+  assert(already.extended === false && /already in view/.test(already.text), 'an in-view match says so');
+
+  const unreachable = locateSummary(9e9, revealRange(9e9, { visible: 6000, sampled: 200000 }));
+  assert(unreachable.extended === false && /outside the generated sample/.test(unreachable.text),
+    'an unreachable index says so instead of pretending to move');
 }
 
 

@@ -491,6 +491,20 @@ address returns a plain "not part of this simulation" — no key material is
 ever derived for keys this system did not create. Scans run in the engine
 worker with progress; bulk exports warm an address cache for instant hits.
 
+A hit reports **the star's number** (`star #1,687`), moves the camera to it,
+places the marker, and re-titles the inspector — and it will not report a
+number it cannot show you. The renderer draws only the first `visible` points
+of the sample, so on a 200k population with 6,000 drawn, 97% of matched indices
+are in the geometry buffer but *not on screen*; flying to one is a flight to
+empty space that reads as a failed lookup. `src/locate.js` closes that gap: it
+computes whether the matched index is inside the drawn range, widens the range
+to include it when it is not (`src/main.js` `revealStar()`), and says so in the
+panel — *"was outside the drawn range — render window extended to 1,687
+points"* — so a rendered-count jump is explained rather than mysterious. The
+fly-to distance is also tightened from the generic 1.15 to a locate distance
+(0.62–0.94, scaled by the star's size) so the matched star actually fills the
+frame on arrival.
+
 **Boundary probes of 𝓜** — deterministic synthetic probe scalars projected into
 the sparsest regions of the manifold (sub-median-density band and void shells;
 void interiors are unreachable by the projection's push-out). These are the
@@ -589,6 +603,7 @@ src/worker.js           thin module-worker entry (generate, derive, VIM,
 src/field.js            nebula, quantum foam, curve lattice
 src/controls.js         orbit / fly camera
 src/navigate.js         camera-relative arrow-key stepping between stars
+src/locate.js           reachability of a matched index + locate framing
 src/ui.js               panels, inspector, export controls
 src/shaders.js          GLSL programs (stars, nebula)
 vendor/three.*          Three.js r187 (MIT)
