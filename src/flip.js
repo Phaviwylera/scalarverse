@@ -164,6 +164,30 @@ export const PARAMETER_REGISTRY = [
     atUpperBound: 'nothing ever reads trusted and the audit becomes theatre',
   },
   {
+    /**
+     * Added by the strategic layer (docs/STL.md). When the calibration ledger
+     * shows the envelope's band is landing less often than it claims, the
+     * response is a RE-DECLARATION — a shorter horizon on the same series — and
+     * that has to be a bounded, replayable, ratified move rather than an
+     * automatic widening. It lives here so the loop closes through governance.
+     */
+    id: 'exe.horizonCycles',
+    module: 'src/exe.js',
+    path: 'EXE_DEFAULTS.horizonCycles',
+    current: 1,
+    // Strictly inside its own range, like every other entry: a parameter pinned
+    // at a bound has no room to move and cannot be revised either way. A
+    // fractional horizon is a mid-cycle checkpoint, which is a real thing a
+    // client can buy.
+    range: [0.5, 2],
+    direction: 'higher = further extrapolation',
+    layer: 'graph',
+    deficit: 'D3',
+    justification: 'The horizon is how far a reference-class projection reaches. Shortening it to zero is not a revision — it is a refusal, and refusal is already available to the envelope at every tier.',
+    atLowerBound: 'the projection is a half-cycle checkpoint, which supports less pre-positioning than the resource model assumes',
+    atUpperBound: 'the band is quoted two cycles past the evidence, and the calibration ledger will say so within four checks',
+  },
+  {
     id: 'dtw.maxCiWidthForAction',
     module: 'src/dte.js',
     path: 'DTE_DEFAULTS.maxCiWidthForAction',

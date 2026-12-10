@@ -232,7 +232,7 @@
           "name": "Every calibratable parameter is bounded",
           "measures": "no threshold can be moved without a declared range and a stated cost",
           "met": true,
-          "detail": "8 parameters, 5 refused at every tier"
+          "detail": "9 parameters, 5 refused at every tier"
         },
         {
           "id": "EC5",

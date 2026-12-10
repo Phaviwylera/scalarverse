@@ -623,6 +623,86 @@ clock belongs to the **tier that was bought**, not the tier of the hold: the sam
 30 hours is a breach under S1 (24h) and not under S3 (720h), and both are pinned
 by test.
 
+## From prediction to strategy — STL, RAM and SFH
+
+The engineering is done; [`docs/STL.md`](docs/STL.md) is the bridge a
+decision-maker actually uses — and every step across it is a step **down** in
+confidence.
+
+**Three things this layer refuses, and each refusal is a test:**
+
+1. **It refuses to compare two vectors in different units.** *Slope* is TSF per
+   cycle; *shear* is share-of-landscape per cycle. "Slope dominates shear"
+   compares a magnitude to a proportion, so the modes are keyed on each vector's
+   distance from **its own resolution** instead: **momentum** = |slope| /
+   projected SE, **turbulence** = shear / shear floor. Both dimensionless, and the
+   substitution is stated in the artefact rather than smuggled.
+2. **It refuses to invent a mode when no envelope exists.** "Slope dominates
+   shear" presupposes both were computed. When either is refused the answer is
+   **`0 UNLICENSED`** — never Mode B, because *"no projection"* and *"volatile
+   projection"* demand opposite behaviour and the difference is the whole reason
+   the state exists.
+3. **It refuses to let a successful action improve the forecast.** See the hook.
+
+| | Mode | When | Permits | Tier |
+|---|---|---|---|---|
+| **A** | `TREND_ADHERENCE` | momentum dominates | execute the standing plan; hold the cadence | T2 |
+| **B** | `STOCHASTIC_UNCERTAINTY` | turbulence dominates | short, reversible commitments; staff evidence acquisition; hold a reserve | T2 |
+| **C** | `EMERGENCE_HALT` | the detector fires | halt; convene **Tier-3 oversight immediately**; hold an unallocated reserve | T3 |
+| **0** | `UNLICENSED` | no envelope | observe; record the absence as the result | T2 |
+
+A **tie resolves to B** by a declared asymmetry of loss, not a taste for caution:
+a standing plan that fails under turbulence **fails silently**; tactical action
+under a trend merely costs optionality. And every mode carries `doNot` and
+`failsWhen`, because a mode that cannot be wrong is an endorsement.
+
+**The fusion is a meet.** The mode says what the projection supports; the DAM says
+what authority permits. A real trend under a live Tier-3 finding is a trend nobody
+may act on:
+
+```
+Mode A is licensed by the projection and blocked by authority: 2 live finding(s).
+The projection is still true; acting on it is still not permitted.
+```
+
+**RAM turns the pair into capacity, and capacity is not money.** Intensity (review
+slots per cycle, monotone in **both** vectors) and diversification (share of a
+five-capability portfolio, each capability owned by a tier). Plus the quantity
+resource models usually omit: **reserve** — capacity held *unallocated*, taken out
+of the budget rather than added on top. A novelty event does not demand more
+capacity; it demands capacity that is **not already spoken for**. A halt therefore
+*adds* load and a 35% reserve, so it never reads as "spend nothing".
+
+**SFH splits feedback into two ledgers, and that split is the mechanism:**
+
+| Ledger | Question | Feeds | Automatic? |
+|---|---|---|---|
+| **calibration** | did the observation land in the band? | the envelope, **only** | yes — nothing chose it |
+| **outcome** | did the action reach its registered goal? | the strategy and the record, **never** the envelope | no — the action partly caused it |
+
+An action is registered **before** acting, with its band, its goal, its operator —
+and a falsifier. An **intervened** cycle (observed under the action) is
+`refitEligible: false`: fitting it would make the next projection forecast its own
+consequences. That is N2 arriving in the code for the first time.
+
+A breached calibration ledger never widens the band — *"fitting the band to its own
+misses is a model learning to be vaguer"* — it produces a **re-declaration**, and
+that is a real FLIP step on a real registry entry (`exe.horizonCycles`, range
+`[0.5, 2]`): `propose()` → `replay()` → `ratify()` → a revision id. Covered by
+governance, not around it.
+
+And the honest limit, stated in the artefact:
+
+> A successful action does not improve the forecast. That is not a missing
+> mechanism; **it is the mechanism.**
+
+```bash
+node src/atf-cli.js --stl --series 0.402,0.418,0.431,0.437,0.451
+node src/atf-cli.js --stl --series 0.402,0.418,0.431,0.437,0.451 --state-mu 0.60   # Mode C
+node src/atf-cli.js --stl --series 0.402,0.418,0.431,0.437,0.451 --gate-demo        # fused with the DAM
+node src/atf-cli.js --stl --series 0.402,0.418,0.431,0.437,0.451 --loop-demo        # the hook, closed
+```
+
 ## The trajectory — ExE and ND (L5)
 
 Everything above evaluates a **state**. [`docs/ExE.md`](docs/ExE.md) makes the
@@ -1167,6 +1247,7 @@ src/tca.js              service tiers, breach kinds, and delivery assessment
 src/sct.js              the foundational assertion, the negative space, the exit condition
 src/am.js               the three views, the meet, and the eight-step interaction protocol
 src/exe.js              the dual extrapolation vector, the novelty detector, the L5 contract
+src/stl.js              the strategic modes, the capacity model, the two feedback ledgers
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -1216,6 +1297,7 @@ docs/TCA.md             the service contract: tiers, exclusions, remedies
 docs/SCT.md             the one sentence, the negative space, the exit condition
 docs/AM.md              three views, the meet that keeps them honest, the user journey
 docs/ExE.md             the extrapolation envelope, the novelty detector, and the L5 contract
+docs/STL.md             three modes, the resource model, and the feedback hook
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
