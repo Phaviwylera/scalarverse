@@ -8,7 +8,10 @@ import { getPublicKey, publicKeyPoint, isOnCurve, GX, GY, N, isWithinKeyRange } 
 import { deriveWallet, scalarHash16, scalarHex } from '../src/derivation.js';
 import { pointFromScalar, defaultModel, aggregatePerDot, weightSum } from '../src/keyspace.js';
 import { buildWalletTxt, buildDumpJson, WALLET_TXT_FIELDS, DUMP_SCHEMA_ID } from '../src/export.js';
-import { applyAggregates, AGGREGATE_SCHEMA_ID, makeFallbackPayload } from '../src/adapter.js';
+import { applyAggregates, AGGREGATE_SCHEMA_ID, makeFallbackPayload, validateAggregatePayload } from '../src/adapter.js';
+import { EthRpcCollector, BtcRpcCollector, FixtureCollector, rpcCall } from '../src/sync/collectors.js';
+import { normalizeEth, normalizeBtc, payloadFingerprint } from '../src/sync/normalize.js';
+import { createSyncListener } from '../src/sync/listener.js';
 
 let fail = 0, pass = 0;
 const msgs = [];
@@ -155,6 +158,103 @@ assert(batch.schema === DUMP_SCHEMA_ID && batch.records.length === 10 && batch.c
 assert(msgs.some((m) => m.id === 103 && m.type === 'progress'), 'worker progress messages');
 wmsg({ type: 'bogus', id: 104 });
 assert(msgs.some((m) => m.id === 104 && m.type === 'error'), 'worker error contract');
+
+// -------------------------------------------------------------- sync layer
+section('sync collectors (mock fetch, no network)');
+const rpcTx = (from, to) => ({ from, to });
+const mockFetch = async (url, init) => {
+  const req = JSON.parse(init.body);
+  const table = {
+    eth_blockNumber: '0x64',
+    eth_getBlockByNumber: {
+      number: req.params[0], gasUsed: '0x1c9c380', gasLimit: '0x1c9c380', baseFeePerGas: '0x3b9aca00',
+      transactions: [
+        rpcTx('0xaaa1', '0x7a250d5630b4cf539739df2c5dacb4c659f2488d'),
+        rpcTx('0xaaa1', '0xbbb2'),
+        rpcTx('0xccc3', '0xdac17f958d2ee523a2206206994597c13d831ec7'),
+        rpcTx('0xddd4', null),
+      ],
+    },
+    getblockchaininfo: { blocks: 850000, difficulty: 8.1e13 },
+    getmempoolinfo: { size: 3000, bytes: 1000000 },
+    getnetworkhashps: 5e20,
+    gettxoutsetinfo: { txouts: 180000000, total_amount: 19700000 },
+    estimatesmartfee: { feerate: 0.0002 },
+  };
+  return {
+    ok: true, status: 200,
+    json: async () => ({ jsonrpc: '2.0', id: req.id, result: table[req.method] }),
+  };
+};
+const ethObs = await EthRpcCollector({ url: 'https://mainnet.infura.io/v3/TEST', fetchImpl: mockFetch, windowBlocks: 3 }).observe();
+assert(ethObs.kind === 'eth-observation' && ethObs.txCount === 12 && ethObs.uniqueAddresses === 6, 'eth observation: ' + ethObs.txCount + ' tx / ' + ethObs.uniqueAddresses + ' addr');
+assert(ethObs.hubHits['uniswap-v2-router'] === 3 && ethObs.hubHits['usdt'] === 3 && ethObs.hubHits['weth'] === 0, 'eth hub flow counts');
+assert(ethObs.contractCreations === 3, 'eth contract creations');
+const btcObs = await BtcRpcCollector({ url: 'https://btc.example/rpc', fetchImpl: mockFetch }).observe();
+assert(btcObs.kind === 'btc-observation' && btcObs.utxoCount === 180000000 && btcObs.mempoolTx === 3000, 'btc observation');
+assert(btcObs.feeRateSatvb === 20, 'btc fee sat/vB: ' + btcObs.feeRateSatvb);
+let err = null;
+await EthRpcCollector({ url: 'https://x', fetchImpl: async () => ({ ok: false, status: 401 }) }).observe().catch((e) => { err = e; });
+assert(err && err.code === 'UNAUTHORIZED', '401 → UNAUTHORIZED contract');
+err = null;
+await EthRpcCollector({ url: 'https://x', fetchImpl: async () => { throw new Error('net down'); } }).observe().catch((e) => { err = e; });
+assert(err && err.code === 'UPSTREAM_UNAVAILABLE', 'transport → UPSTREAM_UNAVAILABLE');
+
+section('sync normalize → model overwrite');
+const ethPayload = normalizeEth(ethObs, { now: () => '2026-01-01T00:00:00Z' });
+assert(validateAggregatePayload(ethPayload).length === 0, 'eth payload schema-valid');
+const ec = ethPayload.chains.ethereum;
+assert(ec.active_wallets > 1000 && ec.active_wallets === Math.round(6 * (86400 * 30 / 36) * 3), 'active wallet extrapolation');
+assert(ec.clusters.length === 2, 'two observed hubs');
+assert(ec.clusters.every((c) => c.share <= 0.45), 'hub share caps');
+const shareSum = ec.clusters.reduce((a, c) => a + c.share, 0);
+assert(shareSum <= 0.6 + 1e-9, 'total cluster share capped: ' + shareSum.toFixed(3));
+assert(ec.wealth.zipf_alpha >= 0.75 && ec.wealth.zipf_alpha <= 2.4, 'zipf alpha bounded');
+const overwritten = applyAggregates({}, ethPayload, 'ethereum');
+assert(weightSum(overwritten) === shareSum, 'model weights = observed shares');
+assert(overwritten.clusters[0].hub > 0.3 && overwritten.clusters[0].sigma < 0.22, 'concentration → hub/sigma');
+const btcPayload = normalizeBtc(btcObs, { now: () => '2026-01-01T00:00:00Z' });
+assert(validateAggregatePayload(btcPayload).length === 0, 'btc payload schema-valid');
+assert(btcPayload.chains.bitcoin.clusters[0].label === 'mempool-active', 'btc activity cluster');
+const fpA = payloadFingerprint(ethPayload);
+const fpB = payloadFingerprint(JSON.parse(JSON.stringify(ethPayload)));
+assert(fpA === fpB, 'fingerprint stable');
+const ethPayload2 = normalizeEth(ethObs, { now: () => '2026-02-02T00:00:00Z' });
+assert(fpA === payloadFingerprint(ethPayload2), 'fingerprint ignores generated_at');
+
+section('sync listener (dedupe, backoff, fallback)');
+const applied = [], statuses = [];
+const listener = createSyncListener({
+  collector: FixtureCollector(ethObs),
+  chain: 'ethereum',
+  apply: (m, meta) => applied.push(meta.fingerprint),
+  onStatus: (s) => statuses.push(s.state),
+  minIntervalMs: 0,
+  intervalMs: 999999,
+});
+const r1 = await listener.syncNow();
+assert(applied.length === 1 && r1.model, 'listener applied overwrite');
+const r2 = await listener.syncNow();
+assert(applied.length === 1 && r2.skipped === 'duplicate', 'unchanged content not re-applied');
+assert(statuses.includes('syncing') && statuses.includes('live'), 'status transitions');
+const failApplied = [];
+const failListener = createSyncListener({
+  collector: { observe: async () => { throw new Error('rpc offline'); } },
+  chain: 'ethereum',
+  apply: (m) => failApplied.push(m),
+  onStatus: (s) => statuses.push(s.state),
+  minIntervalMs: 0,
+});
+const r3 = await failListener.syncNow();
+assert(failApplied.length === 0 && r3.error && r3.error.error.code === 'UPSTREAM_UNAVAILABLE', 'failure → fallback contract, model kept');
+assert(failListener.getState().failures === 1, 'failure counted for backoff');
+const cooldown = createSyncListener({
+  collector: FixtureCollector(ethObs), chain: 'ethereum',
+  apply: () => {}, onStatus: () => {}, minIntervalMs: 999999,
+});
+await cooldown.syncNow();
+const r4 = await cooldown.syncNow();
+assert(r4.skipped === 'cooldown', 'cadence cooldown enforced');
 
 // ---------------------------------------------------------------- benchmark
 section('derivation benchmark');

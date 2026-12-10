@@ -70,6 +70,15 @@ export function initUI(handlers) {
     btn.textContent = 'Download All Blockchain Details';
   };
 
+  // --- live population sync ---------------------------------------------
+  $('syncNow').onclick = () => handlers.onSyncNow();
+  $('syncAuto').onclick = (e) => {
+    const on = handlers.onSyncAutoToggle();
+    e.currentTarget.textContent = 'Auto: ' + (on ? 'On' : 'Off');
+  };
+  $('syncChain').addEventListener('change', (e) => handlers.onSyncChain(e.target.value));
+  $('syncEndpoint').addEventListener('change', (e) => handlers.onSyncEndpointChange(e.target.value));
+
   // --- right panel: find a scalar -------------------------------------
   const doFind = () => {
     const raw = $('findInput').value.trim();
@@ -115,6 +124,24 @@ export function initUI(handlers) {
 
   const api = {
     toast,
+    getSyncChain() { return $('syncChain').value; },
+    getSyncEndpoint() { return $('syncEndpoint').value; },
+    setSyncEndpoint(url) { $('syncEndpoint').value = url || ''; },
+    setSyncChainHint(chain) {
+      $('syncEndpoint').placeholder = chain === 'bitcoin'
+        ? 'https://your-btc-node:8332 (CORS-enabled RPC)'
+        : 'https://mainnet.infura.io/v3/YOUR_PROJECT_ID';
+    },
+    setSyncStatus(s) {
+      const el = $('syncStatus');
+      const label = {
+        live: 'live', syncing: 'syncing…', fallback: 'fallback · mock', idle: 'mock model',
+      }[s.state] || s.state;
+      el.textContent = label;
+      el.title = s.detail || '';
+      if (s.state === 'live') $('syncLast').textContent = 'synced ' + new Date().toLocaleTimeString();
+      else if (s.state === 'fallback') $('syncLast').textContent = 'kept mock model';
+    },
     setLatency(ms) {
       $('latencyReadout').textContent = (ms < 1000 ? ms.toFixed(0) + ' ms' : (ms / 1000).toFixed(2) + ' s') + ' · worker';
     },
@@ -131,6 +158,11 @@ export function initUI(handlers) {
     showStarLoading(title) {
       $('starTitle').textContent = title;
       selectedEl.innerHTML = '<div class="hint">Deriving wallet in engine worker…</div>';
+    },
+    initSync(chain, endpoint) {
+      $('syncChain').value = chain;
+      $('syncEndpoint').value = endpoint || '';
+      api.setSyncChainHint(chain);
     },
     showStar(info) {
       // info: {title, record, point, downloadName}
