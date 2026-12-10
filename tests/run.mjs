@@ -63,6 +63,10 @@ import {
   summarizeRegister, rankedRegister,
 } from '../src/err.js';
 import {
+  DCL_SCHEMA_ID, DCL_ITEMS, DCL_PHASES, runReadiness, evaluateChecklist,
+  assembleEvidence, auditTemplate, shadowTemplate,
+} from '../src/dcl.js';
+import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
   base58checkEncode, base58checkDecode, p2pkhAddressFromPubkey,
@@ -2108,6 +2112,118 @@ section('ERR — the register is a playbook, not a list');
   assert(/frozen topology/.test(ids), 'frozen topology is registered');
   assert(/dcq/.test(ids), 'the DCQ ceiling is registered');
   assert(/aggregate/.test(ids), 'the aggregate-only boundary is registered');
+}
+
+// ------------------------------------------- DCL (deployment readiness)
+section('DCL — the checklist fails closed');
+{
+  const ctx = buildCryptoContext({ minN: 400 });
+  const repoHas = (rel) => existsSync(new URL('../' + rel, import.meta.url));
+  const replay = () => {
+    const { positions, luminosity } = ctx.population(400, 99);
+    const om = ctx.field(positions, luminosity);
+    return { omega: Number(om.scalar.Omega.toFixed(6)), digest: 'x' };
+  };
+  const acceptance = 'This system is a triage ordering over its own state; it is not financial advice.';
+
+  const bare = runReadiness({ ctx, repoHas, replay });
+  assert(bare.decision === 'NO-GO', 'a bare deployment is NO-GO');
+  assert(bare.ready === false, 'readiness is boolean, not a score');
+  assert(bare.blocked.length === 3, 'exactly the three manual items block (' + bare.blocked.map((b) => b.id).join(',') + ')');
+  assert(bare.blocked.every((b) => /audit|shadow|acceptance|authority/i.test(b.reason || '')),
+    'every block names what is missing');
+  assert(bare.items.length === DCL_ITEMS.length, 'every item runs — none are skipped');
+  assert(!/mostly|partial|%/.test(bare.headline), 'no partial-credit language in the headline');
+
+  const full = runReadiness({
+    ctx, repoHas, replay,
+    audit: auditTemplate(),
+    shadow: shadowTemplate(),
+    acceptanceStatement: acceptance,
+  });
+  assert(full.decision === 'GO' && full.ready === true, 'with the artifacts supplied the deployment is GO');
+  assert(/triage, not as authority/.test(full.headline), 'and GO still refuses to grant authority');
+  assert(full.items.every((i) => typeof i.measured === 'string' && i.measured.length > 0),
+    'every item reports a measurement, not just a tick');
+  assert(full.manualItems.length === 2, 'two items are explicitly manual');
+  assert(full.items.filter((i) => i.manual).every((i) => /cannot be automated|not that they were right/i.test(i.why)),
+    'the manual items say what they do and do not verify');
+
+  // --- each gate can actually block -------------------------------------
+  const noSeed = { ...ctx, sample: (n) => randomScalars(n, 256) };
+  const r1 = runReadiness({ ctx: noSeed, repoHas, replay, audit: auditTemplate(), shadow: shadowTemplate(), acceptanceStatement: acceptance });
+  assert(r1.decision === 'NO-GO', 'an unseeded sampler blocks the deployment');
+  assert(r1.blocked.some((b) => b.id === 'D01'), 'and the blocking item is named');
+
+  const badProfile = { ...referenceProfile(), id: '' };
+  const r2 = runReadiness({ ctx, profile: badProfile, repoHas, replay, audit: auditTemplate(), shadow: shadowTemplate(), acceptanceStatement: acceptance });
+  assert(r2.blocked.some((b) => b.id === 'D02'), 'an invalid FIP profile blocks');
+
+  const looseProfile = { ...referenceProfile(), seams: Object.fromEntries(REQUIRED_SEAMS.map((k) => [k, { implement: 'replace', note: 'x' }])) };
+  const r3 = runReadiness({ ctx, profile: looseProfile, repoHas, replay, audit: auditTemplate(), shadow: shadowTemplate(), acceptanceStatement: acceptance });
+  assert(r3.blocked.some((b) => b.id === 'D03'), 'a rewrite masquerading as a port blocks');
+
+  const r4 = runReadiness({ ctx, repoHas, replay, audit: auditTemplate(), shadow: shadowTemplate(), acceptanceStatement: 'we will deploy aggressively' });
+  assert(r4.blocked.some((b) => b.id === 'D12'), 'an acceptance statement that claims authority blocks');
+
+  // --- audit artifact must be complete ----------------------------------
+  const partialAudit = { ...auditTemplate(), acknowledged: ['E01'] };
+  const r5 = runReadiness({ ctx, repoHas, replay, audit: partialAudit, shadow: shadowTemplate(), acceptanceStatement: acceptance });
+  assert(r5.blocked.some((b) => b.id === 'D10'), 'an audit missing two critical acknowledgements blocks');
+  assert(/critical entries not acknowledged/.test(r5.blocked.find((b) => b.id === 'D10').measured), 'and says which');
+
+  const anonAudit = { ...auditTemplate(), auditor: '' };
+  const r6 = runReadiness({ ctx, repoHas, replay, audit: anonAudit, shadow: shadowTemplate(), acceptanceStatement: acceptance });
+  assert(r6.blocked.some((b) => b.id === 'D10'), 'an unnamed auditor blocks — acknowledgement is a person');
+
+  // --- shadow runs must be pre-registered -------------------------------
+  const lateShadow = { runs: [{ observedBand: 'STAND DOWN' }, { observedBand: 'STAND DOWN' }, { observedBand: 'STAND DOWN' }] };
+  const r7 = runReadiness({ ctx, repoHas, replay, audit: auditTemplate(), shadow: lateShadow, acceptanceStatement: acceptance });
+  assert(r7.blocked.some((b) => b.id === 'D11'), 'shadow runs without a pre-registered expectation block');
+  assert(/predicted BEFORE/i.test(r7.blocked.find((b) => b.id === 'D11').reason), 'and the reason explains why');
+
+  const twoRuns = { runs: shadowTemplate().runs.slice(0, 2) };
+  const r8 = runReadiness({ ctx, repoHas, replay, audit: auditTemplate(), shadow: twoRuns, acceptanceStatement: acceptance });
+  assert(r8.blocked.some((b) => b.id === 'D11'), 'fewer than three shadow runs blocks');
+
+  // --- replay reproducibility ------------------------------------------
+  const flaky = () => ({ omega: Math.random() });
+  const r9 = runReadiness({ ctx, repoHas, replay: flaky, audit: auditTemplate(), shadow: shadowTemplate(), acceptanceStatement: acceptance });
+  assert(r9.blocked.some((b) => b.id === 'D08'), 'a non-reproducible pipeline blocks');
+  const r10 = runReadiness({ ctx, repoHas, audit: auditTemplate(), shadow: shadowTemplate(), acceptanceStatement: acceptance });
+  assert(r10.blocked.some((b) => b.id === 'D08'), 'no replay probe at all also blocks — absence is not a pass');
+
+  // --- staleness --------------------------------------------------------
+  const staleRepo = (rel) => rel !== 'docs/FIP.md';
+  const r11 = runReadiness({ ctx, repoHas: staleRepo, replay, audit: auditTemplate(), shadow: shadowTemplate(), acceptanceStatement: acceptance });
+  assert(r11.blocked.some((b) => b.id === 'D09'), 'a stale risk register blocks the handover');
+
+  // --- a throwing check is a failed check ------------------------------
+  const brokenCtx = { ...ctx, sample: () => { throw new Error('boom'); } };
+  const r12 = runReadiness({ ctx: brokenCtx, repoHas, replay, audit: auditTemplate(), shadow: shadowTemplate(), acceptanceStatement: acceptance });
+  const d01 = r12.items.find((i) => i.id === 'D01');
+  assert(d01.pass === false && /threw/.test(d01.measured), 'a throwing check fails, it does not skip');
+
+  // --- phase accounting -------------------------------------------------
+  assert(Object.keys(full.byPhase).length === DCL_PHASES.length, 'every phase is accounted for');
+  assert(Object.values(full.byPhase).every((p) => p.total > 0), 'no phase is empty');
+  assert(Object.values(full.byPhase).reduce((a, p) => a + p.total, 0) === full.items.length,
+    'the phases partition the checklist exactly');
+}
+
+section('DCL — the sign-off artifacts are templates, not rubber stamps');
+{
+  const a = auditTemplate();
+  assert(a.schema === DCL_SCHEMA_ID, 'the audit artifact carries the schema');
+  assert(a.acknowledged.length === ERR_ENTRIES.filter((e) => e.severity === SEVERITY.CRITICAL).length,
+    'it pre-lists every critical entry so none can be missed by accident');
+  assert(a.residualsAccepted.length === ERR_ENTRIES.length, 'and every residual, so acceptance is explicit');
+  assert(/«/.test(a.auditor) && /«/.test(a.notes), 'the fields that require a human are visibly unfilled');
+
+  const s = shadowTemplate();
+  assert(s.runs.length === 3, 'three shadow runs are templated');
+  assert(s.runs.every((r) => r.expectedBand && r.observedBand), 'each carries both an expectation and an observation');
+  assert(/BEFORE/i.test(s.note), 'and the template says why the ordering matters');
 }
 
 

@@ -29,7 +29,9 @@ import { deploymentBrief } from './radv.js';
 import { referenceProfile, buildTemplate, instantiate, validateProfile, genericityReport, FIP_SEAMS, FALSIFICATION_CHECKS } from './fip.js';
 import { buildCryptoContext } from './fip-crypto.js';
 import { summarizeRegister, verifyRegister, ERR_SCHEMA_ID } from './err.js';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { runReadiness, auditTemplate, shadowTemplate, DCL_SCHEMA_ID, DCL_PHASES } from './dcl.js';
+import { createHash } from 'node:crypto';
 
 const argv = process.argv.slice(2);
 const arg = (name, dflt) => {
@@ -57,6 +59,12 @@ for (let i = 0; i < n; i++) {
   positions[i * 3 + 2] = p.z;
   luminosity[i] = p.wealth;
 }
+
+// Template dumps must print ONLY the JSON: they are meant to be redirected
+// into a file (`--audit-template > audit.json`), so any banner would corrupt
+// the artifact the operator is being asked to sign.
+if (flag('audit-template')) { console.log(JSON.stringify(auditTemplate(), null, 2)); process.exit(0); }
+if (flag('shadow-template')) { console.log(JSON.stringify(shadowTemplate(), null, 2)); process.exit(0); }
 
 console.log('─'.repeat(74));
 console.log('SCALARVERSE · DECISION ENGINE · Metaphysical State Enumeration');
@@ -360,6 +368,49 @@ if (flag('err')) {
   const missing = verifyRegister(undefined, (path) => existsSync(path));
   console.log('\n  ' + (missing.length ? missing.join('\n  ') : 'citation check: every cited file resolves'));
   console.log('  ' + reg.standingNote);
+}
+
+if (flag('dcl')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[DCL] Deployment Checklist');
+  const readJson = (f) => (f ? JSON.parse(readFileSync(f, 'utf8')) : null);
+  const profile = referenceProfile();
+  const ctx = buildCryptoContext({ minN: profile.constraints.minN });
+  const repoHas = (rel) => existsSync(new URL('../' + rel, import.meta.url));
+  const replay = () => {
+    const { positions, luminosity } = ctx.population(600, 99);
+    const om = ctx.field(positions, luminosity);
+    return {
+      omega: Number(om.scalar.Omega.toFixed(6)),
+      localityMean: Number(om.scalar.localityMean.toFixed(6)),
+      digest: createHash('sha256').update(om.scalar.Omega.toFixed(6)).digest('hex'),
+    };
+  };
+  const config = {
+    ctx, profile, repoHas, replay,
+    audit: readJson(arg('audit-file', null)),
+    shadow: readJson(arg('shadow-file', null)),
+    acceptanceStatement: arg('acceptance', ''),
+  };
+  const r = runReadiness(config);
+  for (const phase of DCL_PHASES) {
+    console.log('\n  ' + phase.toUpperCase());
+    for (const i of r.items.filter((x) => x.phase === phase)) {
+      console.log(`    ${i.pass ? 'PASS' : 'FAIL'}  ${i.id}  ${i.title}${i.manual ? '  [manual]' : ''}`);
+      console.log(`          ${i.measured}`);
+      if (i.reason) console.log(`          → ${i.reason}`);
+      if (i.warning) console.log(`          ! ${i.warning}`);
+    }
+  }
+  console.log('\n  ' + r.headline);
+  console.log('  ' + r.standingNote);
+  if (!r.ready) {
+    console.log('\n  to clear the manual items:');
+    console.log('    node src/atf-cli.js --audit-template  > audit.json');
+    console.log('    node src/atf-cli.js --shadow-template > shadow.json');
+    console.log('    node src/atf-cli.js --dcl --audit-file audit.json --shadow-file shadow.json \\');
+    console.log('      --acceptance "This system is a triage ordering; it is not financial advice."');
+  }
 }
 
 function fmt(v) { return v === null || v === undefined ? '—' : (v >= 0 ? '+' : '') + v.toFixed(4); }

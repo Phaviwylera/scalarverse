@@ -329,6 +329,40 @@ node src/atf-cli.js --n 50 --fip --template
 node src/atf-cli.js --n 50 --err
 ```
 
+## Handover — the two documents that ship
+
+**[Integration Manifesto](docs/INTEGRATION_MANIFESTO.md)** — the case for the
+Chief Risk Officer, not the cryptographer. It defines the three figures a risk
+function reads: **DCQ** as the trust ceiling on a run, **RWD** as the signed
+direction (read the sign first — positive is a restatement, negative is the
+finding), and **ERR** as the liability ledger. It opens with what adoption
+commits the buyer to — a named auditor, three shadow runs, and accepting triage
+rather than authority — and closes with the five failures that produced the
+system, because a tool that has never failed in front of you has not been
+tested.
+
+**[Deployment Checklist](docs/DCL.md)** — twelve executable checks in five
+phases, failing closed:
+
+```
+node src/atf-cli.js --dcl
+→ NO-GO — 3 blocking check(s) uncleared: D10, D11, D12
+```
+
+D10 and D11 are manual by design: the gate verifies that a named human
+acknowledged every critical limitation and pre-registered three shadow runs, not
+that they were right to. Readiness is boolean — no score, no percentage. A
+deployment that clears eleven of twelve produces numbers nobody can attribute,
+which is the failure the whole project exists to prevent.
+
+```bash
+node src/atf-cli.js --audit-template  > audit.json
+node src/atf-cli.js --shadow-template > shadow.json
+node src/atf-cli.js --dcl --audit-file audit.json --shadow-file shadow.json \
+  --acceptance "This system is a triage ordering; it is not financial advice."
+→ GO — 12/12 checks cleared.
+```
+
 ## The deliverable: proof structure, not dashboard
 
 **Export proof structure (Ω + SIH)** writes `Scalarverse_Proof_Structure.json`
@@ -439,6 +473,7 @@ src/radv.js             deployment vector + fail-safe hierarchy narrative
 src/fip.js              portability protocol: seams, validation, falsification
 src/fip-crypto.js       reference FIP context (the shipped crypto profile)
 src/err.js              epistemic risk register: limitations, controls, residuals
+src/dcl.js              deployment readiness gate: 12 checks, fails closed
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -467,6 +502,8 @@ docs/EDFP.md            T_Eco transform, permutation-anchored RWD, AHC loop
 docs/RADV.md            vector normalization, weight ceilings, failure modes
 docs/FIP.md             seam table, instantiation template, falsification suite
 docs/ERR.md             the 14-entry risk register and its schema
+docs/INTEGRATION_MANIFESTO.md  the CRO-facing case for adoption
+docs/DCL.md             handover gate, artifacts, and refusal semantics
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
 docs/DEFENSIVE_HARDENING.md  weak-key risk classes + mitigations

@@ -255,7 +255,7 @@ function applyVimOverlay(on) {
 }
 
 // --- generation (worker) -------------------------------------------------
-async function generate(total) {
+async function generate(total, seed = null) {
   requestedTotal = total;
   const n = Number(total > BigInt(MAX_RENDER) ? BigInt(MAX_RENDER) : total);
   ui.setGenerationProgress(0, n);
@@ -264,7 +264,14 @@ async function generate(total) {
   const t0 = performance.now();
   let res;
   try {
-    res = await callWorker({ type: 'generate', n, bits }, (done, tot) => ui.setGenerationProgress(done, tot));
+    // `seed` makes the universe reproducible for DCL item D01 and for any
+    // result that must be re-derivable; null keeps the live crypto RNG.
+    // `seed` makes the universe reproducible for DCL item D01 and for any
+    // result that must be re-derived; without one the live crypto RNG is used.
+    // globalThis.__vsSeed lets a harness pin the population.
+    const effectiveSeed = seed !== null && seed !== undefined ? seed
+      : (globalThis.__vsSeed !== undefined ? globalThis.__vsSeed : null);
+    res = await callWorker({ type: 'generate', n, bits, seed: effectiveSeed }, (done, tot) => ui.setGenerationProgress(done, tot));
   } catch (err) {
     ui.setGenerationProgress(0, 0);
     ui.toast('Generation failed: ' + (err && err.message || err));
@@ -473,7 +480,7 @@ const controls = new OrbitControls(camera, canvas, {
 });
 
 const ui = initUI({
-  onGenerate: (total) => generate(total),
+  onGenerate: (total, seed) => generate(total, seed),
   onPick: () => {
     if (visible > 0) selectIndex(Math.floor(Math.random() * visible));
     else ui.toast('Generate a universe first');
