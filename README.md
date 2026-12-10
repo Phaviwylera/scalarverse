@@ -469,6 +469,63 @@ by paraphrase. It ends on the limit of its authority:
 The asset is not that we had these principles. It is that the repository fails
 if we stop having them.
 
+## Institutionalising it — the CAH endpoint and the operator lexicon
+
+Two artefacts turn the discipline into something an institution can hold.
+
+**The Compliance and Auditing Hook** ([`docs/CAH.md`](docs/CAH.md)) is a real
+HTTP endpoint at which an investor, auditor or regulator verifies the system's
+integrity without reading any mathematics:
+
+```
+POST /audit  { querySet: { scope }, driftTolerance, baseline }
+        →    T_score = min( Audit(ERR), Consistency(MVN), ProcessState(codebase) )
+```
+
+**T_score is a conjunction, not an average.** A perfect liability ledger on an
+ungated deployment is a well-documented liability, not a trustworthy system; an
+average would report 0.67 and call it a pass. The minimum is what makes the
+number safe to read without understanding it. Bands: `TRUSTED` ≥ 0.95,
+`DEGRADED` ≥ 0.34, `REFUSE` below that, `DRIFT_EXCEEDED` when the fall from the
+caller's own baseline exceeds tolerance, `REJECTED` for a malformed query.
+
+Drift is measured against **the caller's recorded baseline**, not against
+perfection — a deployment that always scored 0.80 has not drifted. An
+improvement is explicitly *not* treated as evidence of correctness.
+
+The response carries a `verify` block with every component value and a
+`recompute` string (`min(1, 1, 0.5) = 0.5`), so a third party with a calculator
+can confirm the score was **derived and not asserted**. Unknown request fields
+are refused rather than ignored, because a dropped constraint looks satisfied.
+
+```
+$ node src/cah-server.js
+CAH DEGRADED · T=0.500 · weakest ProcessState(codebase)
+  Audit(ERR)             1.0000   register of 14: 3 critical, 0 stale citations
+  Consistency(MVN)       1.0000   all 5 covenant checks pass
+  ProcessState(codebase) 0.5000   6/12 deployment checks clear · NO-GO
+```
+
+That reading is the hook telling the truth: the register and the covenant audit
+clean, and nobody has signed for the deployment yet.
+
+**The Human Interface Specification** ([`docs/HIS.md`](docs/HIS.md)) is a
+**closed** lexicon — four terms, a mandatory reading order, and forbidden
+synonyms. Every synonym reintroduces the ambiguity the term was coined to
+remove:
+
+| Term | One line | Replaces |
+|---|---|---|
+| **Triage Speed** | how fast it points you somewhere worth looking, and how far short of "found" that falls | "signal strength" |
+| **Authority Gap** | the distance between what was measured and what you may do about it | "confidence", "accuracy" |
+| **Capped Virtue** | a strong result the system refuses to headline, because a disqualifier outranks it | "guaranteed" |
+| **Zero-Sum Signal** | real as information, neutral as economics — so not a finding about value | "opportunity" |
+
+Each term names the misreading it prevents, is bound to the mechanism that
+produces it, and is asserted in the tests against the caps the code actually
+applies — a glossary whose terms have stopped describing the code is worse than
+no glossary, because operators keep using the words with confidence.
+
 ## Handover — the two documents that ship
 
 **[Integration Manifesto](docs/INTEGRATION_MANIFESTO.md)** — the case for the
@@ -650,6 +707,9 @@ src/tsf.js              target scalar function + Bayesian credible interval
 src/dsm.js              scale validation + S_conf + geometric source merge
 src/vpc.js              percentile range conversion + ERR-derived discount
 src/mc.js               covenant + narrative, verified against the code
+src/cah.js              compliance hook: T_score as a conjunction + drift
+src/cah-server.js       the /audit HTTP endpoint (/schema, /health)
+src/his.js              the closed lexicon + its own drift test
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -685,12 +745,15 @@ docs/COVENANT.md        the operating philosophy, enforced by test
 docs/DCL.md             handover gate, artifacts, and refusal semantics
 docs/TSF.md             magnitude index, Monte Carlo loop, volatility gate Ψ
 docs/COVENANT.md        twelve articles, three reconciled mandates, the narrative
+docs/CAH.md             the external verification contract and its trust rule
+docs/HIS.md             the mandatory four-term operator lexicon
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
 docs/DEFENSIVE_HARDENING.md  weak-key risk classes + mitigations
 tests/run.mjs           test suite + benchmark
 tests/smoke.mjs         DOM smoke test (real main.js + in-process worker)
+tests/cah-endpoint.mjs  boots the real CAH server and drives the HTTP contract
 tests/stubs/            smoke-test DOM/THREE stubs + module hooks
 ```
 

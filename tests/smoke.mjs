@@ -349,6 +349,23 @@ $('probeList').dispatch('click', {
 await waitFor(() => $('selected').innerHTML.includes('offline signing unavailable'), 20000, 'probe star inspector');
 assert($('starTitle').textContent.includes('Probe star'), 'probe star announced');
 
+// 11e) out-of-order derivations must not overwrite the inspector
+// describeStar() was racy: with a lookup, a probe click and a pick all able to
+// start derivations, the LAST RESPONSE to arrive won rather than the LAST one
+// requested — so clicking a probe could show the previously selected star.
+// The slowest worker call is the one made against the largest population; here
+// two derivations are started back to back and the inspector must settle on the
+// SECOND one regardless of which worker reply lands first.
+$('pick').onclick();
+const probeScalar = $('probeList').innerHTML.match(/data-scalar="(0x[0-9a-f]+)"/)[1];
+$('probeList').dispatch('click', {
+  target: { closest: (sel) => (sel === '[data-scalar]' ? { dataset: { scalar: probeScalar } } : null) },
+});
+await waitFor(() => $('starTitle').textContent.includes('Probe star'), 20000, 'late probe selection wins');
+await sleep(600); // give any stale derivation time to land and try to overwrite
+assert($('starTitle').textContent.includes('Probe star'),
+  'a stale derivation cannot overwrite the newer selection: ' + $('starTitle').textContent);
+
 // 12b) external data fusion + hypothesis chain
 console.log('\n== DOM smoke: EDFP + AHC');
 $('edfpTv').value = '2.5';

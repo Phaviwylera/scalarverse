@@ -28,7 +28,7 @@ import { fuseLocality, realWorldDeviation, runAHC, EDFP_OBSERVATION_SCHEMA_ID } 
 import { deploymentBrief } from './radv.js';
 import { referenceProfile, buildTemplate, instantiate, validateProfile, genericityReport, FIP_SEAMS, FALSIFICATION_CHECKS } from './fip.js';
 import { buildCryptoContext } from './fip-crypto.js';
-import { summarizeRegister, verifyRegister, ERR_SCHEMA_ID } from './err.js';
+import { summarizeRegister, verifyRegister, ERR_SCHEMA_ID, ERR_ENTRIES } from './err.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { runReadiness, auditTemplate, shadowTemplate, DCL_SCHEMA_ID, DCL_PHASES } from './dcl.js';
 import { createHash } from 'node:crypto';
@@ -36,6 +36,8 @@ import { estimateTargetScalar, TSF_SCHEMA_ID, TSF_DEFAULTS } from './tsf.js';
 import { combineScales, SCALE_METHODS, SCALE_METHOD_IDS, DSM_DEFAULTS } from './dsm.js';
 import { convertToRange, exposureFromRegister, VPC_SCHEMA_ID } from './vpc.js';
 import { covenant, verifyCovenant, MVN, MC_ARTICLES, MC_TENSIONS, MC_SCHEMA_ID } from './mc.js';
+import { audit, cahSummary, CAH_SCHEMA_ID, CAH_DEFAULTS } from './cah.js';
+import { hisBrief, HIS_TERMS, defineTerm, verifyLexicon, HIS_SCHEMA_ID } from './his.js';
 import { readFileSync as readJsonFile } from 'node:fs';
 
 const argv = process.argv.slice(2);
@@ -549,6 +551,67 @@ if (flag('mc') || flag('mvn')) {
     console.log('\n  ' + c.standing);
     const errs = verifyCovenant({ exists: (f) => existsSync(f) });
     console.log('  ' + (errs.length ? errs.join('\n  ') : 'covenant check: every article is enforced and every citation resolves'));
+  }
+}
+
+if (flag('cah')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[CAH] Compliance and Auditing Hook');
+  const v = (k) => arg(k, undefined);
+  const res = audit({
+    querySet: { scope: v('scope') || 'all' },
+    driftTolerance: v('drift-tolerance') ? Number(v('drift-tolerance')) : undefined,
+    baseline: v('baseline') ? { tScore: Number(v('baseline')) } : null,
+    exists: (p) => existsSync(p),
+  });
+  console.log('  ' + cahSummary(res));
+  if (res.tScore === null) {
+    for (const e of res.errors) console.log('  ! ' + e);
+  } else {
+    for (const key of ['audit', 'consistency', 'process']) {
+      const c = res.components[key];
+      console.log(`\n  ${c.component.padEnd(22)} ${c.score.toFixed(4)}`);
+      console.log('    ' + c.detail);
+    }
+    console.log('\n  rule      ' + res.verify.rule);
+    console.log('  recompute ' + res.verify.recompute);
+    if (res.drift) console.log('  drift     ' + res.drift.reading);
+    console.log('\n  What this is not:');
+    for (const d of res.doesNotMean) console.log('    · ' + d);
+  }
+}
+
+if (flag('his')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[HIS] Human Interface Specification — the mandatory lexicon');
+  const want = arg('term', undefined);
+  if (want) {
+    const d = defineTerm(want);
+    if (!d.ok) {
+      console.log('  ' + d.error);
+    } else {
+      const t = d.term;
+      console.log(`\n  ${t.id}  ${t.term}`);
+      console.log('  ' + t.oneLine);
+      console.log(`\n  definition  ${t.definition}`);
+      console.log(`  why         ${t.whyItMatters}`);
+      console.log(`  misread     ${t.naiveReading}`);
+      console.log(`  read it as  ${t.correctReading}`);
+      console.log(`  bounds      ${t.bounds}`);
+      console.log(`  use         ${t.use}`);
+      console.log(`  mechanism   ${t.mechanism}`);
+    }
+  } else {
+    const b = hisBrief();
+    for (const t of b.terms) {
+      console.log(`\n  ${t.id}  ${t.term}`);
+      console.log('        ' + t.oneLine);
+    }
+    console.log('\n  Do not substitute:');
+    for (const s of b.substitutes) console.log(`    "${s.avoid}" → ${s.useInstead}`);
+    console.log('\n  ' + b.standing);
+    const errs = verifyLexicon({ entries: ERR_ENTRIES });
+    console.log('  lexicon check: ' + (errs.length ? errs.join('; ') : 'every term is bound to a mechanism and a covenant article'));
   }
 }
 

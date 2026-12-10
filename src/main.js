@@ -309,7 +309,16 @@ function placeMarker(x, y, z) {
   marker.visible = true;
 }
 
+// Every describeStar() bumps this. A slower in-flight derivation that resolves
+// after a newer one has begun must not overwrite the inspector: with a wallet
+// lookup, a probe click and a pick all able to start derivations, the LAST
+// response to arrive was winning rather than the LAST one requested. That read
+// as "clicking a probe sometimes shows the wrong star".
+let deriveSeq = 0;
+
 async function describeStar(title, scalar, index, fly = false) {
+  const seq = ++deriveSeq;
+  const stale = () => seq !== deriveSeq;
   ui.showStarLoading(title);
   pendingIndex = (index === undefined) ? null : index;
   // what the keyboard stepper continues from
@@ -319,9 +328,11 @@ async function describeStar(title, scalar, index, fly = false) {
   try {
     res = await callWorker({ type: 'deriveOne', scalarHex: '0x' + scalar.toString(16), bits });
   } catch (err) {
+    if (stale()) return;   // a newer selection owns the inspector
     ui.showStarError(title, err);
     throw err;
   }
+  if (stale()) return;     // a newer selection started while we were deriving
   pendingWallet = { txt: res.txt, filename: res.filename };
   placeMarker(res.point.x, res.point.y, res.point.z);
   if (fly) controls.flyTo(new THREE.Vector3(res.point.x, res.point.y, res.point.z), 1.15);
@@ -332,12 +343,14 @@ async function describeStar(title, scalar, index, fly = false) {
       vim = { score: d.score, percentile: d.percentile, components: d.components };
     } catch (_) { /* VIM detail is optional */ }
   }
+  if (stale()) return;
   if (index !== undefined && omegaCache) {
     try {
       const d = await callWorker({ type: 'omegaDetail', index });
       omega = { omega: d.omega, percentile: d.percentile, components: d.components };
     } catch (_) { /* Ω detail is optional */ }
   }
+  if (stale()) return;     // the awaits above can outlive this selection
   ui.showStar({ title, record: res.record, point: res.point, downloadName: res.filename, vim, omega, canSign: pendingIndex !== null });
   ui.setLatency(performance.now() - t0);
 }
