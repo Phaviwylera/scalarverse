@@ -14,13 +14,24 @@ import { randomScalars, fillRange } from './population.js';
 import { deriveWallet } from './derivation.js';
 import { buildWalletTxt, buildDumpJson, buildReadinessManifest, walletFilename } from './export.js';
 import { computeVim, VIM_DEFAULTS } from './metrics.js';
-import { signEip1559, signP2pkh } from './txsign.js';
-import { isWithinKeyRange } from './secp256k1.js';
+import { signEip1559, signP2pkh, base58checkDecode } from './txsign.js';
+import { isWithinKeyRange, publicKeyPoint, getPublicKey } from './secp256k1.js';
+import {
+  sha256, keccak_256, ripemd160, toHex, fromHex, concatBytes, scalarToBytes32,
+} from './hashes.js';
 
 let model = defaultModel(); // mutable: overwritten by live-sync models
 
 // owned state for re-projection under live population models
-let state = { words: null, wordCount: 8, n: 0, bits: 256, vim: null };
+// addrIndex: address → sample index map, populated for free by deriveBatch
+// exports; covered = contiguous prefix [0, covered) that the map holds.
+let state = { words: null, wordCount: 8, n: 0, bits: 256, vim: null, addrIndex: { map: new Map(), covered: 0 } };
+
+function cacheAddr(index, rec) {
+  if (!state.addrIndex) state.addrIndex = { map: new Map(), covered: 0 };
+  state.addrIndex.map.set('ethereum:' + rec.public_ethereum_address.toLowerCase(), index);
+  state.addrIndex.map.set('bitcoin:' + rec.bitcoin_address, index);
+}
 
 /** Per-point model terms → VIM over the simulated population. */
 function computeVimState(arrays, scalars, bits, model, k = VIM_DEFAULTS.k, weights = VIM_DEFAULTS.weights) {
@@ -68,7 +79,7 @@ export function handleMessage(msg, post) {
         let d = scalars[i];
         for (let k = wordCount - 1; k >= 0; k--) { words[i * wordCount + k] = Number(d & 0xffffffffn); d >>= 32n; }
       }
-      state = { words, wordCount, n, bits, arrays, vim: null };
+      state = { words, wordCount, n, bits, arrays, vim: null, addrIndex: { map: new Map(), covered: 0 } };
       const vim = computeVimState(arrays, scalars, bits, model);
       state.vim = vim;
       post({
@@ -102,7 +113,8 @@ export function handleMessage(msg, post) {
         phases: new Float32Array(n),
       };
       fillRange(arrays, scalars, 0, n, bits, model);
-      state = { words, wordCount: wc, n, bits, arrays, vim: null };
+      const prevAddr = state.addrIndex; // addresses are model-independent — cache stays valid
+      state = { words, wordCount: wc, n, bits, arrays, vim: null, addrIndex: prevAddr || { map: new Map(), covered: 0 } };
       const vim = computeVimState(arrays, scalars, bits, model);
       state.vim = vim;
       post({
@@ -147,7 +159,11 @@ export function handleMessage(msg, post) {
         const rec = deriveWallet(scalar);
         const p = pointFromScalar(scalar, bits, model);
         records.push({ index: i, ...rec, ...p });
+        cacheAddr(i, rec);
         if ((i - from) % 2000 === 0) post({ type: 'progress', id, done: i - from, total });
+      }
+      if (state.addrIndex && from <= state.addrIndex.covered) {
+        state.addrIndex.covered = Math.max(state.addrIndex.covered, to);
       }
       post({ type: 'progress', id, done: total, total });
       const meta = {
@@ -242,6 +258,54 @@ export function handleMessage(msg, post) {
         broadcast: 'not attempted — broadcast the raw transaction yourself',
         ...signed,
       });
+      return;
+    }
+
+    if (msg.type === 'findAddress') {
+      // PROVENANCE-GATED LOOKUP: finds the star of a wallet THIS session
+      // generated (sample-scoped). Never derives or returns anything for
+      // addresses outside the sample — a miss is reported as a plain miss.
+      if (!state.words || !state.n) throw new Error('findAddress: no generated population — generate a universe first');
+      const kind = msg.kind === 'bitcoin' ? 'bitcoin' : 'ethereum';
+      const target = String(msg.address || '').trim();
+      let targetBytes;
+      let cacheKey;
+      if (kind === 'ethereum') {
+        if (!/^0x[0-9a-fA-F]{40}$/.test(target)) throw new Error('findAddress: invalid Ethereum address');
+        targetBytes = fromHex(target);
+        cacheKey = 'ethereum:' + target.toLowerCase();
+      } else {
+        if (!/^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$/.test(target)) throw new Error('findAddress: invalid Bitcoin address');
+        targetBytes = base58checkDecode(target).slice(1);
+        cacheKey = 'bitcoin:' + target;
+      }
+      const total = state.n;
+      const cache = state.addrIndex || { map: new Map(), covered: 0 };
+      if (cache.map.has(cacheKey)) {
+        post({ type: 'result', id, found: true, index: cache.map.get(cacheKey), cached: true });
+        return;
+      }
+      const start = Math.min(cache.covered, total);
+      for (let i = start; i < total; i++) {
+        if (i > start && (i & 1023) === 0) post({ type: 'progress', id, done: i - start, total: total - start });
+        const scalar = scalarFromWords(state.words, i * state.wordCount, state.wordCount);
+        if (!isWithinKeyRange(scalar)) continue;
+        const pubPoint = publicKeyPoint(scalar);
+        if (kind === 'ethereum') {
+          const h = keccak_256(concatBytes(scalarToBytes32(pubPoint.x), scalarToBytes32(pubPoint.y)));
+          if (toHex(h.slice(12)) === toHex(targetBytes)) {
+            post({ type: 'result', id, found: true, index: i });
+            return;
+          }
+        } else {
+          const h160 = ripemd160(sha256(getPublicKey(scalar, true)));
+          if (toHex(h160) === toHex(targetBytes)) {
+            post({ type: 'result', id, found: true, index: i });
+            return;
+          }
+        }
+      }
+      post({ type: 'result', id, found: false, scanned: total - start, covered: start });
       return;
     }
 

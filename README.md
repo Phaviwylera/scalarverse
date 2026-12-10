@@ -80,6 +80,13 @@ the worker from the sample index (provenance gate), so the module cannot
 sign for keys obtained elsewhere. Full spec and limits:
 [`docs/TRANSACTION_SIGNING.md`](docs/TRANSACTION_SIGNING.md).
 
+**Wallet lookup (generated sample)** — paste an Ethereum or Bitcoin address
+to find whether it belongs to a wallet *this session generated*: the camera
+flies to its star with full metadata (self-custody recovery). Any other
+address returns a plain "not part of this simulation" — no key material is
+ever derived for keys this system did not create. Scans run in the engine
+worker with progress; bulk exports warm an address cache for instant hits.
+
 ## Performance
 
 Population generation, wallet derivation, and export-file building all run

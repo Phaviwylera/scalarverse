@@ -193,5 +193,17 @@ assert($('signOut').innerHTML.includes('session-sample'), 'signed tx tagged with
 assert($('signOut').innerHTML.includes('0x02'), 'raw EIP-1559 transaction produced');
 assert($('signBtn').disabled === false, 'sign button re-enabled');
 
+// 11) wallet lookup (session-sample scoped)
+console.log('\n== DOM smoke: wallet lookup');
+const addrMatch = $('selected').innerHTML.split('Public Ethereum address')[1].match(/0x[0-9a-fA-F]{40}/);
+assert(addrMatch && addrMatch[0], 'captured selected star ETH address');
+$('lookupAddr').value = addrMatch[0];
+await $('lookupBtn').onclick();
+assert($('lookupResult').innerHTML.includes('matched star'), 'lookup finds the generated star');
+$('lookupAddr').value = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf';
+await $('lookupBtn').onclick();
+assert($('lookupResult').innerHTML.includes('Not part of this simulation'), 'foreign address → plain miss, no key material');
+assert($('lookupBtn').disabled === false, 'lookup button re-enabled');
+
 console.log('\n' + (fail === 0 ? 'SMOKE TEST PASSED' : fail + ' SMOKE FAILURES'));
 process.exit(fail === 0 ? 0 : 1);

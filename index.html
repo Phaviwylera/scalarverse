@@ -67,6 +67,12 @@
   <button id="vimRecompute" class="btn" style="width:100%;margin-top:9px">Recompute VIM</button>
   <p class="sub">VIM = weighted geometric mean of k-nearest-neighbour density, aggregate-conditioned velocity, and luminosity differential — computed over the simulated population only (see docs/METRICS.md). Click a signature to inspect its star.</p>
   <div class="divider"></div>
+  <div class="eyebrow">Wallet lookup · generated sample</div>
+  <p class="sub" style="margin-top:6px">Paste an Ethereum (0x…) or Bitcoin (1…) address to find whether it belongs to a wallet <b>this session generated</b> — camera flies to its star with full metadata. Other addresses return a plain "not part of this simulation": no key material is ever derived for keys this system did not create.</p>
+  <input id="lookupAddr" class="input" style="margin-top:8px" type="text" autocomplete="off" spellcheck="false" placeholder="0x… or 1… address to find">
+  <button id="lookupBtn" class="btn primary" style="width:100%;margin-top:8px">Find my wallet</button>
+  <div class="sub" id="lookupResult" style="margin-top:7px"></div>
+  <div class="divider"></div>
   <div class="eyebrow">Data export</div>
   <label class="control-label" for="exportScope"><span>Dump scope</span><span>BlockchainData_Dump.json</span></label>
   <select id="exportScope" class="select"><option value="visible">Visible Star Points</option><option value="sample">Full sample (may take minutes)</option></select>
