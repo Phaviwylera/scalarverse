@@ -249,13 +249,14 @@ function placeMarker(x, y, z) {
   marker.visible = true;
 }
 
-async function describeStar(title, scalar, index) {
+async function describeStar(title, scalar, index, fly = false) {
   ui.showStarLoading(title);
   pendingIndex = (index === undefined) ? null : index;
   const t0 = performance.now();
   const res = await callWorker({ type: 'deriveOne', scalarHex: '0x' + scalar.toString(16), bits });
   pendingWallet = { txt: res.txt, filename: res.filename };
   placeMarker(res.point.x, res.point.y, res.point.z);
+  if (fly) controls.flyTo(new THREE.Vector3(res.point.x, res.point.y, res.point.z), 1.15);
   let vim = null;
   if (index !== undefined && vimCache) {
     try {
@@ -267,9 +268,9 @@ async function describeStar(title, scalar, index) {
   ui.setLatency(performance.now() - t0);
 }
 
-function selectIndex(i) {
+function selectIndex(i, fly = false) {
   if (i < 0 || i >= sampled) return;
-  describeStar('Star #' + formatGrouped(BigInt(i + 1)), scalarAt(i), i);
+  describeStar('Star #' + formatGrouped(BigInt(i + 1)), scalarAt(i), i, fly);
 }
 
 function pickAt(cx, cy) {
@@ -437,6 +438,28 @@ const ui = initUI({
     }
     const res = await callWorker({ type: 'signTransfer', index: pendingIndex, ...form });
     ui.toast('Transaction signed offline — broadcast it yourself');
+    return res;
+  },
+  onLookupAddress: async (address) => {
+    const a = String(address || '').trim();
+    const isEth = /^0x[0-9a-fA-F]{40}$/.test(a);
+    const isBtc = /^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$/.test(a);
+    if (!isEth && !isBtc) {
+      ui.toast('Enter a valid Ethereum (0x…) or Bitcoin (1…) address');
+      return { invalid: true, found: false };
+    }
+    if (!scalarWords) {
+      ui.toast('Generate a universe first');
+      return { found: false };
+    }
+    const res = await callWorker(
+      { type: 'findAddress', address: a, kind: isEth ? 'ethereum' : 'bitcoin' },
+      (done, total) => ui.setLookupProgress(done, total),
+    );
+    if (res.found) {
+      selectIndex(res.index, true);
+      ui.toast('Matched generated star #' + formatGrouped(BigInt(res.index + 1)));
+    }
     return res;
   },
   onSyncNow: () => syncNow(false),

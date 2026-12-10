@@ -538,6 +538,71 @@ section('signTransfer provenance gate (worker)');
   assert(btc.changeSats === String(50000 - 30000 - 500), 'BTC change arithmetic');
 }
 
+// ------------------------------------- wallet lookup (session sample only)
+section('wallet lookup (provenance-scoped address → star)');
+{
+  const scalarFromWordsTest = (words, i, wc) => {
+    let d = 0n;
+    for (let k = 0; k < wc; k++) d = (d << 32n) | BigInt(words[i * wc + k]);
+    return d;
+  };
+  const posts = [];
+  const post = (m) => posts.push(m);
+  const { handleMessage } = await import('../src/worker-core.js');
+  handleMessage({ type: 'generate', n: 1200, bits: 256, id: 921 }, post);
+  const gen = posts.find((m) => m.id === 921 && m.type === 'result');
+  const idx7 = deriveWallet(scalarFromWordsTest(gen.words, 7, gen.wordCount));
+  const idx3 = deriveWallet(scalarFromWordsTest(gen.words, 3, gen.wordCount));
+  posts.length = 0;
+
+  // ETH: lowercase + checksummed forms both match, correct index returned
+  handleMessage({ type: 'findAddress', kind: 'ethereum', address: idx7.public_ethereum_address.toLowerCase(), id: 922 }, post);
+  assert(posts[0].found === true && posts[0].index === 7, 'ETH lookup (lowercase) → index 7');
+  posts.length = 0;
+  handleMessage({ type: 'findAddress', kind: 'ethereum', address: idx7.public_ethereum_address, id: 923 }, post);
+  assert(posts[0].found === true && posts[0].index === 7, 'ETH lookup (checksummed) → index 7');
+  posts.length = 0;
+
+  // BTC lookup
+  handleMessage({ type: 'findAddress', kind: 'bitcoin', address: idx3.bitcoin_address, id: 924 }, post);
+  assert(posts[0].found === true && posts[0].index === 3, 'BTC lookup → index 3');
+  posts.length = 0;
+
+  // foreign addresses: plain miss, no key material in the response
+  // (a full miss-scan emits progress messages first — select the result)
+  const resultOf = (posts) => posts.filter((m) => m.type === 'result').pop();
+  handleMessage({ type: 'findAddress', kind: 'ethereum', address: '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf', id: 925 }, post);
+  assert(resultOf(posts).found === false && !('index' in resultOf(posts)), 'foreign ETH address → plain miss');
+  posts.length = 0;
+  handleMessage({ type: 'findAddress', kind: 'bitcoin', address: '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH', id: 926 }, post);
+  assert(resultOf(posts).found === false && !('index' in resultOf(posts)), 'foreign BTC address → plain miss');
+  posts.length = 0;
+
+  // invalid input rejected
+  handleMessage({ type: 'findAddress', kind: 'ethereum', address: '0x123', id: 927 }, post);
+  assert(posts[0].type === 'error', 'invalid address rejected');
+
+  // scan progress reported on a full miss
+  posts.length = 0;
+  handleMessage({ type: 'findAddress', kind: 'ethereum', address: '0x000000000000000000000000000000000000dEaD', id: 928 }, post);
+  assert(posts.some((m) => m.type === 'progress'), 'scan reports progress');
+  assert(posts[posts.length - 1].found === false, 'miss after full scan');
+
+  // deriveBatch export populates the lookup cache → subsequent lookups hit it
+  posts.length = 0;
+  handleMessage({
+    type: 'deriveBatch', words: gen.words, wordCount: gen.wordCount, bits: 256,
+    from: 0, to: 50, scope: 'visible', requestedTotal: '1000', sampleCount: 1200, id: 929,
+  }, post);
+  posts.length = 0;
+  const idx20 = deriveWallet(scalarFromWordsTest(gen.words, 20, gen.wordCount));
+  handleMessage({ type: 'findAddress', kind: 'ethereum', address: idx20.public_ethereum_address, id: 930 }, post);
+  assert(posts[0].found === true && posts[0].index === 20 && posts[0].cached === true, 'post-export lookup served from cache');
+  posts.length = 0;
+  handleMessage({ type: 'findAddress', kind: 'ethereum', address: idx7.public_ethereum_address, id: 931 }, post);
+  assert(posts[0].found === true && posts[0].index === 7 && posts[0].cached === true, 'cache hit spans exported range');
+}
+
 // ---------------------------------------------------------------- benchmark
 section('derivation benchmark');
 const benchN = 2000;
