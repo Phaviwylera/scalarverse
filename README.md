@@ -56,6 +56,22 @@ aggregates only — **no per-wallet balance queries, no key material**.
 Endpoint URL stays in browser localStorage (own key, proxy recommended for
 production). Strategy + mapping tables: [`docs/LIVE_SYNC.md`](docs/LIVE_SYNC.md).
 
+## Anomaly metrics (VIM) & defensive audit
+
+The **Vector Imbalance Metric** scores every simulated star on three axes —
+k-nearest-neighbour density in the projection, aggregate-conditioned
+velocity, and luminosity differential — combined as a weighted geometric
+mean. An overlay recolors the field by score percentile, the anomaly panel
+ranks the top signatures, and gates sit at p99.9 / p99.99. Full formulation:
+[`docs/METRICS.md`](docs/METRICS.md). Everything is computed over the
+simulation (aggregates only — the live-sync boundary holds).
+
+**Readiness manifests** bundle the wallets *this system generated* with
+identity records and **unsigned, placeholder-only** transfer skeletons
+(`scalarverse.readiness-manifest/1`). The **defensive key audit** checks
+your own scalars/phrases for known weak-key patterns (puzzle ranges,
+patterned entropy, brain-wallet derivations) entirely in-browser.
+
 ## Performance
 
 Population generation, wallet derivation, and export-file building all run
@@ -97,13 +113,16 @@ src/population.js       mock wallet sampling, geometry fill
 src/secp256k1.js        scalar → public key (Jacobian, Solinas reduction)
 src/derivation.js       wallet records: ETH EIP-55 + BTC P2PKH
 src/hashes.js           sha256 / keccak256 / ripemd160 wrappers
-src/export.js           Wallet_[hash].txt + BlockchainData_Dump.json
+src/export.js           Wallet_[hash].txt + BlockchainData_Dump.json + readiness manifest
+src/metrics.js          VIM: kNN density, velocity, luminosity differential
+src/audit.js            defensive weak-key audit (local-only)
 src/adapter.js          aggregate-stats adapter seam (fallback policy)
 src/sync/collectors.js  ETH/BTC RPC + fixture collectors (aggregate only)
 src/sync/normalize.js   observation → aggregate-stats/1 (calibrated)
 src/sync/listener.js    synchronization listener (schedule/dedupe/backoff)
-src/worker.js           off-thread generation, derivation, exports,
-                        live-model re-projection (dynamic re-weighting)
+src/worker-core.js      engine message handlers (transport-free)
+src/worker.js           thin module-worker entry (generate, derive, VIM,
+                        exports, live-model re-projection)
 src/field.js            nebula, quantum foam, curve lattice
 src/controls.js         orbit / fly camera
 src/ui.js               panels, inspector, export controls
@@ -112,6 +131,7 @@ vendor/three.*          Three.js r187 (MIT)
 vendor/noble/hashes/*   @noble/hashes 2.5.0 (MIT) — audited primitives
 docs/DATA_SCHEMA.md     export schema (normative)
 docs/AGGREGATE_STATS_ADAPTER.md  adapter interface (normative)
+docs/METRICS.md         VIM formulation, scan protocol, manifest schema
 tests/run.mjs           test suite + benchmark
 tests/smoke.mjs         DOM smoke test (real main.js + in-process worker)
 tests/stubs/            smoke-test DOM/THREE stubs + module hooks
@@ -126,8 +146,11 @@ node --import ./tests/stubs/register.mjs tests/smoke.mjs
 
 `tests/run.mjs` covers published hash/derivation vectors (ETH keys 1–3,
 BTC keys 1–2), keyspace determinism and distribution, export formats,
-adapter mapping and error fallback, the worker protocol, the live-sync
-pipeline (mock fetch — no network), and a derivation-throughput benchmark.
+adapter mapping and error fallback, the worker protocol (generation,
+derivation, VIM, readiness payloads), the live-sync pipeline (mock fetch —
+no network), VIM metric math (grid k-NN, ranks, geometric mean), the
+readiness-manifest schema, the defensive key audit (published keccak/sha
+phrase vectors), and a derivation-throughput benchmark.
 
 `tests/smoke.mjs` boots the real `src/main.js` against a stub DOM/THREE and
 an in-process worker, then drives the full user flow — load, **Generate

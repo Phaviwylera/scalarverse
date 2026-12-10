@@ -16,6 +16,9 @@
   .panel{position:fixed;z-index:2;top:94px;left:26px;width:284px;padding:17px;border:1px solid var(--line);border-radius:16px;background:var(--panel);backdrop-filter:blur(18px);box-shadow:0 16px 50px #0007;max-height:calc(100vh - 128px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#28405e transparent}.panel.right{left:auto;right:26px;width:300px}.panel::-webkit-scrollbar{width:6px}.panel::-webkit-scrollbar-thumb{background:#28405e;border-radius:3px}.panel::-webkit-scrollbar-track{background:transparent}.eyebrow{font-size:10px;text-transform:uppercase;letter-spacing:.18em;color:#7fa4cb}.panel h2{font-size:17px;margin:8px 0 4px}.sub{font-size:12px;line-height:1.5;color:var(--muted);margin:0}.divider{height:1px;background:var(--line);margin:15px 0}.statrow{display:flex;justify-content:space-between;align-items:center;margin:9px 0;font-size:12px;color:#9cacc8}.statrow strong{font-size:13px;color:#e7f4ff;font-weight:620}.statrow .accent{color:var(--cyan)}
   .control-label{display:flex;justify-content:space-between;color:#a9bad3;font-size:11px;margin:12px 0 8px}.input,.select{width:100%;border:1px solid #28405e;background:#081326;color:#eaf6ff;border-radius:9px;padding:10px;font:12px ui-monospace,SFMono-Regular,Consolas,monospace;outline:none}.input:focus,.select:focus{border-color:#61dfff}.buttonrow{display:flex;gap:8px;margin-top:12px}.btn{font-size:11px;padding:9px 11px;flex:1}.btn.primary{background:linear-gradient(110deg,#12538c,#234da3);border-color:#67dfff66;color:#fff}.btn:disabled{opacity:.55;cursor:wait}
   .toggle{display:flex;gap:9px;align-items:center;font-size:11px;color:#a9bad3;margin:9px 0}.toggle input{accent-color:#48d4ff}.toggle-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
+  .sigrow{display:flex;gap:8px;align-items:center;font-size:10px;color:#a9bad3;padding:4px 6px;border-radius:7px;cursor:pointer}.sigrow:hover{background:#12253e;color:#dff2ff}.sigrank{color:#48d4ff;font-weight:600;width:22px}.sigidx{flex:1;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.sigscore{color:#ffd58a;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+  .vimbar{display:flex;align-items:center;gap:8px;font-size:9px;color:#8fa4c2;margin-top:5px}.vimbar span{width:58px}.bar{flex:1;height:4px;background:#0d2036;border-radius:2px;overflow:hidden}.barfill{height:100%;background:linear-gradient(90deg,#2a6bd4,#48d4ff,#ffd58a);border-radius:2px}
+  .auditrow{font-size:10px;line-height:1.6;color:#a9bad3;margin-top:6px;word-break:break-all}.auditres{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
   .selected{min-height:88px;border-radius:11px;background:#071122;border:1px solid #152b47;padding:12px;margin-top:12px;max-height:34vh;overflow:auto}.selected .hint{color:#8091af;font-size:11px;line-height:1.5}.selected .value{font-size:11px;color:#e6f6ff;word-break:break-all;margin-top:5px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.coord{font-size:10px;color:#8fa4c2;margin-top:7px;line-height:1.5}.copyrow{display:flex;gap:6px;margin-top:9px}.copybtn{border:1px solid #284c6e;background:#0b1e35;color:#aeeaff;border-radius:7px;padding:6px 8px;font-size:10px;cursor:pointer}.copybtn:hover{background:#153255}
   .findrow{display:flex;gap:8px;margin-top:10px}.findrow .input{flex:1}.findrow .btn{flex:0 0 auto}
   .bottom-hint{position:fixed;z-index:2;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 15px;border:1px solid var(--line);border-radius:99px;background:#071021b8;color:#9eafc8;font-size:11px;backdrop-filter:blur(12px);white-space:nowrap}.bottom-hint b{color:#dff8ff;font-weight:600}.toast{position:fixed;z-index:4;left:50%;top:80px;transform:translate(-50%,-8px);opacity:0;pointer-events:none;background:#102542;border:1px solid #65dfff66;padding:10px 14px;border-radius:10px;color:#e8faff;font-size:12px;transition:.2s}.toast.show{opacity:1;transform:translate(-50%,0)}
@@ -53,13 +56,22 @@
     <label class="toggle"><input type="checkbox" id="foamToggle" checked> Quantum foam</label>
     <label class="toggle"><input type="checkbox" id="latticeToggle" checked> Curve lattice</label>
     <label class="toggle"><input type="checkbox" id="twinkleToggle" checked> Stellar twinkle</label>
+    <label class="toggle"><input type="checkbox" id="vimToggle"> VIM overlay</label>
   </div>
+  <div class="divider"></div>
+  <div class="eyebrow">Anomaly signatures · VIM</div>
+  <div class="statrow"><span>Anomaly gate</span><strong class="accent" id="vimGate">—</strong></div>
+  <div class="sigrow" style="cursor:default;color:#7287a3"><span class="sigrank">#</span><span class="sigidx">star index</span><span class="sigscore">VIM score</span></div>
+  <div id="sigList"><div class="hint" style="margin:0">Generate a universe to rank anomaly signatures.</div></div>
+  <button id="vimRecompute" class="btn" style="width:100%;margin-top:9px">Recompute VIM</button>
+  <p class="sub">VIM = weighted geometric mean of k-nearest-neighbour density, aggregate-conditioned velocity, and luminosity differential — computed over the simulated population only (see docs/METRICS.md). Click a signature to inspect its star.</p>
   <div class="divider"></div>
   <div class="eyebrow">Data export</div>
   <label class="control-label" for="exportScope"><span>Dump scope</span><span>BlockchainData_Dump.json</span></label>
   <select id="exportScope" class="select"><option value="visible">Visible Star Points</option><option value="sample">Full sample (may take minutes)</option></select>
   <button id="exportAll" class="btn primary" style="width:100%;margin-top:10px">Download All Blockchain Details</button>
-  <p class="sub">Derivation runs in a web worker — the render loop stays live. Selected stars export as Wallet_[ScalarHash].txt.</p>
+  <button id="exportReadiness" class="btn" style="width:100%;margin-top:8px">Download Readiness Manifest</button>
+  <p class="sub">Derivation runs in a web worker — the render loop stays live. Selected stars export as Wallet_[ScalarHash].txt. The readiness manifest bundles the wallets <b>this system generated</b> with unsigned, placeholder-only transfer skeletons.</p>
   <div class="divider"></div>
   <div class="eyebrow">Live population sync</div>
   <div class="statrow"><span>Population source</span><strong id="syncStatus" class="accent">mock model</strong></div>
@@ -75,6 +87,12 @@
   <div class="divider"></div>
   <div class="eyebrow">Locate a scalar</div><p class="sub" style="margin-top:6px">Any decimal or 0x-hex scalar in the space resolves to its exact star.</p>
   <div class="findrow"><input id="findInput" class="input" type="text" autocomplete="off" placeholder="e.g. 454166748 or 0x1f…"><button id="findBtn" class="btn primary">Locate</button></div>
+  <div class="divider"></div>
+  <div class="eyebrow">Key audit · defensive</div>
+  <p class="sub" style="margin-top:6px">Audit <b>your own</b> scalar or phrase for known weak-key patterns (puzzle ranges, patterned entropy). Runs entirely in your browser — nothing is transmitted.</p>
+  <textarea id="auditInput" class="input" rows="2" style="width:100%;margin-top:8px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Consolas,monospace" placeholder="0x8f2a… key hex, decimal scalar, or a phrase"></textarea>
+  <div class="buttonrow" style="margin-top:8px"><button id="auditKeyBtn" class="btn">Audit scalar</button><button id="auditPhraseBtn" class="btn">Inspect phrase → keys</button></div>
+  <div class="auditres" id="auditResults"><div class="hint">Findings appear here. Critical = do not use the key. Warn = migrate if it was ever funded.</div></div>
   <div class="disclaimer">Simulation — scalars are randomly generated. Addresses are deterministically derived via standard secp256k1 math (Ethereum EIP-55, Bitcoin P2PKH) and are real-format addresses of NEW random keys. Never fund them. Optional Live Sync queries public RPC endpoints for aggregate block statistics only — no wallet balances, no key material.</div>
 </section>
 <div class="bottom-hint"><b>Drag</b> to orbit &nbsp;·&nbsp; <b>Scroll</b> to zoom &nbsp;·&nbsp; <b>Click</b> a star to inspect &nbsp;·&nbsp; <b>Locate</b> any scalar</div><div class="toast" id="toast">Universe generated</div>

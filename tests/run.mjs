@@ -12,6 +12,12 @@ import { applyAggregates, AGGREGATE_SCHEMA_ID, makeFallbackPayload, validateAggr
 import { EthRpcCollector, BtcRpcCollector, FixtureCollector, rpcCall } from '../src/sync/collectors.js';
 import { normalizeEth, normalizeBtc, payloadFingerprint } from '../src/sync/normalize.js';
 import { createSyncListener } from '../src/sync/listener.js';
+import {
+  kthNeighborDistances, median, percentileRank, quantile,
+  weightedGeometricMean, computeVim, VIM_DEFAULTS,
+} from '../src/metrics.js';
+import { buildReadinessManifest, READINESS_SCHEMA_ID } from '../src/export.js';
+import { auditScalar, derivePhraseKeys, PUZZLE_RANGE } from '../src/audit.js';
 
 let fail = 0, pass = 0;
 const msgs = [];
@@ -255,6 +261,141 @@ const cooldown = createSyncListener({
 await cooldown.syncNow();
 const r4 = await cooldown.syncNow();
 assert(r4.skipped === 'cooldown', 'cadence cooldown enforced');
+
+// ---------------------------------------------------------------- metrics
+section('VIM metrics (kNN, ranks, geometric mean)');
+{
+  // hand-checkable 1-D population embedded in 3-D
+  const pos = new Float32Array([0, 0, 0, 1, 0, 0, 2, 0, 0, 4, 0, 0]);
+  const r1 = kthNeighborDistances(pos, 4, 1);
+  assert(r1[0] === 1 && r1[1] === 1 && r1[2] === 1 && r1[3] === 2, 'k=1 distances (1,1,1,2)');
+  const r2 = kthNeighborDistances(pos, 4, 2);
+  assert(r2[0] === 2 && r2[1] === 1 && r2[2] === 2 && r2[3] === 3, 'k=2 distances (2,1,2,3)');
+  const rBig = kthNeighborDistances(pos, 4, 99);
+  assert(rBig[3] === 4, 'k clamped to n-1 (3rd-NN of x=4 is x=0)');
+  // ring expansion across cell boundaries (grid correctness)
+  const spread = new Float32Array([0, 0, 0, 0.9, 0, 0, 1.8, 0, 0, 3.4, 0, 0]);
+  const rs = kthNeighborDistances(spread, 4, 1);
+  assert(Math.abs(rs[0] - 0.9) < 1e-6 && Math.abs(rs[2] - 0.9) < 1e-6 && Math.abs(rs[3] - 1.6) < 1e-6, 'grid ring expansion exact');
+}
+assert(median(new Float32Array([3, 1, 2])) === 2 && median(new Float32Array([4, 1, 2, 3])) === 2.5, 'median odd/even');
+{
+  const pr = percentileRank(new Float32Array([10, 30, 20]));
+  assert(pr[1] === 1 && Math.abs(pr[0] - 1 / 3) < 1e-6 && Math.abs(pr[2] - 2 / 3) < 1e-6, 'percentileRank order + bounds');
+  assert(quantile(new Float32Array([5, 1, 3, 2, 4]), 0.5) === 3, 'quantile median');
+}
+assert(Math.abs(weightedGeometricMean(0.5, 0.5, 0.5, 1, 1, 1) - 0.5) < 1e-12, 'geometric mean of equals = value');
+assert(weightedGeometricMean(0.9, 0.1, 0.5, 3, 1, 1) > weightedGeometricMean(0.9, 0.1, 0.5, 1, 3, 1), 'weights steer the mean');
+{
+  // deterministic synthetic population
+  const n = 400;
+  const positions = new Float32Array(n * 3);
+  const luminosity = new Float32Array(n);
+  const base = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    positions[i * 3] = ((i * 2654435761) % 1000) / 500 - 1;
+    positions[i * 3 + 1] = ((i * 40503) % 1000) / 500 - 1;
+    positions[i * 3 + 2] = ((i * 69069) % 1000) / 500 - 1;
+    luminosity[i] = (i % 97) / 97;
+    base[i] = 0.5 + (i % 13) / 13;
+  }
+  const vim = computeVim({ positions, luminosity, base, turnover: 1.25, k: VIM_DEFAULTS.k });
+  assert(vim.scores.length === n, 'scores per point');
+  let inRange = true, compOk = true;
+  for (let i = 0; i < n; i++) {
+    if (!(vim.scores[i] > 0 && vim.scores[i] <= 1)) inRange = false;
+    for (const key of ['density', 'velocity', 'luminous']) {
+      const v = vim.components[key][i];
+      if (!(v > 0 && v <= 1)) compOk = false;
+    }
+  }
+  assert(inRange, 'scores in (0,1]');
+  assert(compOk, 'components in (0,1]');
+  const t = vim.thresholds;
+  assert(t.p99 <= t.p999 && t.p999 <= t.p9999, 'thresholds monotone p99 ≤ p99.9 ≤ p99.99');
+  assert(Math.abs(vim.params.turnover - 1.25) < 1e-12, 'turnover recorded');
+  // determinism
+  const again = computeVim({ positions, luminosity, base, turnover: 1.25, k: VIM_DEFAULTS.k });
+  assert(again.scores.every((v, i) => v === vim.scores[i]), 'VIM deterministic');
+}
+
+// ------------------------------------- readiness manifest + defensive audit
+section('readiness manifest (own generated wallets) + key audit');
+{
+  const recs = [deriveWallet(1n), deriveWallet(2n)].map((rec, i) => ({
+    index: i, ...rec,
+    x: 0.1, y: -0.2, z: 0.3, family: 'hub core', wealth: 0.5,
+  }));
+  const json = buildReadinessManifest({ spaceBits: 256, requestedTotal: 1000n, sampleCount: 2, scope: 'visible', records: recs });
+  const man = JSON.parse(json);
+  assert(man.schema === READINESS_SCHEMA_ID, 'manifest schema id');
+  assert(/SIMULATION/.test(man.simulation_notice), 'simulation notice present');
+  assert(man.count === 2 && man.records.length === 2, 'manifest record count');
+  const r0 = man.records[0];
+  assert(r0.identity.private_key_hex.length >= 64 && r0.identity.public_ethereum_address.startsWith('0x'), 'identity block complete');
+  assert(r0.readiness.status === 'ready' && r0.readiness.key_valid === true, 'readiness check');
+  const t = r0.simulated_transfer_template;
+  assert(t.ethereum.signed === false && t.bitcoin.signed === false, 'templates UNSIGNED');
+  assert(/PLACEHOLDER/.test(t.ethereum.to) && /PLACEHOLDER/.test(t.bitcoin.outputs[0].address), 'placeholder recipients only');
+  assert(/Do not broadcast/.test(t.warning), 'broadcast warning present');
+}
+{
+  const a1 = auditScalar('0x1');
+  assert(a1.findings.some((f) => f.code === 'PUZZLE_RANGE' && f.level === 'critical'), 'scalar 1 → puzzle-range critical');
+  const aN = auditScalar(N.toString(10));
+  assert(aN.findings.some((f) => f.code === 'OUT_OF_RANGE'), 'secp256k1 n → out of range');
+  const aPat = auditScalar('0x' + '11'.repeat(32));
+  assert(aPat.findings.some((f) => f.code === 'PATTERNED_NIBBLES'), 'repeated nibbles flagged');
+  const aRep = auditScalar('0x' + 'abcdabcd'.repeat(8));
+  assert(aRep.findings.some((f) => f.code === 'PATTERNED_REPEAT'), 'repeating block flagged');
+  const cleanHex = '0x8f2a55d3c91b7e04a6d8f3c2b5947ed106ac43f8b27d95e6031cabf4829d7e60';
+  const aClean = auditScalar(cleanHex);
+  assert(aClean.entropyClass === 'uniform' && !aClean.findings.some((f) => f.level !== 'info'), 'high-entropy key clean');
+  const aGarbage = auditScalar('not-a-key');
+  assert(aGarbage.findings.some((f) => f.code === 'UNPARSEABLE'), 'garbage input rejected');
+  const ph = derivePhraseKeys('');
+  // published vectors: keccak256("") and sha256("") as private keys
+  assert(ph.keccak256.private_key_hex.replace(/^0x/, '') === 'c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470', 'phrase keccak256("") published vector');
+  assert(ph.sha256.private_key_hex.replace(/^0x/, '') === 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 'phrase sha256("") published vector');
+  assert(ph.warnings.length >= 3 && /brute/i.test(ph.warnings[0]), 'brain-wallet warnings present');
+  assert(ph.keccak256.public_ethereum_address.startsWith('0x') && ph.sha256.bitcoin_address.length > 20, 'phrase keys derive full wallets');
+}
+
+// ------------------------------------------------- worker VIM + readiness
+section('worker protocol (VIM + readiness payload)');
+{
+  const posts = [];
+  const post = (m) => posts.push(m);
+  const { handleMessage } = await import('../src/worker-core.js');
+  handleMessage({ type: 'generate', n: 2000, bits: 256, id: 901 }, post);
+  const gen = posts.find((m) => m.id === 901 && m.type === 'result');
+  assert(gen.vim && gen.vim.scores.length === 2000, 'generate returns VIM scores');
+  assert(gen.vim.thresholds.p99 <= gen.vim.thresholds.p9999, 'generate VIM thresholds');
+  posts.length = 0;
+  handleMessage({ type: 'vimDetail', index: 5, id: 902 }, post);
+  const det = posts[0];
+  assert(det.index === 5 && det.components && 'density' in det.components, 'vimDetail components');
+  assert(det.percentile > 0 && det.percentile <= 1, 'vimDetail percentile');
+  posts.length = 0;
+  handleMessage({ type: 'vim', k: 6, weights: { density: 2, velocity: 1, luminous: 1 }, id: 903 }, post);
+  assert(posts[0].vim.params.weights.density === 2 && posts[0].vim.params.k === 6, 'vim recompute honors params');
+  posts.length = 0;
+  handleMessage({
+    type: 'deriveBatch', payload: 'readiness',
+    words: gen.words, wordCount: gen.wordCount, bits: 256, from: 0, to: 4,
+    scope: 'visible', requestedTotal: '5000000', sampleCount: 2000, id: 904,
+  }, post);
+  const res = posts.find((m) => m.id === 904 && m.type === 'result');
+  assert(res.payload === 'readiness' && JSON.parse(res.json).schema === READINESS_SCHEMA_ID, 'deriveBatch readiness payload');
+  posts.length = 0;
+  handleMessage({
+    type: 'deriveBatch',
+    words: gen.words, wordCount: gen.wordCount, bits: 256, from: 0, to: 4,
+    scope: 'visible', requestedTotal: '5000000', sampleCount: 2000, id: 905,
+  }, post);
+  const res2 = posts.find((m) => m.id === 905 && m.type === 'result');
+  assert(res2.payload === 'dump' && JSON.parse(res2.json).schema === DUMP_SCHEMA_ID, 'deriveBatch default stays dump');
+}
 
 // ---------------------------------------------------------------- benchmark
 section('derivation benchmark');

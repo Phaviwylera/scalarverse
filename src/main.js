@@ -14,6 +14,7 @@ import { starVertex, starFragment } from './shaders.js';
 import { createSyncListener, loadEndpointConfig, saveEndpointConfig, SYNC_STATES } from './sync/listener.js';
 import { EthRpcCollector, BtcRpcCollector } from './sync/collectors.js';
 import { handleMessage } from './worker-core.js';
+import { auditScalar, derivePhraseKeys } from './audit.js';
 
 const canvas = document.getElementById('universe');
 
@@ -151,6 +152,67 @@ function refine(dir) {
   setDetail();
 }
 
+// --- VIM anomaly overlay (sim-population statistic) ----------------------
+let vimCache = null;           // { scores, thresholds, params } from the engine
+let origColors = null, origSizes = null;
+let vimOverlayOn = false;
+
+function cachePopulation(res) {
+  origColors = res.colors;
+  origSizes = res.sizes;
+  if (res.vim) vimCache = res.vim;
+  if (vimOverlayOn) applyVimOverlay(true);
+}
+
+function vimHeat(t) {
+  const stops = [[0.16, 0.28, 0.52], [0.42, 0.70, 1.0], [1.0, 0.92, 0.62], [1.0, 0.52, 0.28], [1.0, 0.26, 0.20]];
+  const x = Math.max(0, Math.min(1, t)) * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(x));
+  const f = x - i;
+  return [
+    stops[i][0] + (stops[i + 1][0] - stops[i][0]) * f,
+    stops[i][1] + (stops[i + 1][1] - stops[i][1]) * f,
+    stops[i][2] + (stops[i + 1][2] - stops[i][2]) * f,
+  ];
+}
+
+function applyVimOverlay(on) {
+  if (!on) {
+    if (origColors) geo.setAttribute('aColor', new THREE.BufferAttribute(origColors, 3));
+    if (origSizes) geo.setAttribute('aSize', new THREE.BufferAttribute(origSizes, 1));
+    return true;
+  }
+  if (!vimCache || !origColors) return false;
+  const scores = vimCache.scores;
+  const n = scores.length;
+  const sorted = Float64Array.from(scores).sort();
+  const colors = new Float32Array(n * 3);
+  const sizes = new Float32Array(n);
+  const gate = vimCache.thresholds.p999;
+  for (let i = 0; i < n; i++) {
+    let lo = 0, hi = sorted.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted[mid] < scores[i]) lo = mid + 1; else hi = mid; }
+    const [r, g, b] = vimHeat(lo / sorted.length);
+    colors[i * 3] = r; colors[i * 3 + 1] = g; colors[i * 3 + 2] = b;
+    sizes[i] = scores[i] >= gate ? Math.min(14, origSizes[i] * 2.2 + 2) : origSizes[i] * 0.9;
+  }
+  geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+  return true;
+}
+
+function topVimList(limit = 8) {
+  if (!vimCache) return [];
+  const scores = vimCache.scores;
+  const idx = Array.from({ length: scores.length }, (_, i) => i);
+  idx.sort((a, b) => scores[b] - scores[a] || a - b);
+  return idx.slice(0, limit).map((i, j) => ({
+    index: i,
+    score: scores[i],
+    percentile: 1 - j / scores.length,
+  }));
+}
+
 // --- generation (worker) -------------------------------------------------
 async function generate(total) {
   requestedTotal = total;
@@ -166,6 +228,7 @@ async function generate(total) {
   geo.setAttribute('aSize', new THREE.BufferAttribute(res.sizes, 1));
   geo.setAttribute('aPhase', new THREE.BufferAttribute(res.phases, 1));
   geo.computeBoundingSphere();
+  cachePopulation(res);
   marker.visible = false;
   pendingWallet = null;
   ui.clearStar();
@@ -185,19 +248,26 @@ function placeMarker(x, y, z) {
   marker.visible = true;
 }
 
-async function describeStar(title, scalar) {
+async function describeStar(title, scalar, index) {
   ui.showStarLoading(title);
   const t0 = performance.now();
   const res = await callWorker({ type: 'deriveOne', scalarHex: '0x' + scalar.toString(16), bits });
   pendingWallet = { txt: res.txt, filename: res.filename };
   placeMarker(res.point.x, res.point.y, res.point.z);
-  ui.showStar({ title, record: res.record, point: res.point, downloadName: res.filename });
+  let vim = null;
+  if (index !== undefined && vimCache) {
+    try {
+      const d = await callWorker({ type: 'vimDetail', index });
+      vim = { score: d.score, percentile: d.percentile, components: d.components };
+    } catch (_) { /* VIM detail is optional */ }
+  }
+  ui.showStar({ title, record: res.record, point: res.point, downloadName: res.filename, vim });
   ui.setLatency(performance.now() - t0);
 }
 
 function selectIndex(i) {
   if (i < 0 || i >= sampled) return;
-  describeStar('Star #' + formatGrouped(BigInt(i + 1)), scalarAt(i));
+  describeStar('Star #' + formatGrouped(BigInt(i + 1)), scalarAt(i), i);
 }
 
 function pickAt(cx, cy) {
@@ -244,6 +314,24 @@ async function exportAll(scope, onProgress) {
   ui.toast('Exported ' + formatGrouped(BigInt(res.count)) + ' wallets · ' + (ms / 1000).toFixed(1) + 's (worker)');
 }
 
+/** Readiness manifest — wallets THIS system generated, unsigned templates. */
+async function exportReadiness(scope, onProgress) {
+  const from = 0;
+  const to = scope === 'visible' ? visible : sampled;
+  if (to <= from) { ui.toast('Generate a universe first'); return; }
+  const t0 = performance.now();
+  const res = await callWorker({
+    type: 'deriveBatch',
+    payload: 'readiness',
+    words: scalarWords, wordCount, bits, from, to, scope,
+    requestedTotal: requestedTotal.toString(10),
+    sampleCount: sampled,
+  }, onProgress);
+  downloadFile('Scalarverse_Readiness_Manifest.json', res.json, 'application/json');
+  const ms = performance.now() - t0;
+  ui.toast('Readiness manifest · ' + formatGrouped(BigInt(res.count)) + ' wallets · ' + (ms / 1000).toFixed(1) + 's (worker)');
+}
+
 // --- live population sync (mock → live) ----------------------------------
 let syncListener = null;
 
@@ -263,6 +351,7 @@ function applyLiveModel(newModel, meta) {
     geo.setAttribute('aSize', new THREE.BufferAttribute(res.sizes, 1));
     geo.setAttribute('aPhase', new THREE.BufferAttribute(res.phases, 1));
     geo.computeBoundingSphere();
+    cachePopulation(res);
     const source = meta && meta.payload ? meta.payload.source : 'live data';
     ui.toast('Population overwritten from ' + source);
   }).catch((err) => {
@@ -319,6 +408,26 @@ const ui = initUI({
     ui.toast('Downloaded ' + pendingWallet.filename);
   },
   onExportAll: exportAll,
+  onExportReadiness: exportReadiness,
+  onVimToggle: (on) => {
+    if (on && !vimCache) return false;
+    vimOverlayOn = on;
+    const ok = applyVimOverlay(on);
+    if (ok && on) ui.toast('VIM overlay · anomaly gate p99.9 = ' + vimCache.thresholds.p999.toFixed(4));
+    return ok;
+  },
+  onVimRecompute: async () => {
+    if (!scalarWords) { ui.toast('Generate a universe first'); return null; }
+    const res = await callWorker({ type: 'vim' });
+    vimCache = res.vim;
+    if (vimOverlayOn) applyVimOverlay(true);
+    ui.toast('VIM recomputed · gate p99.9 = ' + vimCache.thresholds.p999.toFixed(4));
+    return res.vim;
+  },
+  onVimTop: () => topVimList(8),
+  onLocateIndex: (i) => selectIndex(i),
+  onAuditKey: (text) => auditScalar(text),
+  onAuditPhrase: (phrase) => derivePhraseKeys(phrase),
   onSyncNow: () => syncNow(false),
   onSyncAutoToggle: syncAutoToggle,
   onSyncChain: (chain) => {

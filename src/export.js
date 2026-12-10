@@ -86,6 +86,85 @@ export function buildDumpJson({ spaceBits, requestedTotal, sampleCount, scope, r
   return JSON.stringify(dump, null, 1);
 }
 
+// --- Transaction Readiness Manifest (simulation wallets only) -------------
+
+export const READINESS_SCHEMA_ID = 'scalarverse.readiness-manifest/1';
+
+const TEMPLATE_WARNING =
+  'SIMULATION TEMPLATE — unsigned, placeholder recipient. For Scalarverse-generated simulation wallets only. Do not broadcast.';
+
+/**
+ * Transaction Readiness Manifest — bundles each generated wallet's identity
+ * block with an UNSIGNED transfer skeleton (placeholder recipient/value).
+ * Scope is strictly the wallets this system itself generates: freshly drawn
+ * random scalars. It never targets third-party keys or balances.
+ */
+export function buildReadinessManifest({ spaceBits, requestedTotal, sampleCount, scope, records }) {
+  const manifest = {
+    schema: READINESS_SCHEMA_ID,
+    generated_at: new Date().toISOString(),
+    generator: 'Scalarverse keyspace observatory',
+    simulation_notice: NOTICE,
+    purpose: 'Readiness manifest for Scalarverse-GENERATED simulation wallets. Templates are unsigned and carry placeholder recipients — they are documentation of structure, not executable transfers.',
+    space_bits: spaceBits,
+    n_wallets_requested: requestedTotal.toString(10),
+    sample_count: sampleCount,
+    scope,
+    count: records.length,
+    checks: {
+      key_range: 'secp256k1 valid range [1, n-1] verified at derivation',
+      derivation: 'see scalarverse.blockchain-dump/1 for the full derivation contract',
+    },
+    records: records.map((r, i) => ({
+      index: r.index !== undefined ? r.index : i,
+      identity: {
+        scalar_value: r.scalar_value,
+        scalar_hex: r.scalar_hex,
+        private_key_hex: r.private_key_hex,
+        public_ethereum_address: r.public_ethereum_address,
+        bitcoin_address: r.bitcoin_address,
+        scalar_hash: r.scalar_hash,
+      },
+      population: {
+        position: {
+          x: Number(r.x.toFixed(6)),
+          y: Number(r.y.toFixed(6)),
+          z: Number(r.z.toFixed(6)),
+        },
+        family: r.family,
+        luminosity: Number(r.wealth.toFixed(4)),
+      },
+      readiness: {
+        key_valid: r.valid !== false,
+        range: '1 <= k < secp256k1 n',
+        status: r.valid !== false ? 'ready' : 'review',
+      },
+      simulated_transfer_template: {
+        warning: TEMPLATE_WARNING,
+        ethereum: {
+          type: 'SIMULATION_TEMPLATE',
+          signed: false,
+          chainId: 1,
+          nonce: '0x0',
+          to: '0x0000000000000000000000000000000000000000 // PLACEHOLDER_RECIPIENT',
+          value: '0x0 // PLACEHOLDER_VALUE',
+          data: '0x',
+          gasLimit: '0x5208',
+          note: 'Unsigned EIP-155 skeleton. Fill recipient and value yourself; intentionally left unsigned.',
+        },
+        bitcoin: {
+          type: 'SIMULATION_TEMPLATE',
+          signed: false,
+          inputs: [{ txid: 'PLACEHOLDER_TXID', vout: 0 }],
+          outputs: [{ address: 'PLACEHOLDER_VAULT_ADDRESS', amount_sats: 'PLACEHOLDER_AMOUNT' }],
+          note: 'Unsigned PSBT-style skeleton for a wallet this system generated.',
+        },
+      },
+    })),
+  };
+  return JSON.stringify(manifest, null, 1);
+}
+
 /** Browser download helper (no-op outside the DOM). */
 export function downloadFile(filename, content, mime = 'text/plain') {
   if (typeof document === 'undefined') return false;
