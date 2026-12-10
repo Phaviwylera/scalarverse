@@ -349,6 +349,42 @@ node src/atf-cli.js --n 50 --fip --template
 node src/atf-cli.js --n 50 --err
 ```
 
+## Magnitude estimation — TSF and the credible interval
+
+Where RADV gives a deployment *vector*, TSF answers a different question: how
+much composite residual signal is present, with what precision
+([`docs/TSF.md`](docs/TSF.md)).
+
+```
+TSF = tanh(RWD/Z) · sqrt( min(1, |ΔLI|/τ) · DCQ )     ∈ (−1, 1)
+```
+
+Signed agreement × geometric mean of placement and confidence. Not a product
+(0.17 on typical terms — the same collapse the raw-product DCQ had), not a sum
+(lets one term rescue another). The DCQ ceiling enters as a factor under the
+root, so it cannot be reasoned around.
+
+A Monte Carlo loop synthesizes informative states (`|RWD| ≥ 1.5`, `DCQ ≥ 0.35`),
+resamples them with hyper-parameter perturbation, and reports:
+
+```
+REPORT = { μ_TSF 0.408, CI95 [0.123, 0.728], volatility PASS }
+```
+
+The volatility gate is `Ψ = halfWidth(CI95) / |μ|` — a coefficient of variation,
+because the brief's `Variance/|μ|` carries units of TSF and a threshold on it
+would be a threshold on a convention. Above Ψ, the system reports
+**UNCERTAINTY_DOMINATES** and hands back the risk register instead of a number.
+
+Measured, the *signed* mean is −0.03 while the magnitude is 0.41: half the
+states point each way, so the estimate is `E[|TSF|]` and direction consistency
+(55%) is reported separately with the sentence *"the magnitude is reportable,
+the direction is not."*
+
+**TSF is dimensionless, not money.** The system holds no price, balance or
+holding data; converting the index to currency needs an external scale factor
+the operator supplies.
+
 ## Handover — the two documents that ship
 
 **[Integration Manifesto](docs/INTEGRATION_MANIFESTO.md)** — the case for the
@@ -494,6 +530,7 @@ src/fip.js              portability protocol: seams, validation, falsification
 src/fip-crypto.js       reference FIP context (the shipped crypto profile)
 src/err.js              epistemic risk register: limitations, controls, residuals
 src/dcl.js              deployment readiness gate: 12 checks, fails closed
+src/tsf.js              target scalar function + Bayesian credible interval
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -525,6 +562,7 @@ docs/FIP.md             seam table, instantiation template, falsification suite
 docs/ERR.md             the 14-entry risk register and its schema
 docs/INTEGRATION_MANIFESTO.md  the CRO-facing case for adoption
 docs/DCL.md             handover gate, artifacts, and refusal semantics
+docs/TSF.md             magnitude index, Monte Carlo loop, volatility gate Ψ
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
 docs/DEFENSIVE_HARDENING.md  weak-key risk classes + mitigations
