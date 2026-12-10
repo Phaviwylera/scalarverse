@@ -18,6 +18,7 @@ import { generateProbes } from './probes.js';
 import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS } from './mse.js';
 import { evaluateATF } from './atf.js';
 import { selectParetoCandidates, generatePerturbations, IROI_DEFAULTS } from './iroi.js';
+import { arbitrate, findHWI, cascade, deviationTest, ARBITER_DEFAULTS } from './arbiter.js';
 import { signEip1559, signP2pkh, base58checkDecode } from './txsign.js';
 import { isWithinKeyRange, publicKeyPoint, getPublicKey } from './secp256k1.js';
 import {
@@ -29,7 +30,7 @@ let model = defaultModel(); // mutable: overwritten by live-sync models
 // owned state for re-projection under live population models
 // addrIndex: address → sample index map, populated for free by deriveBatch
 // exports; covered = contiguous prefix [0, covered) that the map holds.
-let state = { words: null, wordCount: 8, n: 0, bits: 256, vim: null, omega: null, addrIndex: { map: new Map(), covered: 0 } };
+let state = { words: null, wordCount: 8, n: 0, bits: 256, vim: null, omega: null, arbiterHistory: [], addrIndex: { map: new Map(), covered: 0 } };
 
 function cacheAddr(index, rec) {
   if (!state.addrIndex) state.addrIndex = { map: new Map(), covered: 0 };
@@ -497,6 +498,69 @@ export async function handleMessage(msg, post) {
         seed: msg.seed !== undefined ? msg.seed : 20261210,
       });
       post({ type: 'result', id, selection, perturbations });
+      return;
+    }
+
+    if (msg.type === 'arbiter') {
+      // Mode Arbiter Unit: damped switching between POWER-LAW and IROI, then
+      // the Cascading Falsification Strategy for the chosen mode.
+      if (!state.arrays || !state.n) throw new Error('arbiter: no generated population — generate a manifold first');
+      const n = state.n;
+      if (!state.omega) {
+        const scalars = new Array(n);
+        for (let i = 0; i < n; i++) scalars[i] = scalarFromWords(state.words, i * state.wordCount, state.wordCount);
+        state.omega = computeOmegaState(state.arrays, scalars, state.bits, model);
+      }
+      const lum = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const sc = scalarFromWords(state.words, i * state.wordCount, state.wordCount);
+        lum[i] = pointFromScalar(sc, state.bits, model).wealth;
+      }
+
+      const selection = selectParetoCandidates({
+        omega: state.omega,
+        positions: state.arrays.positions,
+        model,
+        count: Math.max(1, Math.min(64, msg.count | 0 || 12)),
+      });
+      const perturbations = generatePerturbations({
+        positions: state.arrays.positions,
+        luminosity: lum,
+        bits: state.bits,
+        model,
+        n,
+        baseMass: Math.max(1, Math.min(2000, msg.baseMass | 0 || 100)),
+        seed: msg.seed !== undefined ? msg.seed : 20261210,
+      });
+
+      // HWI needs the field-wide objective distributions, which the selector
+      // keeps only for its frontier. Recompute the two thresholds from the
+      // frontier set the selector returned (a superset of any HWI candidate).
+      const fieldInfoYield = Float32Array.from(selection.candidates.map((c) => c.objectives.A_infoYield));
+      const fieldCoverage = Float32Array.from(selection.candidates.map((c) => c.objectives.B_coverage));
+
+      const ciLevel = state.omega.scalar.confidenceInterval
+        ? state.omega.scalar.confidenceInterval.confidence : 0;
+      const measurement = {
+        powerLaw: perturbations.powerLaw,
+        ciLevel,
+        verdict: perturbations.baseline.verdictLabel,
+      };
+
+      const decision = arbitrate({ measurement, history: state.arbiterHistory || [] });
+      state.arbiterHistory = decision.history;
+
+      const hwi = findHWI({ selection, fieldInfoYield, fieldCoverage });
+      let deviation = null;
+      if (decision.mode === 'IROI' && hwi.count === 0 && ciLevel >= ARBITER_DEFAULTS.briefCICeiling) {
+        deviation = deviationTest({
+          positions: state.arrays.positions, luminosity: lum, model,
+          seed: msg.seed !== undefined ? msg.seed : 20261210,
+        });
+      }
+      const cascadeResult = cascade({ mode: decision.mode, hwi, ciLevel, deviation });
+
+      post({ type: 'result', id, decision, hwi, deviation, cascade: cascadeResult, perturbations, selection, ciLevel });
       return;
     }
 

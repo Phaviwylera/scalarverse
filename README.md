@@ -163,6 +163,34 @@ of the decision rule (`sensitivity`, `minPower`, `resolutionBar`): tuning those
 "resolves" ambiguity by moving the goalposts, so they are not perturbed and the
 exclusion is reported.
 
+## Mode Arbiter — POWER-LAW vs IROI
+
+The two mandates can disagree, so a **Mode Arbiter Unit** decides which is
+dominant and **damps** the switch ([`docs/ARBITER.md`](docs/ARBITER.md)).
+
+The gate is measurably noisy: across 12 independent cycles at n=6000 the
+power-law gate passed **4 times (33%)**, with β ranging −1.35 to +1.24.
+Switching on the current cycle would oscillate, so a mode change requires two
+consecutive agreeing cycles and a minimum dwell; a machine that still oscillates
+**locks** and requests calibration instead of flipping again.
+
+A **Cascading Falsification Strategy** fires when IROI produces no actionable
+candidate: C1 runs an adversarial deviation test (void interiors and manifold
+corners, against an equal-mass interior null), and C2 issues a **Defensive Risk
+Brief** naming each assumption at risk and how to check it. HWI — undefined in
+the brief — is defined as an IROI candidate clearing both the top-decile
+information yield *and* median coverage.
+
+**One refusal.** The brief asks the system to instruct users to inject external
+"high-certainty seed data". It does not: every scalar is session-generated
+because the same state can reach the signer, so the falsification uses
+analytical injections that nobody supplies. The brief states the refusal and
+its reason every time.
+
+```bash
+node src/atf-cli.js --n 5000 --mass 100 --arbiter
+```
+
 ## The deliverable: proof structure, not dashboard
 
 **Export proof structure (Ω + SIH)** writes `Scalarverse_Proof_Structure.json`
@@ -266,6 +294,7 @@ src/proof.js            proof-structure schema + plain-language statements
 src/atf.js              Action Trigger Function, thresholds, state machine
 src/atf-cli.js          runnable Decision Engine (Theory → Execution trace)
 src/iroi.js             Pareto selector + minimal perturbation hypotheses
+src/arbiter.js          Mode Arbiter Unit + cascading falsification
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -288,6 +317,7 @@ docs/AGGREGATE_STATS_ADAPTER.md  adapter interface (normative)
 docs/MSE.md             Ω, Locality Index, SIH, stress test, proof schema
 docs/ATF.md             ATF thresholds, corrections, state transition table
 docs/IROI.md            Pareto selector, power-law gate, IROI cost model
+docs/ARBITER.md         mode decision matrix, damping, cascade, risk brief
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
 docs/DEFENSIVE_HARDENING.md  weak-key risk classes + mitigations
@@ -324,8 +354,11 @@ rationale on refusal, the strict state machine rejecting every confirmation-skip
 edge, and the `atf` worker message), the **IROI** layer (dominance correctness,
 spread preservation, the closed-form CI model, power-law recovery, the
 monotonicity gate withholding `m*`, the goalpost exclusion, falsifier presence on
-every prescription, and the `iroi` worker message), and a derivation-throughput
-benchmark.
+every prescription, and the `iroi` worker message), the **arbiter** (damped
+switching, per-cycle alternation never committing, sustained regime changes
+committing, the oscillation lock, HWI requiring both bars, the C1 deviation test
+with its null control, and every C0→C2 cascade path including the refusal
+record), and a derivation-throughput benchmark.
 
 `tests/smoke.mjs` boots the real `src/main.js` against a stub DOM/THREE and
 an in-process worker, then drives the full user flow — load, **Generate
