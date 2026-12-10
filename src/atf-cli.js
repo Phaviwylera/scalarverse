@@ -26,6 +26,10 @@ import { arbitrate, findHWI, cascade, deviationTest } from './arbiter.js';
 import { executiveSummary, runHPA } from './odal.js';
 import { fuseLocality, realWorldDeviation, runAHC, EDFP_OBSERVATION_SCHEMA_ID } from './edfp.js';
 import { deploymentBrief } from './radv.js';
+import { referenceProfile, buildTemplate, instantiate, validateProfile, genericityReport, FIP_SEAMS, FALSIFICATION_CHECKS } from './fip.js';
+import { buildCryptoContext } from './fip-crypto.js';
+import { summarizeRegister, verifyRegister, ERR_SCHEMA_ID } from './err.js';
+import { existsSync } from 'node:fs';
 
 const argv = process.argv.slice(2);
 const arg = (name, dflt) => {
@@ -317,6 +321,45 @@ if (flag('edfp') || flag('radv')) {
     console.log('  WHAT THIS DOES NOT MEAN');
     for (const l of brief.whatThisDoesNotMean) console.log('   ✕ ' + l);
   }
+}
+
+if (flag('fip')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[FIP] Framework Instantiation Protocol');
+  const profile = referenceProfile();
+  const ctx = buildCryptoContext({ minN: profile.constraints.minN });
+  const report = instantiate(profile, ctx);
+  const g = report.genericity;
+  console.log(`  profile ${profile.id} · ${profile.name} · v${profile.version}`);
+  console.log(`  seams ${g.reused} reused / ${g.replaced} replaced (${(g.reuseFraction * 100).toFixed(0)}%) — floor ${(0.30 * 100).toFixed(0)}%`);
+  for (const s of g.seams) console.log(`    ${s.reused ? 'REUSE' : 'RPLCE'}  ${s.seam.padEnd(9)} ${s.kind.padEnd(8)} ${s.note}`);
+  console.log(`  ${g.verdict}`);
+  console.log('\n  falsification suite (run against the profile\'s OWN constraints):');
+  for (const r of report.falsification.results) {
+    console.log(`    ${r.pass ? 'PASS' : 'FAIL'}  ${r.id.padEnd(24)} ${r.measured}`);
+  }
+  console.log(`\n  ${report.verdict}`);
+  if (flag('template')) {
+    console.log('\n  --- template for a new asset class ---');
+    console.log(JSON.stringify(buildTemplate({ id: 'new-asset', name: 'Unnamed asset class' }), null, 2));
+  }
+}
+
+if (flag('err')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[ERR] Epistemic Risk Register');
+  const reg = summarizeRegister();
+  console.log('  ' + reg.headline);
+  for (const e of reg.ranked) {
+    console.log(`\n  ${e.id}  [${e.severity.toUpperCase()}]  ${e.limitation}`);
+    console.log(`    manifestation  ${e.manifestation}`);
+    console.log(`    control (${e.controlKind})  ${e.control}`);
+    console.log(`    residual       ${e.residual}`);
+    console.log(`    impact         ${e.operationalImpact}`);
+  }
+  const missing = verifyRegister(undefined, (path) => existsSync(path));
+  console.log('\n  ' + (missing.length ? missing.join('\n  ') : 'citation check: every cited file resolves'));
+  console.log('  ' + reg.standingNote);
 }
 
 function fmt(v) { return v === null || v === undefined ? '—' : (v >= 0 ? '+' : '') + v.toFixed(4); }

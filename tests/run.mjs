@@ -51,6 +51,17 @@ import {
   normalizeSignedResidual, resolveWeights, RADV_SCHEMA_ID, RADV_DEFAULTS,
   FAILURE_MODES,
 } from '../src/radv.js';
+import { existsSync } from 'node:fs';
+import {
+  FIP_SCHEMA_ID, FIP_SEAMS, SEAM_KINDS, REQUIRED_SEAMS, FALSIFICATION_CHECKS,
+  buildTemplate, validateProfile, genericityReport, runFalsification, instantiate, referenceProfile,
+  runFalsification as runFalsificationSuite,
+} from '../src/fip.js';
+import { buildCryptoContext } from '../src/fip-crypto.js';
+import {
+  ERR_SCHEMA_ID, ERR_ENTRIES, SEVERITY, CONTROL_KINDS, validateEntry, verifyRegister,
+  summarizeRegister, rankedRegister,
+} from '../src/err.js';
 import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
@@ -1950,6 +1961,153 @@ section('worker + CLI: RADV rides on the EDFP result');
   }, post);
   const noBrief = posts.find((m) => m.type === 'result');
   assert(noBrief && noBrief.brief === null, 'the brief can be suppressed for callers that only want the fusion');
+}
+
+// ------------------------------------------------ FIP + ERR (portability)
+const repoHas = (rel) => existsSync(new URL('../' + rel, import.meta.url));
+
+section('FIP — seams must be declared before anything is instantiated');
+{
+  const profile = referenceProfile();
+  assert(validateProfile(profile).length === 0, 'the reference profile validates');
+  assert(Object.keys(FIP_SEAMS).length === 8, 'the protocol defines eight seams');
+  assert(Object.values(FIP_SEAMS).filter((s) => s.kind === SEAM_KINDS.REPLACE).length === 3,
+    'exactly three seams are domain-specific: projection, population, fusion');
+
+  const missingSeam = { ...profile, seams: { ...profile.seams } };
+  delete missingSeam.seams.fusion;
+  assert(validateProfile(missingSeam).some((e) => /seams.fusion/.test(e)), 'a missing seam is refused');
+
+  // the central guard: a port cannot claim to reuse a domain-specific seam
+  const liar = { ...profile, seams: { ...profile.seams, project: { implement: 'reuse', note: 'same as before' } } };
+  assert(validateProfile(liar).some((e) => /cannot be reused/.test(e)),
+    'marking the projection reusable is refused — that is the claim a port is most tempted to make');
+
+  const noNote = { ...profile, seams: { ...profile.seams, fusion: { implement: 'replace', note: '' } } };
+  assert(validateProfile(noNote).some((e) => /must record what replaces/.test(e)),
+    'a replaced seam must say what replaces it');
+
+  const badConstraints = { ...profile, constraints: { ...profile.constraints } };
+  delete badConstraints.constraints.omegaRange;
+  assert(validateProfile(badConstraints).some((e) => /never inherited/.test(e)),
+    'a new asset class must declare its own constraints — inheriting the old ones is refused');
+
+  const noStreams = { ...profile, fusion: { ...profile.fusion, streams: [] } };
+  assert(validateProfile(noStreams).some((e) => /nothing to transform/.test(e)),
+    'a fusion with no streams is refused');
+
+  const tpl = buildTemplate({ id: 'toy', name: 'Toy asset' });
+  assert(tpl.schema === FIP_SCHEMA_ID, 'the template carries the schema');
+  assert(validateProfile(tpl).length > 0, 'a fresh template does NOT validate — it must be filled in');
+  assert(validateProfile(tpl).some((e) => /of eight|seams\./.test(e) || /cannot be reused/.test(e)),
+    'the template fails for the right reason: its replace-seams are still marked reuse');
+}
+
+section('FIP — genericity is a number, not a claim');
+{
+  const g = genericityReport(referenceProfile());
+  assert(g.reused + g.replaced === 8, 'every seam is accounted for');
+  assert(g.reused === 5 && g.replaced === 3, 'the shipped crypto profile reuses 5 of 8 (' + g.reused + '/' + g.reused + g.replaced + ')');
+  assert(g.portable === true, 'and clears the portability floor');
+  assert(/63%/.test(g.verdict), 'the verdict states the fraction, not an adjective');
+
+  // a port that replaces everything is not a port
+  const rewrite = { ...referenceProfile(), seams: Object.fromEntries(REQUIRED_SEAMS.map((k) => [k, { implement: 'replace', note: 'x' }])) };
+  const g2 = genericityReport(rewrite);
+  assert(g2.reused === 0 && g2.portable === false, 'replacing every seam is flagged as not portable');
+  assert(/re-implementation/.test(g2.verdict), 'and named as such');
+}
+
+section('FIP — the falsification suite can fail');
+{
+  const profile = referenceProfile();
+  const ctx = buildCryptoContext({ minN: profile.constraints.minN });
+  const report = instantiate(profile, ctx);
+  assert(report.stage === 'falsification', 'a validated profile proceeds to the suite');
+  assert(report.ok === true, 'the shipped framework passes its own falsification suite');
+  assert(report.falsification.results.length === FALSIFICATION_CHECKS.length, 'every check runs — none are skipped by applicability rules');
+  assert(report.falsification.results.every((r) => typeof r.measured === 'string' && r.measured.length > 0),
+    'every check reports what it MEASURED, not just a boolean');
+
+  // A broken context must be refused, not passed.
+  const broken = buildCryptoContext({ minN: 400 });
+  const sabotage = {
+    ...broken,
+    field: (positions, luminosity) => {
+      const om = broken.field(positions, luminosity);
+      // flatten the field: declare every point equally local
+      for (let i = 0; i < om.components.locality.length; i++) om.components.locality[i] = 1;
+      om.scalar.localityMean = 1.0;
+      return om;
+    },
+  };
+  const bad = instantiate(profile, sabotage);
+  assert(bad.ok === false, 'a sabotaged context is REFUSED');
+  assert(bad.falsification.results.some((r) => !r.pass && r.id.startsWith('F2')), 'and the failing check is named');
+  assert(/REFUSED/.test(bad.verdict), 'the verdict is a refusal, not a warning');
+
+  // An unseeded sampler must be caught. NB: Date.now() is NOT enough to make
+  // this test honest — both calls land in the same millisecond and the check
+  // passes for the wrong reason. A real unseeded source draws from the CSPRNG.
+  const unseeded = { ...ctx, sample: (n) => randomScalars(n, 256) };
+  const r = runFalsificationSuite(unseeded, profile.constraints);
+  assert(r.results.find((x) => x.id.startsWith('F1b')).pass === false, 'an unseeded population source fails F1b');
+
+  // a throwing context produces a failed verdict, never an exception
+  const thrower = { ...ctx, field: () => { throw new Error('nope'); } };
+  const t = runFalsificationSuite(thrower, profile.constraints);
+  assert(t.ok === false, 'a throwing context yields a failed suite, not a crash');
+  assert(t.results.filter((x) => x.threw).length > 0, 'the throwing checks are marked as thrown');
+  assert(t.results.filter((x) => x.threw).every((x) => x.pass === false), 'a check that could not run has not passed');
+  assert(t.results.some((x) => x.pass === true && !x.threw),
+    'and the checks that do not touch the broken seam still report honestly');
+
+  // constraints are the profile's own, not inherited defaults
+  const strict = { ...profile, constraints: { ...profile.constraints, minEffectWidths: 50 } };
+  const strictReport = instantiate(strict, buildCryptoContext({ minN: 400 }));
+  assert(strictReport.ok === false, 'tightening the NEW asset class constraints actually tightens the verdict');
+}
+
+section('ERR — the register is a playbook, not a list');
+{
+  assert(ERR_ENTRIES.length >= 12, 'the register catalogues every limitation found (' + ERR_ENTRIES.length + ')');
+  for (const e of ERR_ENTRIES) {
+    assert(validateEntry(e).length === 0, e.id + ' is fully specified');
+    assert(e.residual && e.residual.length > 20, e.id + ' states what the control does NOT fix');
+    assert(e.operationalImpact && /[a-z]/i.test(e.operationalImpact), e.id + ' states the business trade-off');
+  }
+  const severities = new Set(ERR_ENTRIES.map((e) => e.severity));
+  assert(severities.has('critical') && severities.has('high'), 'the register is prioritised, not flat');
+
+  const ranked = rankedRegister();
+  const order = { critical: 0, high: 1, medium: 2, low: 3 };
+  for (let i = 1; i < ranked.length; i++) {
+    assert(order[ranked[i - 1].severity] <= order[ranked[i].severity], 'ranked output is severity-ordered');
+  }
+  assert(ranked[0].severity === 'critical', 'the operator reads the critical entries first');
+
+  // every entry must cite something real
+  const missing = verifyRegister(undefined, (p) => repoHas(p));
+  assert(missing.length === 0, 'every citation resolves: ' + (missing[0] || 'ok'));
+
+  const stale = [{ ...ERR_ENTRIES[0], evidence: 'docs/DOES_NOT_EXIST.md' }];
+  assert(verifyRegister(stale, (p) => repoHas(p)).some((m) => /stale/.test(m)),
+    'a citation to a deleted file is caught — the register cannot rot silently');
+
+  const noControl = { ...ERR_ENTRIES[0] };
+  delete noControl.control;
+  assert(validateEntry(noControl).some((m) => /missing control/.test(m)), 'a limitation without a control is rejected');
+
+  const sum = summarizeRegister();
+  assert(sum.count === ERR_ENTRIES.length, 'the summary covers every entry');
+  assert(/critical/.test(sum.headline) && /hard gates/.test(sum.headline), 'the headline counts controls, not just risks');
+  assert(/residual/.test(sum.standingNote), 'the standing note says the residuals are still live');
+
+  // the two limitations this project is actually defined by are in here
+  const ids = ERR_ENTRIES.map((e) => e.limitation.toLowerCase()).join(' | ');
+  assert(/frozen topology/.test(ids), 'frozen topology is registered');
+  assert(/dcq/.test(ids), 'the DCQ ceiling is registered');
+  assert(/aggregate/.test(ids), 'the aggregate-only boundary is registered');
 }
 
 
