@@ -37,6 +37,7 @@ import { buildVSL, verifyVSL } from './vsl.js';
 import { AUTHORITY_TIERS, TIER_BY_DEFICIT } from './dam.js';
 import { PARAMETER_REGISTRY, NON_CALIBRABLE } from './flip.js';
 import { DEFICIT_CLASSES } from './ftx.js';
+import { buildExE, modifyContract, verifyExE, verifyModifiedContract } from './exe.js';
 
 export const SCT_SCHEMA_ID = 'scalarverse.sct/1';
 
@@ -317,6 +318,19 @@ export const FOUNDATION = [
     axiom: 'A number without a bounding edge is not admissible (KGS)',
     whyUnbounded: 'The graph is what makes an artefact citable. Remove the rule and the archive is retroactively a set of numbers with no recoverable meaning.',
   },
+  {
+    /**
+     * Added by the L5 layer (docs/ExE.md). A forecast is the first artefact the
+     * system produces whose subject is not a record, and it is therefore the
+     * first place a projection could be re-read as a promise. Anchoring the
+     * refusal here means no later tier, parameter or contract can convert one
+     * without re-interpreting every forecast already issued as something it
+     * never claimed to be.
+     */
+    id: 'A6',
+    axiom: 'A projection is never a promise (src/exe.js EXE_CONTRACT)',
+    whyUnbounded: 'Every forecast already issued was phrased as a one-cycle reference-class projection with a stated band and a withdrawable envelope. Converting one into a commitment retroactively re-interprets the archive of past forecasts as promises nobody made, in the direction that only fails after the fact.',
+  },
 ];
 
 /**
@@ -403,6 +417,30 @@ export const EC_CRITERIA = [
       met: verifyNegativeSpace().length === 0,
       detail: `${NEGATIVE_SPACE.length} rungs of the causal ladder`,
     }),
+  },
+  {
+    /**
+     * L5's criterion. A forecasting layer is the one addition that could end the
+     * exit condition: a system that predicts can always be refined toward
+     * predicting more. This criterion says what would have to be true for the
+     * layer to be finished — every projection withdrawable, every refusal
+     * attached, and nothing the layer produces convertible into a promise.
+     */
+    id: 'EC9',
+    name: 'Every projection is withdrawable and bounded',
+    measures: 'the forecast layer cannot issue an unconditional claim',
+    check: () => {
+      const cycle = (mu) => ({ cycle: 'c', signal: { available: true, mu }, constraints: ['E08'] });
+      const exe = buildExE([0.402, 0.418, 0.431, 0.437, 0.451].map((m) => cycle(m)));
+      const refused = buildExE([0.30, 0.30, 0.30, 0.60].map((m) => cycle(m)));
+      const contract = modifyContract({ exe });
+      const clean = verifyExE(exe).length === 0 && verifyExE(refused).length === 0 && verifyModifiedContract(contract).length === 0;
+      const withdrawable = exe.defined === true && refused.defined === false && refused.slope.projected === null;
+      return {
+        met: clean && withdrawable,
+        detail: `envelope withdraws on a level shift; ${contract.obligations.length} contract obligation(s), none of them a promise`,
+      };
+    },
   },
 ];
 
@@ -511,6 +549,12 @@ export function verifyEC({ criteria = EC_CRITERIA, foundation = FOUNDATION } = {
     if (!a.whyUnbounded || !/retroactive|re-interpret|never meant|no recoverable|entire archive|past findings/i.test(a.whyUnbounded)) {
       errors.push(`${a.id}: does not state why changing it is unbounded rather than merely costly`);
     }
+  }
+  // The projection refusal is part of the refusal surface too. A foundation that
+  // protects the measurements and not the forecasts would let a later tier
+  // convert a projection into a promise without touching an axiom.
+  if (!foundation.some((a) => /never a promise|EXE_CONTRACT/.test(a.axiom || ''))) {
+    errors.push('ec: the projection refusal is not represented in the foundation — the axiom set is smaller than the refusal surface');
   }
   // Every non-calibratable parameter must appear in the foundation, or the
   // foundation is smaller than the refusal surface it is supposed to protect.

@@ -56,6 +56,11 @@ import {
   RISK_DOMAINS, IP_STEPS, REQUEST_KINDS, AM_SCHEMA_ID, IP_SCHEMA_ID,
 } from './am.js';
 import {
+  buildL5, l5Brief, verifyExE, verifyND, verifyModifiedContract, buildExE,
+  EXE_CONTRACT, PROJECTION_BREACH, REFERENCE_CLASS, EXE_DEFAULTS, ND_STATES,
+  EXE_SCHEMA_ID, ND_SCHEMA_ID,
+} from './exe.js';
+import {
   propose, replay, ratify, applyRevision, verifyFLIP, flipBrief,
   NON_CALIBRABLE, RATIFYING_ROLES, FLIP_SCHEMA_ID,
 } from './flip.js';
@@ -173,6 +178,95 @@ const flipCycle = (graph, ctx = {}) => {
   }));
   return record;
 };
+
+/**
+ * The L5 reference class.
+ *
+ * A projection needs a TIME SERIES, and the only honest one available is a set
+ * of recorded runs at one design. Two sources:
+ *
+ *   --history a.json,b.json,...   recorded KGS graphs, translated here
+ *   --cycles N                    N live runs, same design, different seeds
+ *
+ * `--cycles` varies ONLY the sample seed: state count, draws, overlay and the
+ * ticker's provenance are held fixed, because varying two things at once turns
+ * the series into an anthology of configurations. The design string is carried
+ * on every cycle so the envelope can refuse a mixed class.
+ */
+const l5History = () => {
+  /**
+   * An operator-supplied series — the values a reader reports having measured,
+   * cycle by cycle. This is the audit path: it makes the projection reproducible
+   * from a number list rather than from a machine, and it is labelled as
+   * supplied input everywhere it appears.
+   */
+  const series = arg('series', null);
+  if (series) {
+    const mus = series.split(',').map((x) => Number(x.trim()));
+    if (mus.some((x) => !Number.isFinite(x))) {
+      process.stderr.write('l5: --series must be a comma-separated list of numbers\n');
+      process.exit(2);
+    }
+    const deficits = arg('deficits', 'E08,E02,E04');
+    return mus.map((mu, i) => ({
+      cycle: 's' + String(i).padStart(2, '0'),
+      design: 'supplied-series',
+      signal: { available: true, mu, ci95: null, psi: null, verdict: 'ESTIMATE' },
+      constraints: i === 0 ? [] : deficits.split(','),
+    }));
+  }
+  const file = arg('history', null);
+  if (file) {
+    return file.split(',').map((f) => {
+      const g = JSON.parse(readJsonFile(f.trim(), 'utf8'));
+      const d = translate(g);
+      return { cycle: d.facts.graphRun || f.trim(), design: 'recorded', facts: d.facts, signal: d.facts.signal, constraints: d.facts.activeConstraints.map((c) => c.id) };
+    });
+  }
+  const cycles = Math.max(0, Number(arg('cycles', 0)) | 0);
+  if (!cycles) return [];
+  const states = Number(arg('states', 16)) | 0;
+  const out = [];
+  for (let c = 0; c < cycles; c++) {
+    const g = buildKGS({
+      run: 'l5-c' + String(c).padStart(2, '0'),
+      model,
+      scalars: randomScalars(Math.max(64, Math.min(5000, Number(arg('sample', 300)) | 0)), bits, seed + c * 7919),
+      exists: (p) => existsSync(p),
+      // One seed per cycle. Everything else is held fixed, so the series
+      // varies in the signal and in nothing else. `runTSW` takes its sampling
+      // seed as a top-level argument and `buildKGS.opts.seed` reaches the TSF
+      // estimate — both must move, or the window is bit-identical across cycles.
+      opts: { runs: 1, states, points: 140, draws: 200, seed: seed + c * 7919, sampleSeed: seed + c * 7919 },
+    });
+    const d = translate(g);
+    out.push({
+      cycle: 'c' + String(c).padStart(2, '0'),
+      design: 'states:' + states,
+      facts: d.facts,
+      signal: d.facts.signal,
+      constraints: d.facts.activeConstraints.map((x) => x.id),
+    });
+  }
+  return out;
+};
+
+if (flag('l5') && flag('write')) {
+  const history = l5History();
+  if (history.length < 2) {
+    process.stderr.write('l5: a reference class needs at least two cycles; pass --cycles N or --history a.json,b.json\n');
+    process.exit(2);
+  }
+  const current = history[history.length - 1];
+  const l5 = buildL5(history, { current });
+  const problems = [...verifyExE(l5.exe), ...verifyND(l5.nd), ...verifyModifiedContract(l5.contract)];
+  if (problems.length) {
+    process.stderr.write(problems.join('\n') + '\n');
+    process.exit(3);
+  }
+  process.stdout.write(JSON.stringify({ ...l5, referenceClassHistory: REFERENCE_CLASS }, null, 2) + '\n');
+  process.exit(0);
+}
 
 if (flag('ip') && flag('write')) {
   const graph = loadGraph();
@@ -1176,6 +1270,35 @@ if (flag('am')) {
     + REQUEST_KINDS.length + ' request kinds (observation vs rule change)');
   console.log('  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
   for (const p of problems) console.log('    ! ' + p);
+}
+
+if (flag('l5')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[L5] Extrapolation Envelope (ExE) and Novelty Detector (ND)');
+  const history = l5History();
+  if (history.length < 2) {
+    console.log('  No reference class. Pass --cycles N (live runs, one design) or --history a.json,b.json.');
+    console.log('  A projection needs a series; with one run there is a state and no trajectory, and the layer reports exactly that.');
+  } else {
+    const current = history[history.length - 1];
+    // --state-mu TAKES A STATE THAT WAS MEASURED OUTSIDE THE SERIES and asks
+    // the detector about it. Without it the detector is asked about the last
+    // member of the reference class it was fitted on, which is a check, not a test.
+    const stateMu = arg('state-mu', null);
+    const state = stateMu === null ? null : { signal: { available: true, mu: Number(stateMu) } };
+    const l5 = buildL5(history, { current, state });
+    console.log(l5Brief(l5));
+    const problems = [...verifyExE(l5.exe), ...verifyND(l5.nd), ...verifyModifiedContract(l5.contract)];
+    console.log('\n  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
+    for (const p of problems) console.log('    ! ' + p);
+    if (l5.nd.fired) {
+      console.log('\n  [ND] a fired event owes a Tier-2 disposition within ' + EXE_CONTRACT.noveltyObligation.windowHours + 'h.');
+      console.log('       The disposition may not be a re-run: ' + EXE_CONTRACT.noveltyObligation.why);
+      console.log('       A missed projection is ' + PROJECTION_BREACH.kind + '; the remedy is ' + PROJECTION_BREACH.remedy.split(',')[0] + '.');
+    }
+    console.log('\n  reference class  ' + REFERENCE_CLASS.forecasts.length + ' things forecast, ' + REFERENCE_CLASS.doesNotForecast.length + ' refused');
+    for (const n of REFERENCE_CLASS.doesNotForecast) console.log('     ' + n.id + '  cannot forecast ' + n.cannot);
+  }
 }
 
 if (flag('ip')) {

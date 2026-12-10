@@ -99,12 +99,19 @@ coverage gap masquerading as a boundary would make the boundary look temporary.
 | **A3** | The permutation null (E04) | Every published significance was earned against it; re-tuning retroactively changes which past findings were findings |
 | **A4** | The intent gate (`checkIntent`) | Every refused framing was refused by it; bypassing it retroactively makes the refusal record unfalsifiable |
 | **A5** | A number without a bounding edge is not admissible | The archive becomes a set of numbers with no recoverable meaning |
+| **A6** | A projection is never a promise ([`ExE`](ExE.md)) | Every forecast already issued was a one-cycle reference-class projection; converting one into a commitment re-interprets the archive of past forecasts as promises nobody made — and it fails only after the fact |
 
 The distinction is the whole point: a parameter change is *bounded* — it moves
 within a declared range, is replayed, and is ratified ([`docs/FLIP.md`](FLIP.md)).
 An axiom change is *unbounded* — it re-prices the archive.
 
-### The eight criteria
+A6 is the axiom the forecasting layer ([`docs/ExE.md`](ExE.md)) had to add, and it
+adds it against itself: a system that projects is one adjective away from
+promising, and the only durable defence is that no tier, parameter or contract may
+convert a projection into a promise without re-interpreting every forecast already
+issued as something it never claimed to be.
+
+### The nine criteria
 
 Measurable against the live modules. Not one of them is an opinion:
 
@@ -118,8 +125,9 @@ Measurable against the live modules. Not one of them is an opinion:
 | EC6 | Every deficit has a home | 5 classes, 5 routed, 14 entries placed |
 | EC7 | The thesis is self-contained | 57 words, no internal names |
 | EC8 | The negative space is causally stated | 5 rungs |
+| EC9 | Every projection is withdrawable and bounded | envelope withdraws on a level shift; no obligation is a promise |
 
-**Saturated: 8/8.** The exit condition is not a mood; it is this list going
+**Saturated: 9/9.** The exit condition is not a mood; it is this list going
 empty, and it has.
 
 ### The refinement test

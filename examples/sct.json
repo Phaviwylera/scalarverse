@@ -160,6 +160,11 @@
         "id": "EC8",
         "name": "The negative space is causally stated",
         "measures": "the boundary is a limit of inference, not of coverage"
+      },
+      {
+        "id": "EC9",
+        "name": "Every projection is withdrawable and bounded",
+        "measures": "the forecast layer cannot issue an unconditional claim"
       }
     ],
     "foundation": [
@@ -187,6 +192,11 @@
         "id": "A5",
         "axiom": "A number without a bounding edge is not admissible (KGS)",
         "whyUnbounded": "The graph is what makes an artefact citable. Remove the rule and the archive is retroactively a set of numbers with no recoverable meaning."
+      },
+      {
+        "id": "A6",
+        "axiom": "A projection is never a promise (src/exe.js EXE_CONTRACT)",
+        "whyUnbounded": "Every forecast already issued was phrased as a one-cycle reference-class projection with a stated band and a withdrawable envelope. Converting one into a commitment retroactively re-interprets the archive of past forecasts as promises nobody made, in the direction that only fails after the fact."
       }
     ],
     "defaults": {
@@ -251,10 +261,17 @@
           "measures": "the boundary is a limit of inference, not of coverage",
           "met": true,
           "detail": "5 rungs of the causal ladder"
+        },
+        {
+          "id": "EC9",
+          "name": "Every projection is withdrawable and bounded",
+          "measures": "the forecast layer cannot issue an unconditional claim",
+          "met": true,
+          "detail": "envelope withdraws on a level shift; 2 contract obligation(s), none of them a promise"
         }
       ],
-      "met": 8,
-      "total": 8,
+      "met": 9,
+      "total": 9,
       "saturated": true,
       "proposals": [],
       "tampering": 0,
@@ -265,8 +282,8 @@
   "counts": {
     "thesisWords": 57,
     "negativeSpaceRungs": 5,
-    "axioms": 5,
-    "criteria": 8
+    "axioms": 6,
+    "criteria": 9
   },
   "standing": "A thesis with no negative space is a slogan; a negative space with no exit condition is an invitation to refine until the foundation moves. Neither is offered here."
 }

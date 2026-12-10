@@ -538,12 +538,13 @@ section. The boundary is also runnable: `outsideWarranty()` screens a statement
 against 24 causal markers, so *"the window will cause a rise in flows"* is flagged
 outside while *"the window covers 82% of the sample"* passes.
 
-**The Exit Condition — saturated, and measured.** Five axioms may not be refined
+**The Exit Condition — saturated, and measured.** Six axioms may not be refined
 (the aggregate boundary, the audit conjunction, the permutation null, the intent
-gate, the bounding-edge rule), because changing one *re-prices the archive* rather
-than moving a parameter: an average instead of a minimum retroactively re-scores
-every trust score ever issued. Eight criteria decide when to stop, and all eight
-are checkable against the live modules — **8/8 met**.
+gate, the bounding-edge rule, and — added by the forecasting layer — *a projection
+is never a promise*), because changing one *re-prices the archive* rather than
+moving a parameter: an average instead of a minimum retroactively re-scores every
+trust score ever issued. Nine criteria decide when to stop, and all nine are
+checkable against the live modules — **9/9 met**.
 
 ```bash
 node src/atf-cli.js --sct    # the sentence, the ladder, the criteria, and the boundary applied
@@ -622,8 +623,72 @@ clock belongs to the **tier that was bought**, not the tier of the hold: the sam
 30 hours is a breach under S1 (24h) and not under S3 (720h), and both are pinned
 by test.
 
+## The trajectory — ExE and ND (L5)
+
+Everything above evaluates a **state**. [`docs/ExE.md`](docs/ExE.md) makes the
+trajectory an object, and it is the first genuinely dangerous thing here: a
+forecast is the first artefact whose subject is not a record, and a system that
+forecasts is one adjective away from promising.
+
+So the projection is made of a **reference class** rather than of a model of the
+world. It projects the system's own past states, which means its error is
+measurable (leave-one-out), its failure is falsifiable (the next cycle lands in
+the band or does not), and its scope is declared. A model fitted to the history
+would be a claim about the world, which N1 already says the system may not make.
+
+**ExE is a dual vector, and the envelope is a meet:**
+
+| | Measures | Refused when |
+|---|---|---|
+| **Vector_Slope** | the rate of change of μ_TSF per cycle, projected one cycle with a leave-one-out band | fewer than 4 cycles · trend explains < 50% of variance · one step carries > 70% of the movement (a *level shift*) · corrected residual autocorrelation > 0.5 · non-zero-width band not estimable |
+| **Vector_Shear** | how fast the active-deficit set moves, as the total variation of the FTX incidence vector per cycle | shear > 50% per cycle — the landscape is changing faster than the register can name it |
+
+Three of those refusals are worth their own line. A **level shift** passes the
+trend-share test — a step projects onto a line beautifully — which is why a second
+check exists: `[0.30, 0.30, 0.30, 0.60]` is refused for being a step and not a
+trend. The **autocorrelation gate is one-sided**: positive autocorrelation makes
+the band a fiction, negative makes it conservative, and a two-sided gate would
+refuse exactly when the forecast is safest. And the residuals about a *fitted*
+line are mechanically anti-correlated at small *n* (≈ −(1+2ρ)/n), so the gate uses
+a bias-corrected value — otherwise it would be systematically lenient.
+
+A refused vector **describes** the series and carries **no projection**. The
+numbers are absent, not flagged, so no caller can read a forecast the checks
+declined to make.
+
+**The Novelty Detector** fires when a state lies outside the envelope — above it
+*or* below it, because better-than-predicted is evidence that the envelope is
+wrong, not a bullish signal. Four states, not two: `insufficient` (no envelope, no
+distance — never a default "normal"), `inside`, `edge` (in-band but outside every
+recorded value — unverified, not predicted), `novel`. And every non-covered state
+carries the refusal that matters most:
+
+> A novelty signal cannot distinguish an emergent event from a broken instrument,
+> an instrument that has been re-scaled, or a reference class that was always too
+> small. It says only that the state is not covered — never that it is real.
+
+A novelty *signal* is a coverage
+failure, and calling it a discovery is the error a forecasting engine is most
+tempted into and least able to detect.
+
+**It modifies the contract, not just the report.** The projection is sold at **S2**
+(it is a judgment, not an instrument reading) with its band and its calibration
+record; S1 is told explicitly that it carries none; a fired detector owes a T2
+**disposition** that may not be a re-run. A missed projection is breach **B5**, and
+its remedy is a **calibration record** — never a cost, because making a missed
+forecast expensive is how a forecaster learns to forecast less boldly, and a timid
+forecaster is the failure B5 exists to detect. When the envelope is inadmissible
+it issues **no obligation at all**: refusal is not delivery, and it is not billed
+as one.
+
 ```bash
-node src/atf-cli.js --am                            # three views, admissibility, the HOLD branch
+node src/atf-cli.js --l5 --series 0.402,0.418,0.431,0.437,0.451
+node src/atf-cli.js --l5 --series 0.402,0.418,0.431,0.437,0.451 --state-mu 0.60   # fires the detector
+node src/atf-cli.js --l5 --cycles 6 --sample 120          # a live reference class: one design, six seeds
+```
+
+## Ninety seconds — AM and IP
+
 node src/atf-cli.js --ip                            # the journey, with every refusal
 node src/atf-cli.js --am --service S1 --elapsed 30  # with the contract clock applied
 ```
@@ -1101,6 +1166,7 @@ src/vsl.js              value claims with falsifiers + the two-paragraph narrati
 src/tca.js              service tiers, breach kinds, and delivery assessment
 src/sct.js              the foundational assertion, the negative space, the exit condition
 src/am.js               the three views, the meet, and the eight-step interaction protocol
+src/exe.js              the dual extrapolation vector, the novelty detector, the L5 contract
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -1149,6 +1215,7 @@ docs/VSL.md             the three claims, their falsifiers, and the sales narrat
 docs/TCA.md             the service contract: tiers, exclusions, remedies
 docs/SCT.md             the one sentence, the negative space, the exit condition
 docs/AM.md              three views, the meet that keeps them honest, the user journey
+docs/ExE.md             the extrapolation envelope, the novelty detector, and the L5 contract
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate

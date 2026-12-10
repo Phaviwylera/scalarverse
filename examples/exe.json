@@ -1,0 +1,418 @@
+{
+  "schema": "scalarverse.exe/1",
+  "level": "L5",
+  "exe": {
+    "schema": "scalarverse.exe/1",
+    "horizonCycles": 1,
+    "cycles": 5,
+    "slope": {
+      "kind": "slope",
+      "unit": "TSF per cycle",
+      "cycles": 5,
+      "series": [
+        0.402,
+        0.418,
+        0.431,
+        0.437,
+        0.451
+      ],
+      "horizonCycles": 1,
+      "available": true,
+      "admissible": true,
+      "checks": {
+        "cycles": true,
+        "stationarity": true,
+        "noLevelShift": true,
+        "estimable": true,
+        "autocorrelation": true
+      },
+      "slope": 0.0117,
+      "levelAtEnd": 0.4512,
+      "projected": 0.4629,
+      "band": [
+        0.432905,
+        0.492895
+      ],
+      "excludesZero": true,
+      "trendShare": 0.9814,
+      "stepDominance": 0.3265,
+      "autocorr": -0.1232,
+      "autocorrRaw": -0.2309,
+      "effectiveN": 5,
+      "seProjected": 0.015304,
+      "residualDf": 5,
+      "direction": "increasing",
+      "interpretation": "The measured magnitude is moving up by 0.012 TSF per cycle over 5 cycles; the next cycle projects to 0.463 with a leave-one-out band of [0.433, 0.493].",
+      "bound": "This is the rate of change of a measured index over a reference class of past runs, not a forecast of the world. It cannot say why the movement happens (N4), whether any action caused it (N1), or what any holder will experience (N5). It is quoted only while the series is stationary and its cycles are independent.",
+      "because": [
+        "cycle:s00",
+        "cycle:s01",
+        "cycle:s02",
+        "cycle:s03",
+        "cycle:s04"
+      ],
+      "whyNot": []
+    },
+    "shear": {
+      "kind": "shear",
+      "unit": "share of landscape changed per cycle",
+      "cycles": 5,
+      "incidence": [
+        {
+          "D1": 0,
+          "D2": 0,
+          "D3": 0,
+          "D4": 0,
+          "D5": 0
+        },
+        {
+          "D1": 1,
+          "D2": 2,
+          "D3": 0,
+          "D4": 0,
+          "D5": 0
+        },
+        {
+          "D1": 1,
+          "D2": 2,
+          "D3": 0,
+          "D4": 0,
+          "D5": 0
+        },
+        {
+          "D1": 1,
+          "D2": 2,
+          "D3": 0,
+          "D4": 0,
+          "D5": 0
+        },
+        {
+          "D1": 1,
+          "D2": 2,
+          "D3": 0,
+          "D4": 0,
+          "D5": 0
+        }
+      ],
+      "available": true,
+      "admissible": true,
+      "checks": {
+        "cycles": true,
+        "describable": true
+      },
+      "shear": 0.075,
+      "perStep": [
+        {
+          "from": "s00",
+          "to": "s01",
+          "share": 0.3
+        },
+        {
+          "from": "s01",
+          "to": "s02",
+          "share": 0
+        },
+        {
+          "from": "s02",
+          "to": "s03",
+          "share": 0
+        },
+        {
+          "from": "s03",
+          "to": "s04",
+          "share": 0
+        }
+      ],
+      "events": [
+        {
+          "cycle": "s01",
+          "kind": "entered",
+          "deficit": "E08"
+        },
+        {
+          "cycle": "s01",
+          "kind": "entered",
+          "deficit": "E02"
+        },
+        {
+          "cycle": "s01",
+          "kind": "entered",
+          "deficit": "E04"
+        }
+      ],
+      "entries": 3,
+      "repairs": 0,
+      "projectedCumulativeChurn": 0.36,
+      "churnPerCycle": 0.06,
+      "direction": "drifting",
+      "interpretation": "Across 5 cycles the deficit landscape changed by 7.5% per cycle: 3 membership change(s), 3 entering and 0 repaired. The register still describes it.",
+      "bound": "Shear measures how fast the SET of active deficits changes, not how severe they are and not why they change. A static landscape is not a safe one; a quiet register is the register working, not the world being quiet.",
+      "because": [
+        "cycle:s00",
+        "cycle:s01",
+        "cycle:s02",
+        "cycle:s03",
+        "cycle:s04"
+      ],
+      "whyNot": []
+    },
+    "defined": true,
+    "standing": "Both vectors are admissible; the envelope is defined for one cycle and is withdrawn at the next unless its checks pass again.",
+    "bound": "ExE is a one-cycle reference-class projection over recorded runs. It is not a model of the world, it does not identify a mechanism, and it is void the moment its own stationarity check fails.",
+    "design": {
+      "designs": [
+        "supplied-series"
+      ],
+      "current": "supplied-series",
+      "homogeneous": true,
+      "matches": true,
+      "why": null
+    }
+  },
+  "nd": {
+    "schema": "scalarverse.nd/1",
+    "state": 0.451,
+    "projected": 0.4629,
+    "sigmaP": 0.015304,
+    "distance": -0.0119,
+    "distanceInSigma": -0.78,
+    "status": "inside",
+    "fired": false,
+    "outsideBand": false,
+    "outsideHistory": false,
+    "cannot": "A novelty signal cannot distinguish an emergent event from a broken instrument, an instrument that has been re-scaled, or a reference class that was always too small. It says only that the state is not covered — never that it is real, and never what it means.",
+    "historyRange": [
+      0.402,
+      0.451
+    ],
+    "sigma": 3,
+    "checks": {
+      "envelopeDefined": true,
+      "distanceMeasured": true,
+      "outsideBand": false,
+      "outsideHistory": false
+    },
+    "kind": null,
+    "interpretation": "The state lies inside the envelope, 0.8σ from the projection.",
+    "escalation": null,
+    "because": [
+      "exe:slope",
+      "cycle:5"
+    ]
+  },
+  "contract": {
+    "schema": "scalarverse.exe-contract/1",
+    "issued": true,
+    "tiers": [
+      {
+        "id": "S1",
+        "name": "Standard Monitoring",
+        "authorityTier": "T1",
+        "focus": [
+          "D1",
+          "D2"
+        ],
+        "whoAnswers": "duty-analyst",
+        "buys": "The instrument's account of its own limits: every output labelled with the constraint that bounds it, alerting when a ceiling is active, and a dated acknowledgement that the label was seen.",
+        "deliverables": [
+          "A verified KGS graph per run (`--kgs --write`), including every bounding edge",
+          "A directive set with each mandate's provenance (`--dte --write`)",
+          "An acknowledgement record per alert cycle, retained and citable"
+        ],
+        "responseWindowHours": 24,
+        "acknowledgementRequired": true,
+        "remedyOnBreach": "ANNOTATION: the affected outputs are re-issued with a breach annotation naming the missed acknowledgement, and the omission enters the audit surface as a finding against the operator rather than the model.",
+        "exclusion": "Does not cover judgments. A D3/D4 directive under S1 is reported and unowned: the client receives the finding and no disposition, and the absence of a disposition is itself recorded.",
+        "notIncluded": [
+          "D3/D4 disposition",
+          "D5 ratification",
+          "parameter revision"
+        ],
+        "standing": "The cheapest tier is not the least honest one: every bound is still attached. What is not bought is anyone's judgment."
+      },
+      {
+        "id": "S2",
+        "name": "Active Remediation",
+        "authorityTier": "T2",
+        "focus": [
+          "D3",
+          "D4"
+        ],
+        "whoAnswers": "owning specialist",
+        "whoAnswersDetail": "owning specialist (the operator named on the run)",
+        "buys": "A named specialist's disposition on every inference and decision finding: accepted, declined, or re-scoped, with the reason and the deficit class it was decided under.",
+        "deliverables": [
+          "Everything in S1",
+          "A disposition entry per D3/D4 directive, in the override ledger, attributable and scoped",
+          "A re-engagement memo where a HOLD was refused, stating what evidence would lift it"
+        ],
+        "responseWindowHours": 72,
+        "acknowledgementRequired": true,
+        "remedyOnBreach": "RE-RUN AND RE-DISPOSE: the directive is re-issued to a named alternate specialist, and the missed window is recorded as a declined directive — a declined directive is itself a reportable event, not a lapse to be explained later.",
+        "exclusion": "Does not cover the rules. A specialist may dispose of a directive and may not revise the parameter that produced it (FLIP). A client who wants the rule changed is buying S3, and cannot buy it here.",
+        "notIncluded": [
+          "D5 ratification",
+          "parameter revision"
+        ],
+        "standing": "Judgment is bought here; the rule is not. That boundary is the same one the register draws at E06."
+      },
+      {
+        "id": "S3",
+        "name": "Governed Recalibration",
+        "authorityTier": "T3",
+        "focus": [
+          "D5"
+        ],
+        "whoAnswers": "oversight-body",
+        "buys": "A body above the operating unit that must ratify every governance finding and every change to a generative parameter, within a declared range, on a replay against the client's own decision history.",
+        "deliverables": [
+          "Everything in S1 and S2",
+          "A dated ratification per D5 finding — accept, close, or amend; never an open-ended deferral",
+          "A revision record per parameter change: bounded, replayed, versioned, and naming what it supersedes",
+          "A quarterly attestation of which parameters moved and what the replay showed"
+        ],
+        "responseWindowHours": 720,
+        "acknowledgementRequired": true,
+        "remedyOnBreach": "ESCALATION TO THE READING PARTY: the unresolved governance finding is published in the artefact the client already receives, unattended, until a ratification exists. The system does not silently wait for a committee.",
+        "exclusion": "Does not cover outcomes. No tier covers outcomes. The aggregate boundary is a design contract, and a contract that promised a finding about real funds would be selling the one thing this system has refused since E08.",
+        "notIncluded": [],
+        "standing": "The highest tier buys the ability to change the rules — within declared limits, on measured evidence, with a signature. It does not buy a better result."
+      }
+    ],
+    "obligations": [
+      {
+        "id": "O-PROJ-1",
+        "tier": "S2",
+        "obligation": "issue the projection with its band and its calibration record, or decline it",
+        "carries": "Vector_Slope 0.4629 ± 0.030 over 1 cycle",
+        "windowHours": 72
+      },
+      {
+        "id": "O-PROJ-2",
+        "tier": "S1",
+        "obligation": "none regarding the projection",
+        "carries": "the projection is not sold at S1; a client on Standard Monitoring receives the observed state and no forecast",
+        "windowHours": 24
+      }
+    ],
+    "breachKinds": [
+      {
+        "id": "B1",
+        "kind": "ACKNOWLEDGEMENT_MISSED",
+        "triggers": [
+          "T1"
+        ],
+        "detection": "an alert cycle closed with no acknowledgement record",
+        "severity": "procedural",
+        "remedy": "the outputs of that cycle are re-issued with a breach annotation; the omission is an audit finding against the operator"
+      },
+      {
+        "id": "B2",
+        "kind": "DISPOSITION_MISSED",
+        "triggers": [
+          "T2"
+        ],
+        "detection": "a D3/D4 directive past its window with no ledger disposition",
+        "severity": "procedural",
+        "remedy": "re-issued to a named alternate; the original is recorded as declined"
+      },
+      {
+        "id": "B3",
+        "kind": "RATIFICATION_MISSED",
+        "triggers": [
+          "T3"
+        ],
+        "detection": "a D5 finding past its window with no ratification and no dated deferral",
+        "severity": "governance",
+        "remedy": "published unattended in the artefact, with the window and the missing signatory named"
+      },
+      {
+        "id": "B4",
+        "kind": "BOUND_ABSENT",
+        "triggers": [
+          "ANY"
+        ],
+        "detection": "an output node in a delivered artefact with no bounding edge",
+        "severity": "contractual",
+        "remedy": "the artefact is withdrawn, not annotated: an unbounded output is a schema violation, and delivering one is the only breach that voids the guarantee rather than degrading it"
+      },
+      {
+        "id": "B5",
+        "kind": "PROJECTION_MISSED",
+        "triggers": [
+          "T2"
+        ],
+        "detection": "an issued projection past its 72h window with no calibration record",
+        "severity": "procedural",
+        "remedy": "the projection and the observed value are re-issued together as a calibration record, with the residual between them published; making a missed forecast costly is how a forecaster learns to forecast less boldly, and a forecaster that forecasts less boldly is the failure this breach exists to detect"
+      }
+    ],
+    "structuralRule": "A projection changes who must answer and how fast. It never changes what the system will do, and it never converts a projection into a promise.",
+    "standing": "The contract is modified: S2 owes a projection with its band and its calibration record within 72h.",
+    "inadmissibleStanding": "An inadmissible envelope issues no obligation: the system does not owe a disposition for a forecast it declined to make. Refusal is not delivery, and it is not billed as one."
+  },
+  "referenceClass": {
+    "forecasts": [
+      "the rate of change of a measured index over recorded runs",
+      "the rate of change of the active-deficit set over recorded runs",
+      "whether a new state lies inside or outside the band those two imply"
+    ],
+    "doesNotForecast": [
+      {
+        "id": "N1",
+        "cannot": "the effect of an action on the next cycle"
+      },
+      {
+        "id": "N4",
+        "cannot": "why the series moves as it does"
+      },
+      {
+        "id": "N5",
+        "cannot": "anything about any individual holder or position"
+      },
+      {
+        "id": "N2",
+        "cannot": "how the act of publishing the projection changes the series"
+      }
+    ],
+    "why": "The projection is made of the system's own recorded states, so its error is measurable and its failure is falsifiable. A forecast made of a model of the world would carry no such property, and the system has no warrant to build one.",
+    "falsifier": "The suite fails if an envelope is reported as defined while a stationarity check failed, if a forecast is issued with no band, or if a projection breach is remedied with money."
+  },
+  "levels": {
+    "L0": "the signal, measured",
+    "L1": "the working set that carries it",
+    "L2": "what it is over",
+    "L3": "the window it may be read within",
+    "L4": "the record of who answered",
+    "L5": "the trajectory, and its refusals"
+  },
+  "standing": "State and trajectory are both reported; the trajectory is bounded by a check that can suppress it, and does.",
+  "admissible": true,
+  "referenceClassHistory": {
+    "forecasts": [
+      "the rate of change of a measured index over recorded runs",
+      "the rate of change of the active-deficit set over recorded runs",
+      "whether a new state lies inside or outside the band those two imply"
+    ],
+    "doesNotForecast": [
+      {
+        "id": "N1",
+        "cannot": "the effect of an action on the next cycle"
+      },
+      {
+        "id": "N4",
+        "cannot": "why the series moves as it does"
+      },
+      {
+        "id": "N5",
+        "cannot": "anything about any individual holder or position"
+      },
+      {
+        "id": "N2",
+        "cannot": "how the act of publishing the projection changes the series"
+      }
+    ],
+    "why": "The projection is made of the system's own recorded states, so its error is measurable and its failure is falsifiable. A forecast made of a model of the world would carry no such property, and the system has no warrant to build one.",
+    "falsifier": "The suite fails if an envelope is reported as defined while a stationarity check failed, if a forecast is issued with no band, or if a projection breach is remedied with money."
+  }
+}
