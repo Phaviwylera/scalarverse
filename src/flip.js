@@ -58,9 +58,11 @@
  *
  * Schema: scalarverse.flip/1. Spec: docs/FLIP.md.
  */
-import { createHash } from 'node:crypto';
 import { GRADES, DTE_DEFAULTS, translate } from './dte.js';
 import { DAM_SCHEMA_ID, AUTHORITY_TIERS, assignAuthority } from './dam.js';
+// SHA-256 must work in the browser too: this module is in the web bundle, so
+// node:crypto is off the table — use the vendored pure-JS implementation.
+import { sha256, toHex } from './hashes.js';
 
 export const FLIP_SCHEMA_ID = 'scalarverse.flip/1';
 
@@ -272,7 +274,8 @@ export const RATIFYING_ROLES = AUTHORITY_TIERS.filter((t) => t.owedBack.kind ===
  */
 export const REGISTRY_BY_ID = new Map(PARAMETER_REGISTRY.map((p) => [p.id, p]));
 
-const hash = (s) => createHash('sha256').update(typeof s === 'string' ? s : JSON.stringify(s)).digest('hex');
+const textEncoder = new TextEncoder();
+const hash = (s) => toHex(sha256(textEncoder.encode(typeof s === 'string' ? s : JSON.stringify(s))));
 
 /**
  * Raise a proposal.
