@@ -18,7 +18,7 @@ As of this report, the app boots correctly in browsers for the first time this s
 |---|---|
 | Source files (`src/`) | 58 modules, ~23,374 LOC |
 | Docs (`docs/`) | 37 normative specs, ~9,700 lines |
-| Tests | `tests/run.mjs` — 6,269 lines, **3,524 assertions**, all passing |
+| Tests | `tests/run.mjs` — 6,269 lines, **3,527 assertions**, all passing |
 | DOM smoke | `tests/smoke.mjs` — boots real `main.js` + in-process worker, passes |
 | Browser module graph | 60 modules (everything except CLI/HTTP endpoints — see §14) |
 | Vendor | 2.3 MB — three.js r187, @noble/hashes 2.5.0 |
@@ -83,7 +83,7 @@ vendor/three.core.js        three.js r187 core
 vendor/noble/hashes/*       @noble/hashes 2.5.0 (sha2, sha3, legacy ripemd160)
 docs/                       37 normative specs (MSE, ATF, ODAL, …)
 examples/                   16 fixture JSON/JSON-LD reference documents
-tests/run.mjs               6,269-line suite (3,524 assertions) + derivation benchmark
+tests/run.mjs               6,269-line suite (3,527 assertions) + derivation benchmark
 tests/smoke.mjs             DOM smoke (stub DOM/THREE, in-process worker)
 tests/cah-endpoint.mjs      HTTP contract test for the /audit endpoint
 tests/stubs/                smoke stubs (DOM, THREE, module hooks)
@@ -105,7 +105,7 @@ The site shipped broken and was fixed in layers. Timeline on `main` during this 
 | `f5c0f22` | #39 | Watchdog v2: banner now reports the exact failed file (capture-phase listener + `fetch()` + dynamic `import()`), pointing at the real culprit |
 | `3b3d8f3` | #40 | **Root cause fixed**: `src/flip.js` imported `node:crypto`, unreachable in browsers → whole module graph failed to instantiate. Now uses vendored pure-JS SHA-256 (`src/hashes.js`, UTF-8 `TextEncoder`) |
 
-**Why it took this long:** browsers fail ES module *graphs* atomically — one unresolvable nested import kills everything, and `<script type="module" src="main.js">` only reports the *entry* error. `node:crypto` (via `main.js → lookup.js → stl.js → am.js → flip.js`) worked in Node (tests green, 3,524 assertions) while every browser was 100% dead. Evidence gathered en route: chrome://gpu dump (WebGL2 hardware-accelerated — GPU was never the problem), public Vercel alias (app serves anonymously, `main.js` HTTP 200 with correct MIME), the smoke suite (passes under a Node stub THREE) — only the browser was unverifiable until the watchdog made the failure legible, and esbuild's bundle failure named the exact specifier.
+**Why it took this long:** browsers fail ES module *graphs* atomically — one unresolvable nested import kills everything, and `<script type="module" src="main.js">` only reports the *entry* error. `node:crypto` (via `main.js → lookup.js → stl.js → am.js → flip.js`) worked in Node (tests green, 3,527 assertions) while every browser was 100% dead. Evidence gathered en route: chrome://gpu dump (WebGL2 hardware-accelerated — GPU was never the problem), public Vercel alias (app serves anonymously, `main.js` HTTP 200 with correct MIME), the smoke suite (passes under a Node stub THREE) — only the browser was unverifiable until the watchdog made the failure legible, and esbuild's bundle failure named the exact specifier.
 
 **Lesson now enforced by repo state:** the browser graph must contain no `node:*` imports. `esbuild --bundle` of the entry is the fast pre-flight check (it failed with `Could not resolve "node:crypto"` before the fix; builds cleanly now, ~1.5 MB).
 
@@ -233,7 +233,7 @@ Everything above is computed by the worker (or main thread) and rendered by the 
 
 This path pulls the **entire institutional stack** into the browser bundle (60 modules): `uvg.js` (verdict ladder), `stl.js` (modes/capacity), `am.js` (three-view meet), `sct.js` (foundational assertion/negative space/exit condition), `exe.js` (dual extrapolation), `am/sct/stl` chain → `flip.js` (calibration registry) → `dam.js` (authority matrix) → `dte.js` → `ftx.js` → `kgs.js` (JSON-LD graph + verifier) → `dcl.js` (12-check fail-closed gate) → `cah.js` (compliance hook, T_score conjunction + drift), `his.js`, `tsw.js`, `tsf.js`/`dsm.js`/`vpc.js` (magnitude/credible interval), `mc.js` (covenant), `tca.js` (service contract), `vsl.js` (claims+falsifiers), `override.js` (ledger), `err.js` (14-entry risk register) — plus `iroi/arbiter/odal/edfp/radv/mse/atf` from §10.
 
-**The inverse index.** `findAddress` no longer pays a throwaway scan per query: every point it derives is inserted into a persistent `Map` (`ethLower`/`btc` → sample index, both families in the same secp256k1 pass), so a full miss completes the index and every later lookup is O(1). `indexSample` is the same pass exposed as a one-click button (chunked with yields, resumable from the indexed prefix) that reports distinct-key counts, throughput, and `collisions` — the injectivity audit of the deterministic mapping on the sample (expected: 0). Scope is load-bearing: the index covers the session's sampled manifold only (≤ 200,000 of 2^256), never the space; seeded populations make it reproducible. There is no efficient Address → Scalar path outside the sample — that is the discrete-log/preimage boundary, not an implementation gap.
+**The inverse index.** `findAddress` no longer pays a throwaway scan per query: every point it derives is inserted into two native hash maps (`eth: Map<hex40, i>`, `btc: Map<base58check, i>`; keys normalized, prefixed-string layout micro-benchmarked at ~6× slower end-to-end than hex40 keys), so a full miss completes the index and every later lookup is expected O(1) (~66 ns pre-parsed, ~188 ns from a raw address string, 200k-entry benchmark in `docs/LOOKUP.md`). `indexSample` is the same sweep exposed as a one-click button (300-point chunks, yields, resumable from the indexed prefix) reporting throughput, per-family distinct counts, and `collisions` — the injectivity audit of the deterministic mapping on the sample (expected: 0). Every HIT and MISS carries the **coverage metric** (`covered/n`, `sampleDensity = n/2^bits` ≈ 1.7e-72), and a HIT additionally resolves the matched star's Ω percentile via `omegaDetail` — the found star re-enters the audited Ω field rather than standing alone. Scope is load-bearing: the index covers the session's sampled manifold only (≤ 200,000 of 2^256), never the space; seeded populations make it reproducible. There is no efficient Address → Scalar path outside the sample — that is the discrete-log/preimage boundary, not an implementation gap.
 
 **The lesson of §4:** this entire tree is one failure unit to the *browser*. `flip.js`'s `node:crypto` invalidated all 60 modules. Tests never exercised it (Node resolves it); only the browser target DCE-checks it truly.
 
@@ -274,7 +274,7 @@ Everything else — all three.js rendering, all analytics, the full governance s
 ## 15. Verification
 
 ```
-node tests/run.mjs                                # ~45 s · 3,524 assertions · includes derivation benchmark
+node tests/run.mjs                                # ~45 s · 3,527 assertions · includes derivation benchmark
 node --import ./tests/stubs/register.mjs tests/smoke.mjs   # ~60 s · boots real main.js with stub DOM/THREE
 node tests/cah-endpoint.mjs                       # /audit HTTP contract
 ```
@@ -339,4 +339,4 @@ Useful pre-flight (not committed): `esbuild --bundle src/main.js --alias:three=v
 
 ---
 
-*Report generated 2026-12-10, branched from `main` at `3b3d8f3`; includes the inverse-index enhancement (message catalog entries, collision audit) added on `arena/1d96fc06-scalarverse`. All numbers verified in-session: file/LOC counts from `wc`/`find`, assertions from the test run (3,524), deployment state from the Vercel API, browser-bundle size from esbuild, and the module-graph closure by transitive scan.*
+*Report generated 2026-12-10, branched from `main` at `3b3d8f3`; includes the inverse-index enhancement (message catalog entries, collision audit) added on `arena/1d96fc06-scalarverse`. All numbers verified in-session: file/LOC counts from `wc`/`find`, assertions from the test run (3,527), deployment state from the Vercel API, browser-bundle size from esbuild, and the module-graph closure by transitive scan.*

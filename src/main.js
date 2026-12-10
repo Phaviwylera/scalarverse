@@ -912,8 +912,27 @@ const ui = initUI({
       { type: 'findAddress', address: a, kind: isEth ? 'ethereum' : 'bitcoin' },
       (done, total) => ui.setLookupProgress(done, total),
     );
-    // coverage context: a miss is scoped to the sampled manifold, never to the address
-    res.coverage = { n: sampled, bits };
+    // coverage context: a hit OR a miss is scoped to the sampled manifold,
+    // never to the address — report the sample's density in the keyspace and
+    // the index's health alongside every answer
+    res.coverage = {
+      n: sampled,
+      bits,
+      kind: isEth ? 'ethereum' : 'bitcoin',
+      covered: typeof res.covered === 'number' ? res.covered : null,
+      distinctEth: res.distinctEth ?? null,
+      distinctBtc: res.distinctBtc ?? null,
+      collisions: res.collisions ?? null,
+      sampleDensity: typeof res.sampleDensity === 'number' ? res.sampleDensity : (sampled ? sampled / 2 ** bits : 0),
+      indexBuilt: typeof res.covered === 'number' ? res.covered >= sampled : res.indexedCoverage === 1,
+    };
+    if (res.found && omegaCache) {
+      // the matched star re-enters the audited Ω field — surface its Ω percentile here
+      try {
+        const d = await callWorker({ type: 'omegaDetail', index: res.index });
+        res.omegaHit = { omega: d.omega, percentile: d.percentile };
+      } catch (_) { /* Ω detail is optional enrichment */ }
+    }
     if (res.found) {
       const reveal = revealStar(res.index);
       const p = pointFromScalar(scalarAt(res.index), bits, model);
