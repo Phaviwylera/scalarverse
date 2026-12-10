@@ -4,7 +4,7 @@
  *  - nebula  : spectral background whose glow concentrates where the
  *              wallet mixture model is dense (exchange hubs, clusters)
  *  - foam    : quantum-foam micro-particles filling the hypervolume
- *  - lattice : faint geometric grid whose line luminance follows the
+ *  - lattice : faint spherical cage whose line luminance follows the
  *              same density function
  */
 import * as THREE from 'three';
@@ -53,9 +53,14 @@ export function buildFoam() {
   const positions = new Float32Array(n * 3);
   const colors = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
-    positions[i * 3] = (Math.random() * 2 - 1) * 1.7;
-    positions[i * 3 + 1] = (Math.random() * 2 - 1) * 1.7;
-    positions[i * 3 + 2] = (Math.random() * 2 - 1) * 1.7;
+    // uniform in a ball (not a cube) — matches the spherical manifold
+    const r = Math.cbrt(Math.random()) * 1.7;
+    const cosPhi = Math.random() * 2 - 1;
+    const sinPhi = Math.sqrt(Math.max(0, 1 - cosPhi * cosPhi));
+    const theta = Math.random() * 2 * Math.PI;
+    positions[i * 3] = r * sinPhi * Math.cos(theta);
+    positions[i * 3 + 1] = r * sinPhi * Math.sin(theta);
+    positions[i * 3 + 2] = r * cosPhi;
     const t = 0.35 + Math.random() * 0.4;
     colors[i * 3] = 0.45 * t;
     colors[i * 3 + 1] = 0.62 * t;
@@ -76,28 +81,44 @@ export function buildFoam() {
   return new THREE.Points(geo, mat);
 }
 
+/**
+ * Spherical cage: latitude rings plus great-circle "meridians" through the
+ * poles, line luminance following the same density field. Replaces the old
+ * cubic 8×8×8 lattice so the boundary of the manifold reads as a sphere.
+ */
 export function buildLattice(model) {
-  const dim = 8;
-  const q = 1.02;
+  const R = 1.02;
+  const LAT_RINGS = 6;   // internal latitude rings (poles carry no ring)
+  const MERIDIANS = 12;  // great circles through the poles
+  const SEG = 48;        // segments per circle
   const pos = [];
   const col = [];
-  const step = (2 * q) / dim;
   const colorAt = (x, y, z) => {
     const d = densityAt(x, y, z, model);
     const warm = Math.min(1, d * 1.1);
     return [0.10 + 0.30 * warm, 0.22 + 0.14 * warm, 0.38 + 0.10 * warm];
   };
+  const pointAt = (theta, phi) => [
+    R * Math.sin(theta) * Math.cos(phi),
+    R * Math.cos(theta),
+    R * Math.sin(theta) * Math.sin(phi),
+  ];
   const edge = (a, b) => {
     pos.push(a[0], a[1], a[2], b[0], b[1], b[2]);
-    const ca = colorAt(...a), cb = colorAt(...b);
-    col.push(...ca, ...cb);
+    col.push(...colorAt(...a), ...colorAt(...b));
   };
-  for (let i = 0; i <= dim; i++) {
-    for (let j = 0; j <= dim; j++) {
-      const a = -q + i * step, b = -q + j * step;
-      edge([-q, a, b], [q, a, b]);
-      edge([a, -q, b], [a, q, b]);
-      edge([a, b, -q], [a, b, q]);
+  // latitude rings at polar angles theta ∈ (0, π)
+  for (let li = 1; li <= LAT_RINGS; li++) {
+    const theta = Math.PI * li / (LAT_RINGS + 1);
+    for (let j = 0; j < SEG; j++) {
+      edge(pointAt(theta, 2 * Math.PI * j / SEG), pointAt(theta, 2 * Math.PI * (j + 1) / SEG));
+    }
+  }
+  // meridians: great circles through both poles
+  for (let mi = 0; mi < MERIDIANS; mi++) {
+    const phi = Math.PI * mi / MERIDIANS;
+    for (let j = 0; j < SEG; j++) {
+      edge(pointAt(2 * Math.PI * j / SEG, phi), pointAt(2 * Math.PI * (j + 1) / SEG, phi));
     }
   }
   const geo = new THREE.BufferGeometry();

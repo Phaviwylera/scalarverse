@@ -31,8 +31,8 @@
  *     that can reach the signer.
  *
  *     The falsification is instead performed with ANALYTICAL injections that no
- *     external party supplies: void interiors and the extreme corners of the
- *     manifold. These are chosen to be maximally adversarial to the model's own
+ *     external party supplies: void interiors and the extreme boundary poles of
+ *     the manifold. These are chosen to be maximally adversarial to the model's own
  *     assumptions and cost nothing to obtain. The Defensive Risk Brief tells the
  *     user what to verify THEMSELVES and states the refusal explicitly.
  *
@@ -244,8 +244,8 @@ export function adversarialPoints(model, n) {
       });
     }
   }
-  // extreme corners of the projected hypercube — the boundary of 𝓜 itself
-  for (const s of [[1, 1, 1], [-1, -1, -1], [1, -1, 1], [-1, 1, -1]]) {
+  // extreme boundary poles of the projected hypersphere — the boundary of 𝓜 itself
+  for (const s of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [Math.SQRT1_2, Math.SQRT1_2, 0], [-Math.SQRT1_2, -Math.SQRT1_2, 0]]) {
     pts.push({ x: s[0], y: s[1], z: s[2], kind: 'manifold-corner' });
   }
   return pts;

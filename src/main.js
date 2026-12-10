@@ -28,6 +28,23 @@ let fallbackDpr = 1;
 let fallbackWidth = innerWidth;
 let fallbackHeight = innerHeight;
 
+// --- boot watchdog --------------------------------------------------------
+// Installed before any engine work so a failure anywhere during boot paints a
+// visible, dismissible error instead of a silent page whose buttons are dead.
+// The inline classic script in index.html covers failures that prevent this
+// module from evaluating at all (blocked ES modules, file:// protocol, no
+// WebGL2); this handler covers everything thrown while it evaluates and runs.
+const bootError = (err) => {
+  const msg = String((err && err.message) || err || 'unknown error');
+  if (typeof window !== 'undefined' && window.__scalarverseBootError) {
+    window.__scalarverseBootError('boot', msg);
+  } else {
+    console.error('Scalarverse boot error:', err);
+  }
+};
+window.addEventListener('error', (e) => bootError(e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => bootError(e.reason));
+
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -50,6 +67,7 @@ try {
     notice.style.cssText = 'position:fixed;z-index:5;top:70px;left:26px;padding:10px 14px;color:#eef6ff;background:#102542;border:1px solid #65dfff66;border-radius:10px';
     notice.textContent = 'Canvas rendering is unavailable in this browser. Enable graphics acceleration and reload to view the scalar space.';
     document.body.appendChild(notice);
+    bootError(err);
     throw err;
   }
   canvasFallback = ctx;
@@ -973,12 +991,8 @@ function animate(t) {
   requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
-
-// surface unhandled errors instead of failing silently
-window.addEventListener('error', (e) => ui.toast('Engine error: ' + (e.message || 'unknown')));
-window.addEventListener('unhandledrejection', (e) => {
-  ui.toast('Engine error: ' + ((e.reason && e.reason.message) || e.reason || 'unknown'));
-});
+// module boot complete: clear the inline watchdog in index.html
+window.__scalarverseBooted = true;
 
 setDetail();
 ui.initSync('ethereum', loadEndpointConfig('ethereum'));
