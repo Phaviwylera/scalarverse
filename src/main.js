@@ -373,6 +373,13 @@ function applyVimOverlay(on) {
 }
 
 // --- generation (worker) -------------------------------------------------
+async function refreshIndexStatus() {
+  try {
+    const res = await callWorker({ type: 'indexStatus' });
+    ui.setIndexStatus(res);
+  } catch (err) { /* optional enrichment — the panel renders its default line */ }
+}
+
 async function generate(total, seed = null) {
   requestedTotal = total;
   const n = Number(total > BigInt(MAX_RENDER) ? BigInt(MAX_RENDER) : total);
@@ -396,6 +403,7 @@ async function generate(total, seed = null) {
     throw err;
   }
   scalarWords = res.words;
+  ui.setIndexStatus(null);   // a fresh population starts with an empty inverse index
   inspectedIndex = -1;   // the old index refers to a population that no longer exists
   wordCount = res.wordCount;
   geo.setAttribute('position', new THREE.BufferAttribute(res.positions, 3));
@@ -904,6 +912,8 @@ const ui = initUI({
       { type: 'findAddress', address: a, kind: isEth ? 'ethereum' : 'bitcoin' },
       (done, total) => ui.setLookupProgress(done, total),
     );
+    // coverage context: a miss is scoped to the sampled manifold, never to the address
+    res.coverage = { n: sampled, bits };
     if (res.found) {
       const reveal = revealStar(res.index);
       const p = pointFromScalar(scalarAt(res.index), bits, model);
@@ -930,6 +940,16 @@ const ui = initUI({
     // the browser does not hold a verdict declaration, and the fallback is
     // computed from the contract alone.
     return { ...res, ...missFallback(a, isEth ? 'ethereum' : 'bitcoin') };
+  },
+  onBuildAddressIndex: async (onProgress) => {
+    if (!scalarWords) { ui.toast('Generate a universe first'); return null; }
+    // one chunked pass over the sampled manifold; resumable via the worker cache
+    const res = await callWorker({ type: 'indexSample' }, onProgress);
+    ui.setIndexStatus(res);
+    ui.toast(res.collisions === 0
+      ? 'Inverse index built · ' + formatGrouped(BigInt(res.distinctEth)) + ' ETH + ' + formatGrouped(BigInt(res.distinctBtc)) + ' BTC addresses · 0 collisions'
+      : 'Inverse index built with ' + res.collisions + ' address collisions — report this');
+    return res;
   },
   onSyncNow: () => syncNow(false),
   onSyncAutoToggle: syncAutoToggle,
@@ -996,7 +1016,7 @@ window.__scalarverseBooted = true;
 
 setDetail();
 ui.initSync('ethereum', loadEndpointConfig('ethereum'));
-generate(DEFAULT_TOTAL).catch((err) => {
+generate(DEFAULT_TOTAL).then(refreshIndexStatus).catch((err) => {
   console.error(err);
   ui.toast('Initial generation failed');
 });

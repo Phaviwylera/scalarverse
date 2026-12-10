@@ -696,37 +696,37 @@ section('wallet lookup (provenance-scoped address → star)');
   posts.length = 0;
 
   // ETH: lowercase + checksummed forms both match, correct index returned
-  handleMessage({ type: 'findAddress', kind: 'ethereum', address: idx7.public_ethereum_address.toLowerCase(), id: 922 }, post);
+  await handleMessage({ type: 'findAddress', kind: 'ethereum', address: idx7.public_ethereum_address.toLowerCase(), id: 922 }, post);
   assert(posts[0].found === true && posts[0].index === 7, 'ETH lookup (lowercase) → index 7');
   posts.length = 0;
-  handleMessage({ type: 'findAddress', kind: 'ethereum', address: idx7.public_ethereum_address, id: 923 }, post);
+  await handleMessage({ type: 'findAddress', kind: 'ethereum', address: idx7.public_ethereum_address, id: 923 }, post);
   assert(posts[0].found === true && posts[0].index === 7, 'ETH lookup (checksummed) → index 7');
   posts.length = 0;
 
   // BTC lookup
-  handleMessage({ type: 'findAddress', kind: 'bitcoin', address: idx3.bitcoin_address, id: 924 }, post);
+  await handleMessage({ type: 'findAddress', kind: 'bitcoin', address: idx3.bitcoin_address, id: 924 }, post);
   assert(posts[0].found === true && posts[0].index === 3, 'BTC lookup → index 3');
   posts.length = 0;
 
   // foreign addresses: plain miss, no key material in the response
   // (a full miss-scan emits progress messages first — select the result)
   const resultOf = (posts) => posts.filter((m) => m.type === 'result').pop();
-  handleMessage({ type: 'findAddress', kind: 'ethereum', address: '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf', id: 925 }, post);
+  await handleMessage({ type: 'findAddress', kind: 'ethereum', address: '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf', id: 925 }, post);
   assert(resultOf(posts).found === false && !('index' in resultOf(posts)), 'foreign ETH address → plain miss');
   posts.length = 0;
-  handleMessage({ type: 'findAddress', kind: 'bitcoin', address: '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH', id: 926 }, post);
+  await handleMessage({ type: 'findAddress', kind: 'bitcoin', address: '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH', id: 926 }, post);
   assert(resultOf(posts).found === false && !('index' in resultOf(posts)), 'foreign BTC address → plain miss');
   posts.length = 0;
 
   // invalid input rejected
-  handleMessage({ type: 'findAddress', kind: 'ethereum', address: '0x123', id: 927 }, post);
+  await handleMessage({ type: 'findAddress', kind: 'ethereum', address: '0x123', id: 927 }, post);
   assert(posts[0].type === 'error', 'invalid address rejected');
 
-  // scan progress reported on a full miss
+  // a full miss has already built the inverse index during the earlier
+  // foreign-address scan, so it is served from the map with no re-derivation
   posts.length = 0;
-  handleMessage({ type: 'findAddress', kind: 'ethereum', address: '0x000000000000000000000000000000000000dEaD', id: 928 }, post);
-  assert(posts.some((m) => m.type === 'progress'), 'scan reports progress');
-  assert(posts[posts.length - 1].found === false, 'miss after full scan');
+  await handleMessage({ type: 'findAddress', kind: 'ethereum', address: '0x000000000000000000000000000000000000dEaD', id: 928 }, post);
+  assert(posts.length === 1 && posts[0].found === false, 'miss served from the completed inverse index');
 
   // deriveBatch export populates the lookup cache → subsequent lookups hit it
   posts.length = 0;
@@ -736,11 +736,68 @@ section('wallet lookup (provenance-scoped address → star)');
   }, post);
   posts.length = 0;
   const idx20 = deriveWallet(scalarFromWordsTest(gen.words, 20, gen.wordCount));
-  handleMessage({ type: 'findAddress', kind: 'ethereum', address: idx20.public_ethereum_address, id: 930 }, post);
+  await handleMessage({ type: 'findAddress', kind: 'ethereum', address: idx20.public_ethereum_address, id: 930 }, post);
   assert(posts[0].found === true && posts[0].index === 20 && posts[0].cached === true, 'post-export lookup served from cache');
   posts.length = 0;
-  handleMessage({ type: 'findAddress', kind: 'ethereum', address: idx7.public_ethereum_address, id: 931 }, post);
+  await handleMessage({ type: 'findAddress', kind: 'ethereum', address: idx7.public_ethereum_address, id: 931 }, post);
   assert(posts[0].found === true && posts[0].index === 7 && posts[0].cached === true, 'cache hit spans exported range');
+}
+
+// ------------------------------------- inverse index (sample-wide, address → star)
+section('inverse index (sample-wide address → star)');
+{
+  const posts = [];
+  const post = (m) => posts.push(m);
+  const { handleMessage } = await import('../src/worker-core.js');
+  await handleMessage({ type: 'generate', n: 200, bits: 256, seed: 4242, id: 960 }, post);
+  const gen = posts.find((m) => m.id === 960 && m.type === 'result');
+  const scalarFromWordsIdx = (words, i, wc) => {
+    let d = 0n;
+    for (let k = 0; k < wc; k++) d = (d << 32n) | BigInt(words[i * wc + k]);
+    return d;
+  };
+  posts.length = 0;
+
+  // status before building: not built, coverage zero
+  await handleMessage({ type: 'indexStatus', id: 961 }, post);
+  const s0 = posts.find((m) => m.type === 'result');
+  assert(s0.built === false && s0.covered === 0 && s0.n === 200, 'fresh population: inverse index not built');
+  posts.length = 0;
+
+  // full pass: progress reported, both key families filled, injective on sample
+  await handleMessage({ type: 'indexSample', id: 962 }, post);
+  const idx = posts.find((m) => m.type === 'result');
+  assert(posts.some((m) => m.type === 'progress'), 'indexSample reports progress');
+  assert(idx.complete === true && idx.indexed === 200 && idx.covered === 200, 'indexSample indexes the full sample');
+  assert(idx.distinctEth === 200 && idx.distinctBtc === 200, 'indexSample fills both key families');
+  assert(idx.collisions === 0, 'deterministic mapping injective on the sample (0 collisions)');
+  posts.length = 0;
+
+  // lookups after the build are map hits, not re-derivations
+  const rec5 = deriveWallet(scalarFromWordsIdx(gen.words, 5, gen.wordCount));
+  await handleMessage({ type: 'findAddress', kind: 'ethereum', address: rec5.public_ethereum_address, id: 963 }, post);
+  assert(posts[0].found === true && posts[0].index === 5 && posts[0].cached === true, 'post-build ETH lookup served from the inverse index');
+  posts.length = 0;
+  const rec9 = deriveWallet(scalarFromWordsIdx(gen.words, 9, gen.wordCount));
+  await handleMessage({ type: 'findAddress', kind: 'bitcoin', address: rec9.bitcoin_address, id: 964 }, post);
+  assert(posts[0].found === true && posts[0].index === 9 && posts[0].cached === true, 'post-build BTC lookup served from the inverse index');
+  posts.length = 0;
+
+  // status after build
+  await handleMessage({ type: 'indexStatus', id: 965 }, post);
+  const s1 = posts.find((m) => m.type === 'result');
+  assert(s1.built === true && s1.covered === 200 && s1.distinctEth === 200 && s1.distinctBtc === 200 && s1.collisions === 0, 'indexStatus reports the built inverse index');
+  posts.length = 0;
+
+  // re-running the build reuses the indexed prefix — nothing is re-derived
+  await handleMessage({ type: 'indexSample', id: 966 }, post);
+  const again = posts.find((m) => m.type === 'result');
+  assert(again.indexed === 0 && again.reusedPrefix === 200, 're-running the build reuses the prefix');
+  posts.length = 0;
+
+  // a miss against the built index derives nothing
+  await handleMessage({ type: 'findAddress', kind: 'ethereum', address: '0x000000000000000000000000000000000000dEaD', id: 967 }, post);
+  assert(posts.length === 1 && posts[0].found === false && posts[0].scanned === 0, 'miss against a built index derives nothing');
 }
 
 // ------------------------------------- gap-filling probes + audit patterns

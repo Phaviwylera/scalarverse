@@ -53,7 +53,35 @@ A `MISS` is scoped to the sample and is **not** evidence about the address:
 
 That sentence is the data, not a disclaimer laid over it.
 
-### 1.3 The stage trace
+### 1.3 The inverse index (sample-wide `address → star`)
+
+Retrieval (S1) is served by a resumable inverse map over the **sampled
+manifold only**. One derivation per sampled point fills both key families
+(ETH `keccak(pubkey)[12:]` and BTC `hash160(compressed pubkey)`) in a single
+secp256k1 pass. Two entry points share it:
+
+- `indexSample` (engine worker message, "Build inverse index · one pass" in
+  the panel) — an explicit, chunked full pass with progress events, throughput
+  and collision counts. Resumable: an already-indexed prefix is never
+  re-derived.
+- `findAddress` — an incremental pass: the first lookup may pay one
+  derivation pass, and every lookup after it is O(1). A full MISS scan also
+  completes the index, so a miss is never charged for twice.
+
+`indexStatus` reports coverage (`covered / n`), distinct keys per family and
+`collisions` — the count of sample points that produced the same address key.
+The deterministic mapping is bijective up to hash collisions, so the expected
+value is 0; a non-zero value is an integrity finding, not a tuning knob.
+
+**Scope, stated once and load-bearing:** the index covers exactly the
+session's sampled population — at most 200,000 of 2^256 scalars (~1.7e-72 of
+the space). It cannot be extended into the space; enumerating the space is
+not an engineering problem. A MISS from a built index is an exact statement
+about the sample and nothing about the address. In seeded mode the population
+is reproducible, so the index is reproducible too — that is the model
+verification property this feature exists for.
+
+### 1.4 The stage trace
 
 Every stage is recorded with its status — `OK`, `DEGRADED` (ran with less input),
 `SKIPPED` (with a reason). A skipped stage is written down rather than omitted,
