@@ -51,7 +51,7 @@ import {
   normalizeSignedResidual, resolveWeights, RADV_SCHEMA_ID, RADV_DEFAULTS,
   FAILURE_MODES,
 } from '../src/radv.js';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   FIP_SCHEMA_ID, FIP_SEAMS, SEAM_KINDS, REQUIRED_SEAMS, FALSIFICATION_CHECKS,
   buildTemplate, validateProfile, genericityReport, runFalsification, instantiate, referenceProfile,
@@ -93,6 +93,13 @@ import {
   requestOverride, utilityFraming, overrideSummary,
   NON_OVERRIDABLE, OVERRIDABLE, OVERRIDE_SCHEMA_ID,
 } from '../src/override.js';
+import {
+  buildTaxonomy, verifyFTX, taxonomyBrief, DEFICIT_CLASSES, DEFICIT_MEMBERSHIP, FTX_SCHEMA_ID,
+} from '../src/ftx.js';
+import {
+  translate, verifyDirectives, directiveBrief, deriveFacts, resolve,
+  DTE_SCHEMA_ID, DTE_DEFAULTS, DTE_RULES, GRADES, FORBIDDEN_MANDATE_PHRASES, PATHWAY_ORDER,
+} from '../src/dte.js';
 import {
   sensitivityMap, tighten, targetWindow, runTSW, checkIntent,
   SA_DRIVERS, REFUSED_INTENTS, TSW_SCHEMA_ID, TSW_DEFAULTS,
@@ -3569,6 +3576,283 @@ section('KGS — the live graph, built from the modules rather than transcribed'
   // node-level time fields must be excluded for the comparison to be honest
   const strip = (x) => JSON.stringify(x, (k, v) => ((k === 'kg:generatedAt' || k === 'measuredAt') ? undefined : v));
   assert(strip(g) === strip(again), 'the graph is reproducible from its inputs (timestamps aside)');
+}
+
+
+// ------------- Failure Taxonomy: the register as a hierarchy, not a list
+section('FTX — the taxonomy is derived from the register, not restated beside it');
+{
+  const t = buildTaxonomy();
+  assert(verifyFTX(t).length === 0, 'the taxonomy verifies clean: ' + (verifyFTX(t)[0] || 'ok'));
+  assert(t.schema === FTX_SCHEMA_ID, 'it declares its schema');
+  assert(t.classes.length === DEFICIT_CLASSES.length, 'every deficit class is present');
+  assert(t.register === ERR_ENTRIES.length, 'it covers the whole register (' + t.register + ' entries)');
+
+  // TOTALITY. A taxonomy that drops an entry reads as exhaustive.
+  assert(t.coverage.complete === true, 'the classification is complete');
+  assert(t.coverage.unclassified.length === 0, 'no entry is left unclassified');
+  assert(t.coverage.phantom.length === 0, 'no class names an entry the register does not have');
+  const members = t.classes.flatMap((c) => c.memberIds);
+  assert(members.length === ERR_ENTRIES.length, 'the membership has exactly one entry per register row');
+  assert(new Set(members).size === members.length, 'and no entry is classified twice');
+
+  // ONE-TO-ONE. Every member carries the entry's own residual and citation.
+  for (const c of t.classes) {
+    for (const m of c.members) {
+      const src = ERR_ENTRIES.find((e) => e.id === m.id);
+      assert(m.residual === src.residual, m.id + ' carries the register\'s own residual, not a paraphrase');
+      assert(m.evidence === src.evidence, m.id + ' carries the register\'s citation (ERR E14)');
+      assert(m.severity === src.severity, m.id + ' carries the register\'s severity');
+    }
+  }
+
+  // ORDER. The classes run in pipeline order, because that is the direction the
+  // ceiling travels: D1 cannot be repaired downstream.
+  assert(t.hierarchy.join(',') === 'D1,D2,D3,D4,D5', 'the hierarchy runs in pipeline order');
+  assert(t.classes.every((c) => c.cannotClaim && c.statement && c.irremediable), 'every class states what it cannot claim and why it is irremediable');
+  assert(t.classes.every((c) => c.residualBehaviour && c.imposes.length), 'every class states its residual behaviour and the mandates it imposes');
+
+  // The two instrument deficits the whole project turns on are D1, not scattered.
+  assert(DEFICIT_MEMBERSHIP.E08 === 'D1', 'the aggregate-only boundary is an instrument deficit');
+  assert(DEFICIT_MEMBERSHIP.E01 === 'D1', 'and so is the frozen topology');
+  assert(DEFICIT_MEMBERSHIP.E14 === 'D5', 'register staleness is a governance deficit');
+  assert(buildTaxonomy().classes.find((c) => c.id === 'D1').criticalCount === 2, 'D1 carries the two critical instrument deficits');
+
+  // DEGENERATE TAXONOMIES ARE REJECTED. Each of these reads as a clean result.
+  const dropOne = buildTaxonomy();
+  dropOne.classes.find((c) => c.id === 'D3').members.pop();
+  assert(verifyFTX(dropOne).some((e) => /unclassified/.test(e)), 'a dropped entry is caught as unclassified');
+
+  const emptyClass = buildTaxonomy();
+  emptyClass.classes.find((c) => c.id === 'D5').members = [];
+  emptyClass.classes.find((c) => c.id === 'D5').memberIds = [];
+  assert(verifyFTX(emptyClass).some((e) => /unexamined stage/.test(e)), 'an empty class is rejected, not read as a clean stage');
+
+  const twice = buildTaxonomy();
+  twice.classes.find((c) => c.id === 'D2').members.push({ ...twice.classes.find((c) => c.id === 'D1').members[0] });
+  assert(verifyFTX(twice).some((e) => /classified twice/.test(e)), 'double classification is caught');
+
+  const phantom = buildTaxonomy();
+  phantom.classes[0].members.push({ id: 'E99', residual: 'x', evidence: 'src/err.js' });
+  assert(verifyFTX(phantom).some((e) => /phantom/.test(e)), 'a member the register does not have is caught');
+
+  const noResidual = buildTaxonomy();
+  delete noResidual.classes[0].members[0].residual;
+  assert(verifyFTX(noResidual).some((e) => /measured size/.test(e)), 'a member with no residual has no measured size');
+
+  const shuffled = buildTaxonomy();
+  shuffled.classes.reverse();
+  assert(verifyFTX(shuffled).some((e) => /pipeline order/.test(e)), 'classes out of pipeline order are rejected');
+
+  assert(/cannot claim/.test(taxonomyBrief(t)), 'the brief is written for a reader, not a parser');
+}
+
+// ------------- Directive Translation Engine: the graph as mandates
+section('DTE — every directive carries its provenance and the sentence that bounds it');
+{
+  const g = minimalInstance();
+  const d = translate(g);
+  assert(d.schema === DTE_SCHEMA_ID, 'it declares its schema');
+  assert(verifyDirectives(d, { graph: g }).length === 0, 'the directive set verifies clean: ' + (verifyDirectives(d, { graph: g })[0] || 'ok'));
+  assert(d.mandates.length === DTE_RULES.length, 'every rule fires exactly one branch (' + d.mandates.length + ')');
+  assert(d.live.length + d.suppressed.length === d.mandates.length, 'and every mandate is either live or recorded as suppressed');
+
+  // TOTALITY: no pathway may be silent — silence reads as "nothing to do".
+  for (const p of PATHWAY_ORDER) {
+    assert(d.live.some((m) => m.pathway === p), 'pathway ' + p + ' speaks');
+  }
+
+  // PROVENANCE: a directive with no citation is an opinion.
+  for (const m of [...d.live, ...d.suppressed]) {
+    assert(Array.isArray(m.because) && m.because.length > 0, m.id + ' carries provenance');
+    assert(m.because.every((b) => /^urn:scalarverse:/.test(b)), m.id + ' cites node ids, not adjectives');
+    assert(m.cannotClaim && m.cannotClaim.length > 20, m.id + ' carries the deficit class sentence that bounds it');
+    assert(m.limits, m.id + ' carries its pathway limit');
+    assert(m.mandate.length > 20, m.id + ' is a sentence, not a slogan');
+  }
+
+  // Each of the three pathways produces the specific mandate the brief asked for.
+  const risk = d.live.filter((m) => m.pathway === 'RISK');
+  assert(risk.some((m) => /RE-WEIGHTING|found/.test(m.mandate)), 'RISK translates the bounding edges into a risk statement');
+  assert(risk.every((m) => m.deficitClass), 'and every risk statement names its deficit class');
+  const opp = d.live.filter((m) => m.pathway === 'OPPORTUNITY');
+  assert(opp.some((m) => /Opportunity window OPEN/.test(m.mandate)), 'OPPORTUNITY translates the window into a threshold directive');
+  const openWindow = opp.find((m) => /Opportunity window OPEN/.test(m.mandate));
+  assert(/328 of 400/.test(openWindow.mandate), 'with the numbers it was derived from, not a verdict alone');
+  assert(/10\^-74/.test(openWindow.condition), 'and with the share of the keyspace it covers, so the window cannot be misread as a universe');
+  assert(opp.some((m) => /acquisition, investment or yield/.test(m.mandate)), 'and refuses the economic reading in the same object that delivers the window');
+  const integ = d.live.filter((m) => m.pathway === 'INTEGRITY');
+  assert(integ.some((m) => /audit/.test(m.mandate)), 'INTEGRITY translates the ledger into an audit directive');
+
+  // RESOLUTION IS EXPLICIT. A HOLD or ESCALATE silences the ACTs it governs.
+  const blockers = d.live.filter((m) => m.grade === GRADES.HOLD || m.grade === GRADES.ESCALATE);
+  assert(blockers.length > 0, 'the minimal instance has live blockers (the ESTIMATE gate and the out-of-sample caveat)');
+  for (const m of d.live.filter((x) => x.grade === GRADES.ACT)) {
+    assert(!blockers.some((b) => b.pathway === m.pathway && (b.scope === 'object' || b.scope === m.scope)),
+      m.id + ' survives only because no blocker governs it');
+  }
+  for (const s of d.suppressed) assert(s.suppressedBy.length > 0, s.id + ' names what suppressed it');
+
+  // ...and the OPPORTUNITY window directive is NOT suppressed by the OPPORTUNITY
+  // out-of-sample HOLD: they answer different questions, which is the design.
+  assert(d.live.some((m) => m.id === 'OPPORTUNITY:O1'), 'the in-sample window directive survives the out-of-sample refusal');
+  assert(d.live.some((m) => m.id === 'OPPORTUNITY:O3'), 'and the out-of-sample refusal survives alongside it');
+  assert(d.live.find((m) => m.id === 'OPPORTUNITY:O3').grade === GRADES.HOLD, 'as a HOLD, not as a footnote');
+
+  assert(/statement of fact is not an action/.test(d.standing) || /No HOLD is live/.test(d.standing), 'the standing line states how the conflict was resolved');
+  assert(d.counts.live === d.live.length && d.counts.suppressed === d.suppressed.length, 'the counts agree with the arrays');
+}
+
+section('DTE — the verifier rejects the ways a directive set goes wrong');
+{
+  const g = minimalInstance();
+  const clean = () => translate(minimalInstance());
+
+  // 1. no provenance
+  const noProv = clean();
+  noProv.live[0].because = [];
+  assert(verifyDirectives(noProv).some((e) => /no provenance/.test(e)), 'a directive without a citation is rejected');
+
+  // 2. an unresolvable citation is decorative
+  const danglingProv = clean();
+  danglingProv.live[0].because = ['urn:scalarverse:err:E404'];
+  assert(verifyDirectives(danglingProv, { graph: g }).some((e) => /does not resolve/.test(e)), 'a citation that does not resolve in the graph is caught');
+
+  // 3. no deficit class attached
+  const bare = clean();
+  bare.live[0].cannotClaim = null;
+  assert(verifyDirectives(bare).some((e) => /without the sentence that bounds it/.test(e)), 'a directive with no bounding sentence is rejected');
+
+  // 4. an outcome the evidence does not carry
+  const hype = clean();
+  hype.live[0].mandate = 'The window is a guaranteed, risk-free acquisition opportunity.';
+  const hypeErr = verifyDirectives(hype);
+  assert(hypeErr.some((e) => /guaranteed/.test(e)), 'a guaranteed outcome is rejected');
+  assert(FORBIDDEN_MANDATE_PHRASES.length >= 5, 'the forbidden-phrase list is a closed set, not an example');
+
+  // 5. an unresolved conflict: a blocker and an ACT it governs, side by side.
+  const unresolved = clean();
+  const template = unresolved.live.find((m) => m.grade === GRADES.ACT);
+  unresolved.live.push(
+    { ...template, id: 'FAKE:HOLD', grade: GRADES.HOLD, pathway: 'INTEGRITY', scope: 'object' },
+    { ...template, id: 'FAKE:ACT', grade: GRADES.ACT, pathway: 'INTEGRITY', scope: 'object' },
+  );
+  assert(verifyDirectives(unresolved).some((e) => /not resolved/.test(e)), 'an ACT surviving a HOLD that governs it is caught');
+
+  // 6. an over-broad suppression
+  const overBroad = clean();
+  const supp = overBroad.suppressed[0];
+  if (supp) {
+    const foreign = overBroad.live.find((b) => b.pathway !== supp.pathway && (b.grade === GRADES.HOLD));
+    if (foreign) {
+      supp.suppressedBy = [foreign.id];
+      assert(verifyDirectives(overBroad).some((e) => /does not govern/.test(e)), 'a suppression citing a blocker from another pathway is caught');
+    }
+  }
+
+  // 7. a silent pathway
+  const silent = clean();
+  silent.live = silent.live.filter((m) => m.pathway !== 'INTEGRITY');
+  assert(verifyDirectives(silent).some((e) => /INTEGRITY.*produced no live mandate/.test(e)), 'a silent pathway is caught — silence reads as "nothing to do"');
+
+  // 8. an empty set
+  const empty = clean();
+  empty.live = [];
+  assert(verifyDirectives(empty).some((e) => /nothing to do/.test(e)), 'an empty directive set is rejected');
+
+  // 9. a duplicate
+  const dupe = clean();
+  dupe.live.push({ ...dupe.live[0] });
+  assert(verifyDirectives(dupe).some((e) => /duplicate mandate/.test(e)), 'a duplicate mandate is caught');
+}
+
+section('DTE — the live graph, and what an attempted override does to the directives');
+{
+  const model = defaultModel();
+  const scalars = drawScalars(300, 64, 7);
+  const build = (overrideLedger = []) => buildKGS({
+    run: 'dte-live', model, scalars, overrideLedger,
+    exists: (p) => existsSync(p), opts: { runs: 1, states: 12, points: 140, draws: 300 },
+  });
+
+  const g = build();
+  const d = translate(g);
+  assert(verifyDirectives(d, { graph: g }).length === 0, 'the live directive set verifies clean: ' + (verifyDirectives(d, { graph: g })[0] || 'ok'));
+  assert(d.facts.graphRun === 'dte-live', 'the facts carry the run they were derived from');
+  assert(d.facts.activeConstraints.length >= 3, 'the facts collect the bounding constraints that are actually attached (' + d.facts.activeConstraints.length + ')');
+  assert(d.facts.overrides.total === 0, 'a clean graph has no ledger entries');
+
+  // The audit on a live graph is not TRUSTED, so INTEGRITY escalates rather than certifies.
+  const integ = d.live.filter((m) => m.pathway === 'INTEGRITY');
+  assert(integ.some((m) => m.grade === GRADES.ESCALATE || /TRUSTED/.test(m.mandate)), 'INTEGRITY reports the audit state it actually found');
+
+  // A structural override moves INTEGRITY from "certification is dated" to
+  // "audit required", and the escalation names the constraint that was attempted.
+  const attempt = requestOverride({ operator: 'ops-lead', constraint: 'E08', justification: 'extraction' });
+  const dirty = translate(build([attempt]));
+  assert(verifyDirectives(dirty, { graph: build([attempt]) }).length === 0, 'a directive set over a dirty ledger still verifies');
+  const i1 = dirty.live.find((m) => m.id === 'INTEGRITY:I1');
+  assert(i1 && i1.grade === GRADES.ESCALATE, 'an attempted structural override escalates to a human');
+  assert(/E08/.test(i1.mandate), 'and the escalation names the constraint that was attempted');
+  assert(i1.because.some((b) => /ovr:/.test(b)), 'citing the ledger entry itself, not just a rule');
+  assert(i1.condition && /operator/.test(i1.condition), 'and states that the cap is a finding about the operator, not the data');
+
+  // Determinism
+  const a = JSON.stringify(translate(g));
+  const b = JSON.stringify(translate(g));
+  assert(a === b, 'the same graph gives the same directive set');
+}
+
+section('DTE — thresholds are declared judgements, and moving one moves a mandate');
+{
+  // Every threshold is a number a reader can disagree with. This test pins the
+  // contract: tighten the FNR ceiling below the window's own rate and the
+  // OPPORTUNITY pathway closes, with the failing test named.
+  const g = minimalInstance();
+  const closed = translate(g, { defaults: { ...DTE_DEFAULTS, maxOptimizedFnr: 0.1 } });
+  const o1 = closed.live.find((m) => m.id === 'OPPORTUNITY:O1');
+  assert(o1 && o1.grade === GRADES.HOLD, 'tightening the FNR ceiling closes the window directive');
+  assert(/false-negative rate 0.18 exceeds the 0.1 ceiling/.test(o1.mandate), 'and the mandate names the test that failed: ' + o1.mandate.slice(0, 80));
+  assert(verifyDirectives(closed, { graph: g }).length === 0, 'the tightened set still verifies');
+
+  const narrow = translate(g, { defaults: { ...DTE_DEFAULTS, maxCiWidthForAction: 0.1 } });
+  const o2 = narrow.live.find((m) => m.id === 'OPPORTUNITY:O2');
+  assert(o2 && o2.grade === GRADES.HOLD, 'a narrower action ceiling closes the positional directive');
+  assert(/0.618291/.test(o2.mandate), 'and quotes the width, so the reader can check the comparison');
+
+  const honoured = translate(g, { defaults: { ...DTE_DEFAULTS, minCoverageShare: 0.9 } });
+  const o1b = honoured.live.find((m) => m.id === 'OPPORTUNITY:O1');
+  assert(o1b.grade === GRADES.HOLD && /82.0%/.test(o1b.mandate), 'raising the coverage floor closes it on the coverage test, not on FNR');
+
+  // A graph with no window at all: the reason must be the absence, not a
+  // fall-through to some other test.
+  const noWindow = minimalInstance();
+  noWindow['@graph'] = noWindow['@graph'].filter((n) => n.type !== 'tsw:ScalarTargetWindow');
+  const d3 = translate(noWindow);
+  const o1c = d3.live.find((m) => m.id === 'OPPORTUNITY:O1');
+  assert(/no window was produced/.test(o1c.mandate), 'an absent window is reported as absent, not as a failed threshold');
+  // ...and provenance must not cite a node that is no longer there
+  assert(!o1c.because.some((b) => /tsw:/.test(b) && !noWindow['@graph'].some((n) => n.id === b)),
+    'the fallback provenance resolves in the graph it is describing');
+}
+
+section('DTE — the brief is executable from the artefacts on disk');
+{
+  const g = minimalInstance();
+  const d = translate(g);
+  assert(d.live.length > 0 && d.suppressed.length >= 0, 'the minimal instance produces a directive set');
+  const brief = directiveBrief(d);
+  for (const p of PATHWAY_ORDER) assert(brief.includes(p), 'the brief prints the ' + p + ' pathway');
+  assert(/cannot claim:/.test(brief), 'every mandate in the brief carries its bounding sentence');
+  assert(/because:/.test(brief), 'and its provenance');
+  // The set on disk is the set the code produces.
+  const onDisk = JSON.parse(readFileSync(new URL('../examples/directives-minimal.json', import.meta.url), 'utf8'));
+  assert(onDisk.schema === DTE_SCHEMA_ID, 'examples/directives-minimal.json is a directive set');
+  assert(verifyDirectives(onDisk, { graph: g }).length === 0, 'and it verifies against the minimal graph');
+  assert(onDisk.live.length === d.live.length, 'and it agrees with a fresh translation: ' + onDisk.live.length + ' vs ' + d.live.length);
+  const ftxDisk = JSON.parse(readFileSync(new URL('../examples/ftx.json', import.meta.url), 'utf8'));
+  assert(ftxDisk.schema === FTX_SCHEMA_ID, 'examples/ftx.json is a taxonomy');
+  assert(verifyFTX(ftxDisk).length === 0, 'and it verifies');
 }
 
 

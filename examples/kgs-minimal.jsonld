@@ -46,7 +46,8 @@
   "kg:note": "A minimal instance showing the four levels and the bounding edge. Values are symbolic; k is the ratio measured in this repository.",
   "kg:roots": [
     "urn:scalarverse:tsf:sym",
-    "urn:scalarverse:tsw:sym"
+    "urn:scalarverse:tsw:sym",
+    "urn:scalarverse:cah:sym"
   ],
   "@graph": [
     {
@@ -99,6 +100,44 @@
       ]
     },
     {
+      "id": "urn:scalarverse:err:E01",
+      "type": "err:Limitation",
+      "err:limitation": "Frozen topology (LI constraint)",
+      "err:controlKind": "disclosure",
+      "err:severity": "critical",
+      "constrains": [
+        "urn:scalarverse:tsw:sym"
+      ]
+    },
+    {
+      "id": "urn:scalarverse:err:E06",
+      "type": "err:Limitation",
+      "err:limitation": "Weight dialing as a licence",
+      "err:controlKind": "hard-gate",
+      "err:severity": "high",
+      "constrains": [
+        "urn:scalarverse:tsw:sym"
+      ]
+    },
+    {
+      "id": "urn:scalarverse:err:E14",
+      "type": "err:Limitation",
+      "err:limitation": "Register staleness",
+      "err:controlKind": "structural",
+      "err:severity": "low",
+      "constrains": []
+    },
+    {
+      "id": "urn:scalarverse:err:E09",
+      "type": "err:Limitation",
+      "err:limitation": "Confidence is not actionability",
+      "err:controlKind": "hard-gate",
+      "err:severity": "medium",
+      "constrains": [
+        "urn:scalarverse:tsw:sym"
+      ]
+    },
+    {
       "id": "urn:scalarverse:err:E04",
       "type": "err:Limitation",
       "err:limitation": "Residual statistic degeneracy",
@@ -115,6 +154,12 @@
       "mc:creed": "Every sentence of the narrative names the articles that back it, and a claim no article supports fails the suite."
     },
     {
+      "id": "urn:scalarverse:mc:M07",
+      "type": "mc:Article",
+      "mc:title": "Read the sign before the magnitude",
+      "mc:creed": "A found fund is zero-sum: one holder’s discovery is the mirror of another’s exposure. The system resolves informational debt; it does not move value."
+    },
+    {
       "id": "urn:scalarverse:mc:M06",
       "type": "mc:Article",
       "mc:title": "Proximity is the null, not the goal",
@@ -126,17 +171,30 @@
       "tsw:driverId": "zScale",
       "tsw:optimizedFnr": 0.18,
       "tsw:fnrThreshold": 0.0833,
+      "tsw:bitLength": 256,
       "tsw:scalarRange": {
         "lower": "0x16d521e7efda8af36e120391e266a081f8a5ecfae26b4287cd4714dad45425b4",
         "upper": "0xea115790dc85cbc1da46fedfb63e9e31dae9156df0dde0afd5ccffab0d0eec57",
-        "sampleShare": 0.82
+        "sampleShare": 0.82,
+        "bitLength": 256
       },
+      "tsw:scopeOver": "the generated sample",
+      "tsw:sampleSize": 400,
       "tsw:scopeNotOver": "the keyspace — this range is a slice of the sample, and the sample is a mock population",
       "derivedFrom": "urn:scalarverse:tsf:sym",
       "boundedBy": [
         "urn:scalarverse:err:E08",
         "urn:scalarverse:mc:M06"
       ]
+    },
+    {
+      "id": "urn:scalarverse:cah:sym",
+      "type": "cah:AuditResult",
+      "cah:status": "TRUSTED",
+      "cah:tScore": 0.96,
+      "cah:weakest": "consistency",
+      "cah:rule": "T_score = min(score of each in-scope component) — a conjunction, not an average",
+      "cah:recompute": "min(0.96, 0.96, 1) = 0.96"
     }
   ],
   "kg:levels": {
@@ -147,13 +205,14 @@
     "4": "vocabulary — how it is described (his:Term)"
   },
   "kg:counts": {
-    "nodes": 8,
+    "nodes": 14,
     "byType": {
       "tsf:SignalState": 1,
-      "err:Limitation": 3,
+      "err:Limitation": 7,
       "kg:Omission": 1,
-      "mc:Article": 2,
-      "tsw:ScalarTargetWindow": 1
+      "mc:Article": 3,
+      "tsw:ScalarTargetWindow": 1,
+      "cah:AuditResult": 1
     }
   },
   "kg:standing": "Every derived node names what generates it and what bounds it. A number without its bounding edge is a dashboard value, and this schema does not admit one."

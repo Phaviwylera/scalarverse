@@ -42,8 +42,8 @@
     }
   },
   "kg:schemaVersion": "scalarverse.kgs/1",
-  "kg:run": "cli-2026-12-10140738",
-  "kg:generatedAt": "2026-12-10T14:07:38.906Z",
+  "kg:run": "cli-2026-12-10141916",
+  "kg:generatedAt": "2026-12-10T14:19:16.868Z",
   "kg:levels": {
     "0": "signal — what was measured (tsf:SignalState)",
     "1": "constraint — what bounds it (err:Limitation, mc:Article)",
@@ -52,14 +52,14 @@
     "4": "vocabulary — how it is described (his:Term)"
   },
   "kg:roots": [
-    "urn:scalarverse:tsf:cli-2026-12-10140738",
-    "urn:scalarverse:tsw:cli-2026-12-10140738",
-    "urn:scalarverse:cah:cli-2026-12-10140738",
+    "urn:scalarverse:tsf:cli-2026-12-10141916",
+    "urn:scalarverse:tsw:cli-2026-12-10141916",
+    "urn:scalarverse:cah:cli-2026-12-10141916",
     "urn:scalarverse:boundary:aggregate-only"
   ],
   "@graph": [
     {
-      "id": "urn:scalarverse:tsf:cli-2026-12-10140738",
+      "id": "urn:scalarverse:tsf:cli-2026-12-10141916",
       "type": "tsf:SignalState",
       "schema:schemaVersion": "scalarverse.tsf/1",
       "available": true,
@@ -76,7 +76,7 @@
       },
       "tsf:volatilityState": "ESTIMATE",
       "tsf:directionConsistency": 0.5167,
-      "measuredAt": "2026-12-10T14:07:38.906Z",
+      "measuredAt": "2026-12-10T14:19:16.868Z",
       "generatedBy": "urn:scalarverse:module:scalarverse.tsf/1",
       "boundedBy": [
         "urn:scalarverse:err:E02",
@@ -455,7 +455,7 @@
       "pitchSurplus": false
     },
     {
-      "id": "urn:scalarverse:tsw:cli-2026-12-10140738",
+      "id": "urn:scalarverse:tsw:cli-2026-12-10141916",
       "type": "tsw:ScalarTargetWindow",
       "available": true,
       "tsw:driverId": "tau",
@@ -469,6 +469,8 @@
         "upper": "0xe80c868e637226e0d26893d7c250681e252a3957221de2b75722ffd213cfcc7e",
         "sampleShare": 0.82
       },
+      "tsw:sampleSize": 400,
+      "tsw:bitLength": 256,
       "tsw:scopeOver": "the generated sample",
       "tsw:scopeNotOver": "the keyspace — this range is a slice of the sample, and the sample is a mock population",
       "tsw:optimization": {
@@ -491,7 +493,7 @@
         "code": null
       },
       "schema:schemaVersion": "scalarverse.tsw/1",
-      "derivedFrom": "urn:scalarverse:tsf:cli-2026-12-10140738",
+      "derivedFrom": "urn:scalarverse:tsf:cli-2026-12-10141916",
       "generatedBy": "urn:scalarverse:module:scalarverse.tsw/1",
       "boundedBy": [
         "urn:scalarverse:err:E01",
@@ -526,7 +528,7 @@
       ]
     },
     {
-      "id": "urn:scalarverse:cah:cli-2026-12-10140738",
+      "id": "urn:scalarverse:cah:cli-2026-12-10141916",
       "type": "cah:AuditResult",
       "cah:status": "DEGRADED",
       "cah:tScore": 0.5,

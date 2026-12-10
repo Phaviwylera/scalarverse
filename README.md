@@ -505,11 +505,59 @@ computation still runs; the framing does not. Its declared non-use is hoisted
 above **every** return path, including the sample-free one, because a window
 without its non-use is a window someone will use.
 
+## From the record to the playbook — DTE and FTX
+
+The graph answers *what is true*. Two layers turn that into something an
+executive can act on without reading JSON-LD.
+
+**[`docs/FTX.md`](docs/FTX.md) — the Failure Taxonomy.** The register is a list
+of fourteen limitations; FTX classifies it into five **Structural Deficits** by
+the pipeline stage that introduces them — instrument → arithmetic → inference →
+decision → governance — because that is the direction the ceiling travels. Each
+class states the one claim it permanently forbids ("*cannot claim: that a precise
+estimate is a finding*"), why no additional data closes it, and which mandate
+kinds it imposes. Nothing is restated: severity, residual and citation are read
+from `ERR_ENTRIES`, and the suite fails if a class drifts from the entry it
+describes, drops an entry, or claims a stage with no members — *an empty class is
+an unexamined stage, not a clean one*.
+
+**[`docs/DTE.md`](docs/DTE.md) — the Directive Translation Engine.** Three
+pathways over a KGS graph, each producing mandates that carry their provenance
+and the sentence that bounds them:
+
+| Pathway | Reads | Emits |
+|---|---|---|
+| **RISK** | the `boundedBy` edges actually attached | which failure mode is active, at what severity — never "no risk" |
+| **OPPORTUNITY** | TSW bounds and the sample they cover | a numeric threshold, plus the permanent `HOLD` on reading it as an economic opportunity |
+| **INTEGRITY** | the override ledger and the CAH | whether anything above may be acted on, and what must be audited first |
+
+Three properties are enforced, not promised. **No directive without a
+citation** — `because` names node ids, and the verifier rejects an empty or
+dangling one. **No directive without its bound** — each carries the deficit
+class sentence (`cannotClaim`) that limits it. **No silent resolution** —
+conflicts are scoped: a `HOLD` suppresses the `ACT`s it governs, in its own
+pathway, and the suppression records its cause.
+
+That last rule is where the design earns its keep. On the delivered live run the
+honest answer is *partly yes*: the in-sample window is open, and the opportunity
+claim is refused. Reporting only the first is reckless; only the second, useless.
+Both appear adjacent, with the same provenance — and the refusal is a `HOLD`, not
+a footnote. The live snapshot ends with **no surviving ACT**, because the audit
+reads `DEGRADED` and escalates. A run whose apparatus is not certifying itself
+does not issue directives.
+
+```bash
+node src/atf-cli.js --ftx                    # the hierarchy, with coverage
+node src/atf-cli.js --dte --minimal          # directives over the symbolic graph
+node src/atf-cli.js --dte --graph examples/kgs-live.jsonld
+node src/atf-cli.js --dte --write > d.json   # directive set only, exit 3 on failure
+```
+
 ## The whole state, as a graph — KGS
 
 [`docs/KGS.md`](docs/KGS.md) formalises the operational state as JSON-LD
 (`scalarverse.kgs/1`), spanning five levels — **signal → constraint → status →
-output → vocabulary** — with `examples/kgs-minimal.jsonld` (8 nodes) and
+output → vocabulary** — with `examples/kgs-minimal.jsonld` (14 nodes) and
 `examples/kgs-live.jsonld` (38 nodes, built from the live modules).
 
 The edge that matters is **`boundedBy`**, from an output to the register entry
@@ -810,6 +858,8 @@ src/his.js              the closed lexicon + its own drift test
 src/tsw.js              Scalar Target Window: SA, tightening, intent check
 src/override.js         operational override ledger + utility framing
 src/kgs.js              knowledge graph builder + verifier + minimal instance
+src/ftx.js              failure taxonomy, derived from the register
+src/dte.js              directive translation: three pathways, scoped resolution
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -850,6 +900,8 @@ docs/HIS.md             the mandatory four-term operator lexicon
 docs/TSW.md             sensitivity map, ERR-budgeted tightening, the window
 docs/OVERRIDE.md        deviations: overridable, structural, and the ledger
 docs/KGS.md             the JSON-LD knowledge graph and its verification
+docs/FTX.md             the register as five structural deficit classes
+docs/DTE.md             the translation from graph state to actionable mandate
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate

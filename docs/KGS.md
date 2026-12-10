@@ -1,7 +1,7 @@
 # KGS — Knowledge Graph Schema
 
 **Status:** implemented. `src/kgs.js` (schema `scalarverse.kgs/1`), CLI `--kgs`.
-Artefacts: [`examples/kgs-minimal.jsonld`](../examples/kgs-minimal.jsonld) (8
+Artefacts: [`examples/kgs-minimal.jsonld`](../examples/kgs-minimal.jsonld) (14
 nodes), [`examples/kgs-live.jsonld`](../examples/kgs-live.jsonld) (38 nodes,
 built from the live modules).
 
@@ -163,24 +163,28 @@ characters. Tested both ways:
 
 ## 6. Instantiation proof
 
-### Minimal (8 nodes, [`examples/kgs-minimal.jsonld`](../examples/kgs-minimal.jsonld))
+### Minimal (14 nodes, [`examples/kgs-minimal.jsonld`](../examples/kgs-minimal.jsonld))
 
 ```
-tsf:SignalState ──derivedFrom──▶ (root)
-      │ boundedBy
-      ├──▶ err:E02  ──constrains──▶ urn:…:tsf:sym
-      └──▶ err:E04
-
-err:E08 ──constrains──▶ urn:…:tsw:sym
-tsw:ScalarTargetWindow ──derivedFrom──▶ urn:…:tsf:sym
-                       ──boundedBy───▶ err:E08, mc:M06
-
+tsf:SignalState ──boundedBy──▶ err:E02, err:E04
+      ▲                              │ constrains
+      │ derivedFrom                  ▼
+tsw:ScalarTargetWindow ──boundedBy──▶ err:E08, mc:M06
+      │ boundedBy ──▶ err:E08, err:E01, err:E09, err:E06
+      │
 kg:Omission[ProxySignal] (k = 2.7846) ──boundedBy──▶ mc:M12
+cah:AuditResult (TRUSTED, with rule + recompute)
 ```
 
 Demonstrating the linkage the brief asked for: the output is reachable from the
-signal **by id**, and the signal is *bounded* by a named limitation that points
-back at it via `constrains`.
+signal **by id**, the signal is *bounded* by named limitations that point back at
+it via `constrains`, and the audit node carries its arithmetic so a reader can
+recompute the score by hand (CAH contract).
+
+The instance carries the seven register entries, three covenant articles and the
+audit result those edges resolve against — a minimal graph that verifies is one
+whose every citation lands, and a twelve-node graph with a dangling edge would
+demonstrate the opposite of what it is for.
 
 ### Live (38 nodes, [`examples/kgs-live.jsonld`](../examples/kgs-live.jsonld))
 

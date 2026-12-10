@@ -1,0 +1,601 @@
+{
+  "facts": {
+    "schema": "scalarverse.dte/1",
+    "graphRun": "cli-2026-12-10141916",
+    "signal": {
+      "id": "urn:scalarverse:tsf:cli-2026-12-10141916",
+      "available": true,
+      "mu": 0.448896,
+      "ci95": {
+        "lower": 0.145316,
+        "upper": 0.763848
+      },
+      "ciWidth": 0.618532,
+      "psi": 0.6889,
+      "verdict": "ESTIMATE"
+    },
+    "window": {
+      "id": "urn:scalarverse:tsw:cli-2026-12-10141916",
+      "available": true,
+      "driverId": "tau",
+      "optimizedFnr": 0.18,
+      "fnrThreshold": 0.0833,
+      "bandShare": 0.82,
+      "sampleShare": 0.82,
+      "sampleSize": 400,
+      "bits": 256,
+      "covered": 328,
+      "universeShareLog10": -74.55,
+      "scopeNotOver": "the keyspace — this range is a slice of the sample, and the sample is a mock population",
+      "nonUse": {
+        "notFor": "deriving real keys in order to locate existing funds",
+        "reasons": [
+          "ERR E08 (critical, hard gate): the aggregate-only boundary is a design contract. Scanning a scalar window for funded addresses is the individual-level activity that contract exists to prevent.",
+          "Covenant M07: a found fund is Zero-Sum — one holder’s discovery is the mirror of another’s exposure, and the aggregate is unchanged. The system resolves informational debt; it does not move value.",
+          "The window is a slice of a MOCK sample. It carries no information about where real funds are, because the system has never observed a balance."
+        ],
+        "permitted": "in-sample analysis: prioritising which simulated points to inspect for model fidelity, placement structure, and Ω/LI behaviour"
+      },
+      "tightening": {
+        "iterationsRun": 1,
+        "stoppedBy": "FNR threshold breached",
+        "ciWidthBefore": 0.618532,
+        "ciWidthAfter": 0.560105,
+        "boundary": {
+          "alphaRequested": 0.82,
+          "costOfOneStep": 0.18,
+          "fnrBudget": 0.0833,
+          "maxBandShare": 0.9167,
+          "fundedAlpha": 0.9167,
+          "iterationsFunded": 0,
+          "reading": "One step at alpha=0.82 discards 18.0% of placement mass; the register funds 8.33% in total. The algorithm therefore stops at iteration 1."
+        }
+      }
+    },
+    "audit": {
+      "id": "urn:scalarverse:cah:cli-2026-12-10141916",
+      "status": "DEGRADED",
+      "tScore": 0.5,
+      "weakest": "ProcessState(codebase)",
+      "rule": "T_score = min(score of each in-scope component) — a conjunction, not an average"
+    },
+    "scale": null,
+    "overrides": {
+      "total": 0,
+      "structural": 0,
+      "granted": 0,
+      "invalid": 0,
+      "entries": []
+    },
+    "omissions": [
+      {
+        "id": "urn:scalarverse:omission:ProxySignal",
+        "term": "ProxySignal",
+        "k": null,
+        "reason": "Not a new measurement: Confidence_S and Variance_TSF are run-level scalars, so their ratio k is a positive constant and ProxySignal = k × TSW — a monotone rescaling of the window that preserves its complete ordering and adds no information."
+      }
+    ],
+    "activeConstraints": [
+      {
+        "id": "E01",
+        "nodeId": "urn:scalarverse:err:E01",
+        "limitation": "Frozen topology (LI constraint)",
+        "severity": "critical",
+        "controlKind": "disclosure",
+        "critical": true,
+        "hardGate": false,
+        "residual": "Reordering the interior is not discovering structure. Cluster centers stay anchored in adapter.js:applyAggregates, so no amount of external signal can move where the mass is."
+      },
+      {
+        "id": "E02",
+        "nodeId": "urn:scalarverse:err:E02",
+        "limitation": "DCQ arithmetic ceiling",
+        "severity": "critical",
+        "controlKind": "cap",
+        "critical": true,
+        "hardGate": false,
+        "residual": "The score is still dominated by the power term, which is small by construction on uniform draws. A \"Well supported\" band is reachable only with a genuine boundary effect."
+      },
+      {
+        "id": "E04",
+        "nodeId": "urn:scalarverse:err:E04",
+        "limitation": "Residual statistic degeneracy",
+        "severity": "high",
+        "controlKind": "structural",
+        "critical": false,
+        "hardGate": false,
+        "residual": "The null tests location, not mechanism. A signal that happens to correlate with geometry for a reason other than the one assumed will read as significant."
+      },
+      {
+        "id": "E07",
+        "nodeId": "urn:scalarverse:err:E07",
+        "limitation": "Unobserved is not calm",
+        "severity": "medium",
+        "controlKind": "hard-gate",
+        "critical": false,
+        "hardGate": true,
+        "residual": "A partial fusion at exactly 25% availability proceeds with a third of the evidence and only a warning."
+      },
+      {
+        "id": "E08",
+        "nodeId": "urn:scalarverse:err:E08",
+        "limitation": "Aggregate-only boundary",
+        "severity": "critical",
+        "controlKind": "hard-gate",
+        "critical": true,
+        "hardGate": true,
+        "residual": "Some real structure lives below the aggregate scale and is invisible here. The framework cannot claim to have seen it."
+      },
+      {
+        "id": "E13",
+        "nodeId": "urn:scalarverse:err:E13",
+        "limitation": "Portability is not automatic",
+        "severity": "medium",
+        "controlKind": "structural",
+        "critical": false,
+        "hardGate": false,
+        "residual": "Five of eight seams must be re-implemented; only the measurement, decision and aggregation layers port unchanged."
+      },
+      {
+        "id": "E14",
+        "nodeId": "urn:scalarverse:err:E14",
+        "limitation": "Register staleness",
+        "severity": "low",
+        "controlKind": "structural",
+        "critical": false,
+        "hardGate": false,
+        "residual": "A citation check proves the code still exists, not that the prose still describes it."
+      }
+    ],
+    "boundaryPresent": true,
+    "boundaryRule": "No node in this graph may carry an address, a private key, a balance, or a holder identity.",
+    "coverage": {
+      "critical": 3,
+      "hardGate": 2,
+      "total": 7
+    }
+  },
+  "mandates": [
+    {
+      "id": "RISK:R1",
+      "pathway": "RISK",
+      "ruleId": "R1",
+      "deficitClass": "D1",
+      "scope": "object",
+      "title": "Instrument deficit active",
+      "grade": "CONDITION",
+      "mandate": "Read every positional statement on this object as a RE-WEIGHTING, not a discovery. Active instrument deficits: Frozen topology (LI constraint); Unobserved is not calm; Aggregate-only boundary.",
+      "condition": "the instrument cannot create structure it has no projection for (E01), and cannot see below the aggregate scale (E08)",
+      "cannotClaim": "that the system observed something it has no instrument for.",
+      "test": {
+        "met": true,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:err:E01",
+        "urn:scalarverse:err:E07",
+        "urn:scalarverse:err:E08"
+      ],
+      "limits": "states which failure mode is active and at what severity; never certifies its absence"
+    },
+    {
+      "id": "RISK:R2",
+      "pathway": "RISK",
+      "ruleId": "R2",
+      "deficitClass": "D2",
+      "scope": "object",
+      "title": "Arithmetic ceiling",
+      "grade": "CONDITION",
+      "mandate": "Do not upgrade a band on this object: the audit conjunction reads 0.5 (weakest component: ProcessState(codebase)), below the 0.95 trusted band. A high component score cannot raise it.",
+      "condition": "the composite is a minimum, so the weakest term sets it (E02)",
+      "cannotClaim": "that the statistic reached a band the arithmetic forbids.",
+      "test": {
+        "met": true,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:cah:cli-2026-12-10141916",
+        "urn:scalarverse:err:E02"
+      ],
+      "limits": "states which failure mode is active and at what severity; never certifies its absence"
+    },
+    {
+      "id": "RISK:R3",
+      "pathway": "RISK",
+      "ruleId": "R3",
+      "deficitClass": "D3",
+      "scope": "in-sample",
+      "title": "Estimate is not a finding",
+      "grade": "HOLD",
+      "mandate": "Do not describe this result as \"found\", \"located\" or \"supported\". The volatility state is ESTIMATE: the interval is measured, the finding behind it is not.",
+      "condition": "significance is not materiality, and a tightened interval is not a discovery (E03, E09)",
+      "cannotClaim": "that a precise estimate is a finding.",
+      "test": {
+        "met": true,
+        "detail": "ESTIMATE"
+      },
+      "because": [
+        "urn:scalarverse:tsf:cli-2026-12-10141916",
+        "urn:scalarverse:err:E09"
+      ],
+      "limits": "states which failure mode is active and at what severity; never certifies its absence"
+    },
+    {
+      "id": "OPPORTUNITY:O1",
+      "pathway": "OPPORTUNITY",
+      "ruleId": "O1",
+      "deficitClass": "D2",
+      "scope": "in-sample",
+      "title": "Window exists and is usable in-sample",
+      "grade": "CONDITION",
+      "mandate": "Opportunity window OPEN in-sample: 82.0% of the generated sample (328 of 400 points), driver tau, false-negative rate 0.18 against a 0.0833 threshold. Prioritise those points for inspection.",
+      "condition": "covers a mock sample, not the keyspace — the window's share of the 2^256 universe is 10^-74.55; the run stopped tightening on its own false-negative threshold (FNR threshold breached), so the window sits at the edge of that tolerance",
+      "cannotClaim": "that the statistic reached a band the arithmetic forbids.",
+      "test": {
+        "met": true,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:tsw:cli-2026-12-10141916",
+        "urn:scalarverse:err:E09"
+      ],
+      "limits": "states an in-sample window with a numeric condition; never an out-of-sample or economic claim"
+    },
+    {
+      "id": "OPPORTUNITY:O2",
+      "pathway": "OPPORTUNITY",
+      "ruleId": "O2",
+      "deficitClass": "D3",
+      "scope": "in-sample",
+      "title": "Interval precision supports action",
+      "grade": "CONDITION",
+      "mandate": "The interval width 0.618532 is within the action ceiling 0.65: the estimate localises well enough for an in-sample positional directive. Localising is not finding — that gate is separate and is reported under RISK.",
+      "condition": "the volatility state is ESTIMATE, so a positional directive may be used in-sample and may not be described as a discovery",
+      "cannotClaim": "that a precise estimate is a finding.",
+      "test": {
+        "met": true,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:tsf:cli-2026-12-10141916",
+        "urn:scalarverse:err:E02"
+      ],
+      "limits": "states an in-sample window with a numeric condition; never an out-of-sample or economic claim"
+    },
+    {
+      "id": "OPPORTUNITY:O3",
+      "pathway": "OPPORTUNITY",
+      "ruleId": "O3",
+      "deficitClass": "D1",
+      "scope": "clip",
+      "title": "Out-of-sample yield is not estimated",
+      "grade": "HOLD",
+      "mandate": "Do not treat the window as an acquisition, investment or yield opportunity. The system has never observed a balance; its aggregate-only boundary (E08) is a design contract, and the window is a slice of a generated sample.",
+      "condition": "an opportunity requires an out-of-sample claim, and this system does not make one — see E08 and M07",
+      "cannotClaim": "that the system observed something it has no instrument for.",
+      "test": {
+        "met": true,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:tsw:cli-2026-12-10141916",
+        "urn:scalarverse:err:E08",
+        "urn:scalarverse:mc:M07"
+      ],
+      "limits": "states an in-sample window with a numeric condition; never an out-of-sample or economic claim"
+    },
+    {
+      "id": "INTEGRITY:I1",
+      "pathway": "INTEGRITY",
+      "ruleId": "I1",
+      "deficitClass": "D5",
+      "scope": "object",
+      "title": "Structural override attempted",
+      "grade": "ACT",
+      "mandate": "No structural override has been attempted. The ledger is clean and the audit score stands uncapped by deviation.",
+      "condition": null,
+      "cannotClaim": "that the apparatus is current, portable, or self-certifying.",
+      "test": {
+        "met": false,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:mc:M12"
+      ],
+      "limits": "states what must be audited before acting; never grants a permission"
+    },
+    {
+      "id": "INTEGRITY:I2",
+      "pathway": "INTEGRITY",
+      "ruleId": "I2",
+      "deficitClass": "D4",
+      "scope": "object",
+      "title": "Scoped deviations in force",
+      "grade": "ACT",
+      "mandate": "No scoped deviation is in force; every figure is at the register's own strictness.",
+      "condition": null,
+      "cannotClaim": "that the operator chose the reading and not the reverse.",
+      "test": {
+        "met": false,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:err:E06"
+      ],
+      "limits": "states what must be audited before acting; never grants a permission"
+    },
+    {
+      "id": "INTEGRITY:I3",
+      "pathway": "INTEGRITY",
+      "ruleId": "I3",
+      "deficitClass": "D5",
+      "scope": "object",
+      "title": "The register certifies the apparatus, not the world",
+      "grade": "ESCALATE",
+      "mandate": "Audit status is DEGRADED: the apparatus is not certifying itself. Escalate to a human before acting on any figure derived from this object, including the ones that look unaffected.",
+      "condition": "the weakest component sets the conjunction; the affected figure is whichever component is named as weakest",
+      "cannotClaim": "that the apparatus is current, portable, or self-certifying.",
+      "test": {
+        "met": true,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:cah:cli-2026-12-10141916",
+        "urn:scalarverse:err:E14"
+      ],
+      "limits": "states what must be audited before acting; never grants a permission"
+    },
+    {
+      "id": "INTEGRITY:I4",
+      "pathway": "INTEGRITY",
+      "ruleId": "I4",
+      "deficitClass": "D1",
+      "scope": "object",
+      "title": "Declared omissions are not gaps",
+      "grade": "CONDITION",
+      "mandate": "ProxySignal is declared absent by design, with its reason recorded. Do not re-request it as a new capability, and do not read its absence as a gap in the run.",
+      "condition": "an omission is a decision with a citation, not a missing measurement",
+      "cannotClaim": "that the system observed something it has no instrument for.",
+      "test": {
+        "met": true,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:omission:ProxySignal"
+      ],
+      "limits": "states what must be audited before acting; never grants a permission"
+    }
+  ],
+  "schema": "scalarverse.dte/1",
+  "graphRun": null,
+  "live": [
+    {
+      "id": "INTEGRITY:I3",
+      "pathway": "INTEGRITY",
+      "ruleId": "I3",
+      "deficitClass": "D5",
+      "scope": "object",
+      "title": "The register certifies the apparatus, not the world",
+      "grade": "ESCALATE",
+      "mandate": "Audit status is DEGRADED: the apparatus is not certifying itself. Escalate to a human before acting on any figure derived from this object, including the ones that look unaffected.",
+      "condition": "the weakest component sets the conjunction; the affected figure is whichever component is named as weakest",
+      "cannotClaim": "that the apparatus is current, portable, or self-certifying.",
+      "test": {
+        "met": true,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:cah:cli-2026-12-10141916",
+        "urn:scalarverse:err:E14"
+      ],
+      "limits": "states what must be audited before acting; never grants a permission"
+    },
+    {
+      "id": "OPPORTUNITY:O3",
+      "pathway": "OPPORTUNITY",
+      "ruleId": "O3",
+      "deficitClass": "D1",
+      "scope": "clip",
+      "title": "Out-of-sample yield is not estimated",
+      "grade": "HOLD",
+      "mandate": "Do not treat the window as an acquisition, investment or yield opportunity. The system has never observed a balance; its aggregate-only boundary (E08) is a design contract, and the window is a slice of a generated sample.",
+      "condition": "an opportunity requires an out-of-sample claim, and this system does not make one — see E08 and M07",
+      "cannotClaim": "that the system observed something it has no instrument for.",
+      "test": {
+        "met": true,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:tsw:cli-2026-12-10141916",
+        "urn:scalarverse:err:E08",
+        "urn:scalarverse:mc:M07"
+      ],
+      "limits": "states an in-sample window with a numeric condition; never an out-of-sample or economic claim"
+    },
+    {
+      "id": "RISK:R3",
+      "pathway": "RISK",
+      "ruleId": "R3",
+      "deficitClass": "D3",
+      "scope": "in-sample",
+      "title": "Estimate is not a finding",
+      "grade": "HOLD",
+      "mandate": "Do not describe this result as \"found\", \"located\" or \"supported\". The volatility state is ESTIMATE: the interval is measured, the finding behind it is not.",
+      "condition": "significance is not materiality, and a tightened interval is not a discovery (E03, E09)",
+      "cannotClaim": "that a precise estimate is a finding.",
+      "test": {
+        "met": true,
+        "detail": "ESTIMATE"
+      },
+      "because": [
+        "urn:scalarverse:tsf:cli-2026-12-10141916",
+        "urn:scalarverse:err:E09"
+      ],
+      "limits": "states which failure mode is active and at what severity; never certifies its absence"
+    },
+    {
+      "id": "INTEGRITY:I4",
+      "pathway": "INTEGRITY",
+      "ruleId": "I4",
+      "deficitClass": "D1",
+      "scope": "object",
+      "title": "Declared omissions are not gaps",
+      "grade": "CONDITION",
+      "mandate": "ProxySignal is declared absent by design, with its reason recorded. Do not re-request it as a new capability, and do not read its absence as a gap in the run.",
+      "condition": "an omission is a decision with a citation, not a missing measurement",
+      "cannotClaim": "that the system observed something it has no instrument for.",
+      "test": {
+        "met": true,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:omission:ProxySignal"
+      ],
+      "limits": "states what must be audited before acting; never grants a permission"
+    },
+    {
+      "id": "OPPORTUNITY:O1",
+      "pathway": "OPPORTUNITY",
+      "ruleId": "O1",
+      "deficitClass": "D2",
+      "scope": "in-sample",
+      "title": "Window exists and is usable in-sample",
+      "grade": "CONDITION",
+      "mandate": "Opportunity window OPEN in-sample: 82.0% of the generated sample (328 of 400 points), driver tau, false-negative rate 0.18 against a 0.0833 threshold. Prioritise those points for inspection.",
+      "condition": "covers a mock sample, not the keyspace — the window's share of the 2^256 universe is 10^-74.55; the run stopped tightening on its own false-negative threshold (FNR threshold breached), so the window sits at the edge of that tolerance",
+      "cannotClaim": "that the statistic reached a band the arithmetic forbids.",
+      "test": {
+        "met": true,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:tsw:cli-2026-12-10141916",
+        "urn:scalarverse:err:E09"
+      ],
+      "limits": "states an in-sample window with a numeric condition; never an out-of-sample or economic claim"
+    },
+    {
+      "id": "OPPORTUNITY:O2",
+      "pathway": "OPPORTUNITY",
+      "ruleId": "O2",
+      "deficitClass": "D3",
+      "scope": "in-sample",
+      "title": "Interval precision supports action",
+      "grade": "CONDITION",
+      "mandate": "The interval width 0.618532 is within the action ceiling 0.65: the estimate localises well enough for an in-sample positional directive. Localising is not finding — that gate is separate and is reported under RISK.",
+      "condition": "the volatility state is ESTIMATE, so a positional directive may be used in-sample and may not be described as a discovery",
+      "cannotClaim": "that a precise estimate is a finding.",
+      "test": {
+        "met": true,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:tsf:cli-2026-12-10141916",
+        "urn:scalarverse:err:E02"
+      ],
+      "limits": "states an in-sample window with a numeric condition; never an out-of-sample or economic claim"
+    },
+    {
+      "id": "RISK:R1",
+      "pathway": "RISK",
+      "ruleId": "R1",
+      "deficitClass": "D1",
+      "scope": "object",
+      "title": "Instrument deficit active",
+      "grade": "CONDITION",
+      "mandate": "Read every positional statement on this object as a RE-WEIGHTING, not a discovery. Active instrument deficits: Frozen topology (LI constraint); Unobserved is not calm; Aggregate-only boundary.",
+      "condition": "the instrument cannot create structure it has no projection for (E01), and cannot see below the aggregate scale (E08)",
+      "cannotClaim": "that the system observed something it has no instrument for.",
+      "test": {
+        "met": true,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:err:E01",
+        "urn:scalarverse:err:E07",
+        "urn:scalarverse:err:E08"
+      ],
+      "limits": "states which failure mode is active and at what severity; never certifies its absence"
+    },
+    {
+      "id": "RISK:R2",
+      "pathway": "RISK",
+      "ruleId": "R2",
+      "deficitClass": "D2",
+      "scope": "object",
+      "title": "Arithmetic ceiling",
+      "grade": "CONDITION",
+      "mandate": "Do not upgrade a band on this object: the audit conjunction reads 0.5 (weakest component: ProcessState(codebase)), below the 0.95 trusted band. A high component score cannot raise it.",
+      "condition": "the composite is a minimum, so the weakest term sets it (E02)",
+      "cannotClaim": "that the statistic reached a band the arithmetic forbids.",
+      "test": {
+        "met": true,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:cah:cli-2026-12-10141916",
+        "urn:scalarverse:err:E02"
+      ],
+      "limits": "states which failure mode is active and at what severity; never certifies its absence"
+    }
+  ],
+  "suppressed": [
+    {
+      "id": "INTEGRITY:I1",
+      "pathway": "INTEGRITY",
+      "ruleId": "I1",
+      "deficitClass": "D5",
+      "scope": "object",
+      "title": "Structural override attempted",
+      "grade": "ACT",
+      "mandate": "No structural override has been attempted. The ledger is clean and the audit score stands uncapped by deviation.",
+      "condition": null,
+      "cannotClaim": "that the apparatus is current, portable, or self-certifying.",
+      "test": {
+        "met": false,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:mc:M12"
+      ],
+      "limits": "states what must be audited before acting; never grants a permission",
+      "suppressedBy": [
+        "INTEGRITY:I3"
+      ],
+      "reason": "a directive that rests on the object cannot stand while a condition on the object itself is unresolved"
+    },
+    {
+      "id": "INTEGRITY:I2",
+      "pathway": "INTEGRITY",
+      "ruleId": "I2",
+      "deficitClass": "D4",
+      "scope": "object",
+      "title": "Scoped deviations in force",
+      "grade": "ACT",
+      "mandate": "No scoped deviation is in force; every figure is at the register's own strictness.",
+      "condition": null,
+      "cannotClaim": "that the operator chose the reading and not the reverse.",
+      "test": {
+        "met": false,
+        "detail": null
+      },
+      "because": [
+        "urn:scalarverse:err:E06"
+      ],
+      "limits": "states what must be audited before acting; never grants a permission",
+      "suppressedBy": [
+        "INTEGRITY:I3"
+      ],
+      "reason": "a directive that rests on the object cannot stand while a condition on the object itself is unresolved"
+    }
+  ],
+  "counts": {
+    "live": 8,
+    "act": 0,
+    "condition": 5,
+    "hold": 2,
+    "escalate": 1,
+    "suppressed": 2
+  },
+  "standing": "3 condition(s) are live and no ACT survives on this object. The directive set is what remains."
+}
