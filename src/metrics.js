@@ -38,11 +38,8 @@ export const VIM_DEFAULTS = {
 
 const EPS = 1e-9;
 
-/** Distance to the k-th nearest neighbour (excluding self), uniform grid. */
-export function kthNeighborDistances(positions, n, k) {
-  const out = new Float32Array(n);
-  if (n <= 1 || k <= 0) return out;
-  const kk = Math.min(k, n - 1);
+/** Build the shared uniform-grid context used by the kNN drivers below. */
+function kthNeighborContext(positions, n) {
 
   // bounding box
   let loX = Infinity, loY = Infinity, loZ = Infinity;
@@ -72,8 +69,12 @@ export function kthNeighborDistances(positions, n, k) {
     bucket.push(i);
   }
 
-  const cand = [];
-  for (let i = 0; i < n; i++) {
+  return { perAxis, cellOf, grid };
+}
+
+/** Per-point kNN scan body, shared by the sync and async drivers. */
+function kthNeighborScan(i, positions, out, perAxis, cellOf, grid, kk, cand) {
+  {
     const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2];
     const key = cellOf(i);
     const iz = key % perAxis;
@@ -103,9 +104,38 @@ export function kthNeighborDistances(positions, n, k) {
       }
       ring++;
     }
-    if (cand.length === 0) { out[i] = 0; continue; }
+    if (cand.length === 0) { out[i] = 0; return; }
     cand.sort((a, b) => a - b);
     out[i] = Math.sqrt(cand[Math.min(kk, cand.length) - 1]);
+  }
+}
+
+/** Distance to the k-th nearest neighbour (excluding self), uniform grid. */
+export function kthNeighborDistances(positions, n, k) {
+  const out = new Float32Array(n);
+  if (n <= 1 || k <= 0) return out;
+  const kk = Math.min(k, n - 1);
+  const { perAxis, cellOf, grid } = kthNeighborContext(positions, n);
+  const cand = [];
+  for (let i = 0; i < n; i++) kthNeighborScan(i, positions, out, perAxis, cellOf, grid, kk, cand);
+  return out;
+}
+
+/**
+ * Async driver: same scan, chunked, with a yield between chunks so a worker
+ * can service queued messages. Returns the identical Float32Array.
+ */
+export async function kthNeighborDistancesAsync(positions, n, k, { chunkPoints = 15000, yieldFn } = {}) {
+  const out = new Float32Array(n);
+  if (n <= 1 || k <= 0) return out;
+  const yieldTo = yieldFn || (() => new Promise((r) => setTimeout(r, 0)));
+  const kk = Math.min(k, n - 1);
+  const { perAxis, cellOf, grid } = kthNeighborContext(positions, n);
+  const cand = [];
+  for (let from = 0; from < n; from += chunkPoints) {
+    const to = Math.min(n, from + chunkPoints);
+    for (let i = from; i < to; i++) kthNeighborScan(i, positions, out, perAxis, cellOf, grid, kk, cand);
+    if (to < n) await yieldTo();
   }
   return out;
 }

@@ -371,6 +371,16 @@ export function initUI(handlers) {
       if (s.state === 'live') $('syncLast').textContent = 'synced ' + new Date().toLocaleTimeString();
       else if (s.state === 'fallback') $('syncLast').textContent = 'kept mock model';
     },
+    setGenerationProgress(done, total) {
+      const el = $('genProgress');
+      if (!el) return;
+      if (total > 0 && done < total) {
+        el.style.display = 'block';
+        el.textContent = 'Enumerating manifold… ' + Math.round((done / total) * 100) + '% · interactive requests are serviced between chunks';
+      } else {
+        el.style.display = 'none';
+      }
+    },
     setLatency(ms) {
       $('latencyReadout').textContent = (ms < 1000 ? ms.toFixed(0) + ' ms' : (ms / 1000).toFixed(2) + ' s') + ' · worker';
     },
@@ -432,6 +442,12 @@ export function initUI(handlers) {
           <button class="copybtn" data-copy="scalar">Copy scalar</button>
           <button class="copybtn" data-copy="all">Copy all</button>
         </div>`;
+    },
+    showStarError(title, err) {
+      $('starTitle').textContent = title;
+      selectedEl.innerHTML = '<div class="hint" style="color:#ffb86b">Derivation failed in the engine worker: ' +
+        String(err && err.message || err).replace(/</g, '&lt;') +
+        '<br><br>Try Locate again, or regenerate the universe if the worker is still busy.</div>';
     },
     clearStar() {
       $('starTitle').textContent = 'Nothing selected';
