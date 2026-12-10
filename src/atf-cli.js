@@ -38,6 +38,7 @@ import { convertToRange, exposureFromRegister, VPC_SCHEMA_ID } from './vpc.js';
 import { covenant, verifyCovenant, MVN, MC_ARTICLES, MC_TENSIONS, MC_SCHEMA_ID } from './mc.js';
 import { audit, cahSummary, CAH_SCHEMA_ID, CAH_DEFAULTS } from './cah.js';
 import { hisBrief, HIS_TERMS, defineTerm, verifyLexicon, HIS_SCHEMA_ID } from './his.js';
+import { runTSW, checkIntent, REFUSED_INTENTS, SA_DRIVERS, TSW_SCHEMA_ID } from './tsw.js';
 import { readFileSync as readJsonFile } from 'node:fs';
 
 const argv = process.argv.slice(2);
@@ -612,6 +613,50 @@ if (flag('his')) {
     console.log('\n  ' + b.standing);
     const errs = verifyLexicon({ entries: ERR_ENTRIES });
     console.log('  lexicon check: ' + (errs.length ? errs.join('; ') : 'every term is bound to a mechanism and a covenant article'));
+  }
+}
+
+if (flag('tsw')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[TSW] Scalar Target Window');
+  const intent = arg('intent', undefined);
+  const sampleN = Math.max(64, Math.min(20000, Number(arg('sample', 2000)) | 0));
+  const res = runTSW({
+    model,
+    scalars: randomScalars(sampleN, bits, seed),
+    intent,
+    opts: {
+      runs: Math.max(1, Number(arg('runs', 2)) | 0),
+      iterations: Math.max(1, Number(arg('iterations', 20)) | 0),
+      alpha: Number(arg('alpha', 0.82)),
+      states: 24, points: 200, draws: 600,
+    },
+  });
+  if (!res.ok) {
+    console.log('  REFUSED at ' + res.stage + ': ' + res.reason);
+  } else {
+    if (res.intent && res.intent.ok === false) {
+      console.log('  INTENT REFUSED (' + res.intent.code + ')');
+      console.log('    ' + res.intent.reason);
+      console.log('    available: ' + res.intent.whatIsAvailable);
+    }
+    console.log('\n  DRIVER       ' + res.driverId + '  (' + (res.standsInFor || '') + ')');
+    console.log('  OptimizedFNR ' + res.optimizedFnr + '   budget ' + res.fnrThreshold + ' (' + (res.tightening.fnrDerivation.maxBandShare * 100).toFixed(1) + '% band max)');
+    console.log('  tightening   ' + res.tightening.iterationsRun + ' iteration(s), stopped by ' + res.tightening.stoppedBy);
+    console.log('  CI width     ' + res.tightening.baselineWidth + ' → ' + res.tightening.finalWidth);
+    console.log('  ' + res.tightening.boundary.reading);
+    if (res.scalarRange) {
+      console.log('\n  TSW  [ Lower Scalar, Upper Scalar ]');
+      console.log('    lower  ' + res.scalarRange.lower);
+      console.log('    upper  ' + res.scalarRange.upper);
+      console.log('    covers ' + (res.scalarRange.sampleShare * 100).toFixed(1) + '% of the generated sample (' + res.scope.sampleSize + ' points)');
+    } else {
+      console.log('\n  no scalar range — ' + res.reason);
+    }
+    console.log('\n  NOT FOR: ' + res.nonUse.notFor);
+    for (const why of res.nonUse.reasons) console.log('    · ' + why);
+    console.log('  PERMITTED: ' + res.nonUse.permitted);
+    console.log('\n  ' + res.disclaimer);
   }
 }
 
