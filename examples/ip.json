@@ -1,0 +1,170 @@
+{
+  "schema": "scalarverse.ip/1",
+  "steps": [
+    {
+      "id": "I1",
+      "name": "Arrival — the one sentence",
+      "sees": "The thesis, and a single state word for the run.",
+      "mayDo": [
+        "read the three views",
+        "open the full artefact"
+      ],
+      "refuses": "It will not show a number before the bound that limits it.",
+      "time": "10 seconds"
+    },
+    {
+      "id": "I2",
+      "name": "The Confidence View",
+      "sees": "The magnitude, the interval, the window coverage, and which gate — if any — is the binding one.",
+      "mayDo": [
+        "expand a gate to see its input",
+        "compare with a previous run"
+      ],
+      "refuses": "It will not show a magnitude when uncertainty dominates, and it will not combine gate states into a score.",
+      "time": "30 seconds"
+    },
+    {
+      "id": "I3",
+      "name": "The Liability View",
+      "sees": "Three risk domains at their own level, the worst named first, each with a plain sentence and the authority who owns it.",
+      "mayDo": [
+        "read the plain sentence",
+        "open the register entry",
+        "note the owning tier"
+      ],
+      "refuses": "It will not average the domains into a single risk score, and it will not report \"none\" as safety.",
+      "time": "1 minute"
+    },
+    {
+      "id": "I4",
+      "name": "A HOLD — the branch",
+      "sees": "What is held, why, which authority owns it, and the TCA tier that covers the delay.",
+      "mayDo": [
+        "accept the hold",
+        "ask the owning specialist to re-scope (Tier 2)",
+        "file a rule-change proposal (Tier 3)",
+        "demand the remedy if the window has passed"
+      ],
+      "refuses": "It will not let the user lift a hold. A hold is lifted by evidence or by a ratified rule change, never by a click.",
+      "time": "the session"
+    },
+    {
+      "id": "I5",
+      "name": "Observation or rule change — the fork",
+      "sees": "The two request kinds, side by side, with what each costs.",
+      "mayDo": [
+        "submit new evidence (observation)",
+        "propose a bounded parameter change (rule change)"
+      ],
+      "refuses": "It will not accept a rule change from anyone who is not a ratifying role, and it will not accept either without provenance.",
+      "time": "2 minutes"
+    },
+    {
+      "id": "I6",
+      "name": "Replay — what the change would have done",
+      "sees": "How many recorded decisions would have differed under the proposed value, with the affected mandates listed.",
+      "mayDo": [
+        "read the replay",
+        "withdraw the proposal",
+        "pass it to the ratifying body"
+      ],
+      "refuses": "It will not ratify without a replay, and it will not replay a graph-layer parameter without a rebuild.",
+      "time": "1 minute, plus computation"
+    },
+    {
+      "id": "I7",
+      "name": "Ratification and the chain",
+      "sees": "The dated ratification, the revision id, and the value now in force.",
+      "mayDo": [
+        "re-run the affected artefacts",
+        "export the chain"
+      ],
+      "refuses": "It will not back-date a revision, and it will not install one without a named ratifying body.",
+      "time": "as long as the body takes"
+    },
+    {
+      "id": "I8",
+      "name": "The remedy — the TCA tie-back",
+      "sees": "Which service tier covered the delay, whether its window was met, and the remedy if it was not.",
+      "mayDo": [
+        "claim the annotation, re-run, or escalation remedy",
+        "quote the breach record"
+      ],
+      "refuses": "It will not offer a refund, and it will not withdraw an unbounded artefact quietly: withdrawal is recorded.",
+      "time": "5 minutes"
+    }
+  ],
+  "requestKinds": [
+    {
+      "id": "observation",
+      "label": "Data observation",
+      "what": "New evidence for the model to weigh. The rules do not change.",
+      "path": "a new run, with the new stream or scale attached",
+      "changesRules": false,
+      "who": "anyone with a run to submit",
+      "cost": "nothing already issued changes meaning; the previous artefacts keep theirs",
+      "example": "A new transaction stream contradicts the current window."
+    },
+    {
+      "id": "rule-change",
+      "label": "Rule change proposal",
+      "what": "A revision to a generative parameter, within its declared range.",
+      "path": "propose → replay → ratify (FLIP)",
+      "changesRules": true,
+      "who": "oversight-body",
+      "cost": "every artefact issued under the old value is re-interpreted under the new one — this is why the range is closed and the replay is mandatory",
+      "example": "The positional tolerance is too loose for our risk appetite."
+    }
+  ],
+  "holds": {
+    "ok": true,
+    "holds": [
+      {
+        "mandateId": "OPPORTUNITY:O3",
+        "grade": "HOLD",
+        "domain": "instrumental",
+        "domainName": "Instrumental risk",
+        "owner": "duty-analyst",
+        "tier": "T1",
+        "nextAction": "Ask the owning specialist to re-scope, or supply the evidence the HOLD names. A rule change (Tier 3) is the only route that alters the rule rather than the evidence.",
+        "contract": {
+          "serviceTier": null,
+          "requiredServiceTier": "S1",
+          "covered": false,
+          "windowHours": null,
+          "elapsedHours": null,
+          "breached": false,
+          "remedy": null,
+          "reading": "No service tier was supplied, so no contract consequence is being asserted. The hold stands either way."
+        }
+      },
+      {
+        "mandateId": "RISK:R3",
+        "grade": "HOLD",
+        "domain": "process",
+        "domainName": "Process drift",
+        "owner": "owning specialist (the operator named on the run)",
+        "tier": "T2",
+        "nextAction": "Ask the owning specialist to re-scope, or supply the evidence the HOLD names. A rule change (Tier 3) is the only route that alters the rule rather than the evidence.",
+        "contract": {
+          "serviceTier": null,
+          "requiredServiceTier": "S2",
+          "covered": false,
+          "windowHours": null,
+          "elapsedHours": null,
+          "breached": false,
+          "remedy": null,
+          "reading": "No service tier was supplied, so no contract consequence is being asserted. The hold stands either way."
+        }
+      }
+    ],
+    "breached": 0,
+    "uncovered": 2,
+    "reading": "2 live hold(s). 0 covered by the engagement (0 past its window), 2 not covered. A hold is not a queue item: it is a statement that the evidence does not support the action, and the contract decides who owes the user an answer to it."
+  },
+  "counts": {
+    "steps": 8,
+    "requestKinds": 2,
+    "refusals": 8
+  }
+}

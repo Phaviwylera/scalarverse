@@ -277,7 +277,10 @@ export function contractBrief(tca = buildTCA()) {
 export function buildTCA({ tiers = SERVICE_TIERS } = {}) {
   return {
     schema: TCA_SCHEMA_ID,
-    tiers,
+    // Clone: a caller that edits the returned tiers must not thereby edit the
+    // module's constants. Exercising the validator used to leave the default
+    // clock deleted for every later reader — the same defect fixed in buildVSL.
+    tiers: structuredClone(tiers),
     breaches: BREACH_KINDS,
     structuralRule: TCA_STRUCTURAL_RULE,
     /** The honest answer to "what does accountability cost". */
