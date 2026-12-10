@@ -16,6 +16,7 @@ import { EthRpcCollector, BtcRpcCollector } from './sync/collectors.js';
 import { handleMessage } from './worker-core.js';
 import { auditScalar, derivePhraseKeys, scorePhrase } from './audit.js';
 import { buildProofStructure } from './proof.js';
+import { ATF_STATES, assertTransition, commitSequence } from './atf.js';
 
 const canvas = document.getElementById('universe');
 
@@ -160,6 +161,19 @@ function refine(dir) {
 // variance 𝒱, localized by the Locality Index over the manifold 𝓜.
 let omegaCache = null;         // { omega, scalar, thresholds, params }
 let sihCache = null;           // last SIH stress-test result
+
+// --- Decision Engine state -----------------------------------------------
+// The ATF machine is advanced here, on the main thread, one legal edge at a
+// time. A staged mandate is the ONLY thing that can re-enable signing for a
+// point that the user did not pick by hand — and it still needs the click.
+let atfState = 'THEORY';
+let atfDecision = null;
+
+function advanceAtf(to) {
+  assertTransition(atfState, to);
+  atfState = to;
+  return atfState;
+}
 
 // --- Ω field overlay: recolors the manifold by the Ontological State
 // Vector percentile, so the informational entropy density gradient is
@@ -437,6 +451,52 @@ const ui = initUI({
   onExportAll: exportAll,
   onExportReadiness: exportReadiness,
   onExportState: exportProofStructure,
+  onAtf: async (mass, targeting) => {
+    if (!scalarWords) { ui.toast('Generate a manifold first'); return null; }
+    atfState = 'THEORY';
+    advanceAtf('SIGNAL');
+    const res = await callWorker({ type: 'atf', count: mass, targeting });
+    atfDecision = res.decision;
+    if (res.sih) sihCache = res.sih;
+    if (res.decision.candidates.length) advanceAtf('PRIORITIZED');
+    if (res.decision.action === 'COMMIT') {
+      advanceAtf('MANDATE_STAGED');
+      advanceAtf('AWAITING_CONFIRMATION');
+      ui.toast('COMMIT · mandate staged for index ' + res.decision.mandate.sample_index + ' — awaiting your confirmation');
+    } else if (res.decision.action === 'INVESTIGATE') {
+      advanceAtf('DATA_ACQUISITION');
+      ui.toast('INVESTIGATE · acquisition plan issued (no mandate)');
+    } else {
+      advanceAtf('MONITORING');
+      ui.toast('MONITOR · passive mode');
+    }
+    return res.decision;
+  },
+  onAtfConfirm: async (index) => {
+    if (atfState !== 'AWAITING_CONFIRMATION' || !atfDecision || !atfDecision.mandate) {
+      ui.toast('No staged mandate to confirm');
+      return;
+    }
+    if (Number(atfDecision.mandate.sample_index) !== Number(index)) {
+      ui.toast('Confirmation token does not match the staged mandate');
+      return;
+    }
+    advanceAtf('EXECUTION_TRIGGER');
+    // The engine re-derives the key from the index (provenance gate). The
+    // signing form's funding fields are still supplied by the user.
+    pendingIndex = Number(index);
+    const scalar = scalarAt(pendingIndex);
+    await describeStar('Mandate target · ATF COMMIT', scalar, pendingIndex, true);
+    advanceAtf('COMPLETED');
+    ui.toast('Mandate confirmed · signing enabled for this index — fill the funding fields and sign');
+  },
+  onAtfAbort: () => {
+    if (atfState === 'MANDATE_STAGED' || atfState === 'AWAITING_CONFIRMATION') {
+      advanceAtf('ABORTED');
+      atfDecision = null;
+      ui.toast('Mandate aborted — nothing signed');
+    }
+  },
   onVimToggle: (on) => {
     if (on && !omegaCache) return false;
     vimOverlayOn = on;

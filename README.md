@@ -114,6 +114,29 @@ of `supported` / `null` / `ambiguous` / `underpowered`, reported with injection
 power $\varphi = m/(N+m)$, a sensitivity floor, and a $2\sigma$ noise floor. A
 small injection is honestly reported as *underpowered* rather than as support.
 
+## Decision Engine — Action Trigger Function (ATF)
+
+The ATF converts the epistemic state into one of three prioritized mandates:
+
+| action | urgency | condition |
+|---|---|---|
+| **COMMIT** | high | SIH `supported` **and** confidence level ≥ 0.90 **and** interval shrinkage ≥ 0.90 **and** effect ≥ 0.5σ of the Ω field **and** ≥ 5 points clearing the locality bar |
+| **INVESTIGATE** | medium | SIH `ambiguous` / `underpowered`, or no candidate clears the locality bar |
+| **MONITOR** | low | SIH `null` (or no SIH on record) |
+
+A COMMIT stages a **mandate bound to a sample index** — never key material —
+behind a mandatory human gate. The state machine forbids skipping it:
+`MANDATE_STAGED → EXECUTION_TRIGGER` is not a legal edge.
+
+```bash
+node src/atf-cli.js --n 6000 --mass 120          # run the full pipeline
+node src/atf-cli.js --oracle supported           # policy self-test (labelled)
+```
+
+**Current finding:** on a real sample the SIH effect sits at 0.001–0.003σ of the
+Ω field, so the pipeline lands on **INVESTIGATE**, not COMMIT. Thresholds,
+corrections to the spec, and the transition table: [`docs/ATF.md`](docs/ATF.md).
+
 ## The deliverable: proof structure, not dashboard
 
 **Export proof structure (Ω + SIH)** writes `Scalarverse_Proof_Structure.json`
@@ -204,6 +227,8 @@ src/hashes.js           sha256 / keccak256 / ripemd160 wrappers
 src/export.js           Wallet_[hash].txt + BlockchainData_Dump.json + readiness manifest
 src/mse.js              Ω field, Locality Index, gradient, bootstrap CI, SIH test
 src/proof.js            proof-structure schema + plain-language statements
+src/atf.js              Action Trigger Function, thresholds, state machine
+src/atf-cli.js          runnable Decision Engine (Theory → Execution trace)
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -224,6 +249,7 @@ vendor/noble/hashes/*   @noble/hashes 2.5.0 (MIT) — audited primitives
 docs/DATA_SCHEMA.md     export schema (normative)
 docs/AGGREGATE_STATS_ADAPTER.md  adapter interface (normative)
 docs/MSE.md             Ω, Locality Index, SIH, stress test, proof schema
+docs/ATF.md             ATF thresholds, corrections, state transition table
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
 docs/DEFENSIVE_HARDENING.md  weak-key risk classes + mitigations
@@ -254,8 +280,10 @@ void-shell labeling), **MSE** (Ω normalization to (0,1], component ranges,
 weighted-geometric-mean identity, determinism, Locality Index ordering across
 density ridges, bootstrap CI bracketing and seeding, SIH effect identity, φ
 power, the underpowered guard, proof-structure schema and honest statements,
-and the `omega`/`omegaDetail`/`sih` worker messages), and a derivation-throughput
-benchmark.
+the `omega`/`omegaDetail`/`sih` worker messages), the **ATF** (COMMIT gate
+precedence, effect-sigma and shrinkage gates, the two candidate orderings,
+rationale on refusal, the strict state machine rejecting every confirmation-skip
+edge, and the `atf` worker message), and a derivation-throughput benchmark.
 
 `tests/smoke.mjs` boots the real `src/main.js` against a stub DOM/THREE and
 an in-process worker, then drives the full user flow — load, **Generate

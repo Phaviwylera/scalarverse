@@ -164,6 +164,44 @@ export function initUI(handlers) {
     btn.textContent = 'Stress-test SIH';
   };
 
+  // --- Decision Engine (ATF) -------------------------------------------
+  $('atfBtn').onclick = async (e) => {
+    const raw = $('atfMass').value.replace(/[,_\s]/g, '');
+    const mass = /^\d+$/.test(raw) ? Math.max(1, Math.min(2000, Number(raw))) : 200;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = '⟳ Deciding…';
+    $('atfRationale').textContent = 'Stress-testing the hypothesis, then evaluating the trigger function…';
+    try {
+      const decision = await handlers.onAtf(mass, $('atfTargeting').value);
+      if (decision) api.showDecision(decision);
+    } catch (err) {
+      console.error(err);
+      toast('ATF failed: ' + (err && err.message || err));
+    }
+    btn.disabled = false;
+    btn.textContent = 'Run ATF';
+  };
+
+  // The confirmation gate. Nothing signs without this click, and the button
+  // only exists while a mandate is staged.
+  $('atfMandate').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-atf]');
+    if (!b) return;
+    if (b.dataset.atf === 'confirm') {
+      b.disabled = true;
+      b.textContent = '⟳ Confirming…';
+      try {
+        await handlers.onAtfConfirm(Number(b.dataset.index));
+      } catch (err) {
+        console.error(err);
+        toast('Confirmation failed: ' + (err && err.message || err));
+      }
+    } else if (b.dataset.atf === 'abort') {
+      handlers.onAtfAbort();
+    }
+  });
+
   // --- proof structure export ------------------------------------------
   $('exportState').onclick = async (e) => {
     const btn = e.currentTarget;
@@ -409,6 +447,45 @@ export function initUI(handlers) {
         row('power φ', (100 * res.power).toFixed(2) + '%') +
         row('boundary share not reproduced', (100 * res.nullFraction).toFixed(1) + '%') +
         `<div class="coord">Ω̄ baseline ${res.baseline.Omega.toFixed(5)} · injected ${res.gapfill.injected} probes (${res.gapfill.attempted} candidates) · ${res.baseline.subsampled ? 'subsampled to ' + formatGrouped(BigInt(res.baseline.samplePoints)) : formatGrouped(BigInt(res.baseline.samplePoints)) + ' points'} · seed ${res.seed}</div>`;
+    },
+    showDecision(decision) {
+      const el = $('atfAction');
+      el.textContent = decision.action;
+      el.style.color = decision.action === 'COMMIT' ? '#ffd58a'
+        : decision.action === 'INVESTIGATE' ? '#7ee7ff' : '#8fa4c2';
+      $('atfUrgency').textContent = decision.urgency;
+      $('atfRationale').innerHTML = decision.rationale
+        .map((r) => '· ' + r).join('<br>');
+      const d = decision.diagnostics;
+      $('atfCandidates').innerHTML = decision.candidates.length
+        ? '<div class="coord" style="margin-top:7px">' + decision.candidates.map((c) =>
+          `<div class="sigrow" data-index="${c.index}" style="cursor:default">` +
+          `<span class="sigrank">#${c.rank}</span>` +
+          `<span class="sigidx">idx ${formatGrouped(BigInt(c.index))}</span>` +
+          `<span class="sigscore">LI ${c.locality.toFixed(3)}</span></div>`).join('') + '</div>'
+        : '';
+      const m = decision.mandate;
+      if (!m) {
+        $('atfMandate').innerHTML = d.sihVerdict
+          ? `<div class="coord" style="margin-top:7px">No mandate staged. ${d.sihVerdict === 'null' ? 'SIH is null at this power — passive monitoring only.' : ''}</div>`
+          : '';
+        return;
+      }
+      const gateRows = decision.action === 'COMMIT'
+        ? `<div class="coord">effect ${d.effectSigma.toFixed(3)}σ · confidence ${(100 * d.confidenceLevel).toFixed(1)}% · shrinkage ${(100 * d.shrinkage).toFixed(1)}% · high-LI ${d.highLICount}</div>
+           <div class="signout" style="display:block;margin-top:8px">
+             <b style="color:#ffd58a">MANDATE STAGED — awaiting your confirmation.</b>
+             <div style="margin-top:5px">sample index <code>${m.sample_index}</code> · provenance <code>${m.provenance}</code></div>
+             <div style="margin-top:5px">key material: <code>${m.key_material}</code></div>
+             <div style="margin-top:6px">Signing re-derives the key inside the engine worker from this index. No private key is ever an input — that is the provenance gate, and it stays intact.</div>
+             <div class="copyrow">
+               <button class="copybtn" data-atf="confirm" data-index="${m.sample_index}">Confirm mandate · stage signing</button>
+               <button class="copybtn" data-atf="abort">Abort</button>
+             </div>
+             <div class="coord" style="margin-top:6px">The transfer is still unsigned and unbroadcast; funding fields are supplied by you.</div>
+           </div>`
+        : `<div class="coord" style="margin-top:7px">Acquisition plan: ${m.probe_count} ${m.target} probes — ${m.purpose}.</div>`;
+      $('atfMandate').innerHTML = gateRows;
     },
     showProbes(res) {
       $('probeSummary').textContent =
