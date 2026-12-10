@@ -173,7 +173,7 @@
 </section>
 <section class="panel right">
   <div class="eyebrow">Star inspector</div><h2 id="starTitle">Nothing selected</h2>
-  <div class="selected" id="selected"><div class="hint">Click a star in the universe, choose “Pick a star”, or locate an exact scalar.</div></div>
+  <div class="selected" id="selected"><div class="hint">Click a star in the universe, choose “Pick a star”, or locate an exact scalar.<br>Arrow keys step to the next star in that on-screen direction and load its record here.</div></div>
   <div class="divider"></div>
   <div class="eyebrow">Locate a scalar</div><p class="sub" style="margin-top:6px">Any decimal or 0x-hex scalar in the space resolves to its exact star.</p>
   <div class="findrow"><input id="findInput" class="input" type="text" autocomplete="off" placeholder="e.g. 454166748 or 0x1f…"><button id="findBtn" class="btn primary">Locate</button></div>
@@ -204,7 +204,7 @@
   <div class="auditres" id="auditResults"><div class="hint">Findings appear here. Critical = do not use the key. Warn = migrate if it was ever funded.</div></div>
   <div class="disclaimer">Simulation — scalars are randomly generated. Addresses are deterministically derived via standard secp256k1 math (Ethereum EIP-55, Bitcoin P2PKH) and are real-format addresses of NEW random keys. Never fund them. Optional Live Sync queries public RPC endpoints for aggregate block statistics only — no wallet balances, no key material.</div>
 </section>
-<div class="bottom-hint"><b>Drag</b> to orbit &nbsp;·&nbsp; <b>Scroll</b> to zoom &nbsp;·&nbsp; <b>Click</b> a star to inspect &nbsp;·&nbsp; <b>Locate</b> any scalar</div><div class="toast" id="toast">Universe generated</div>
+<div class="bottom-hint"><b>Drag</b> to orbit &nbsp;·&nbsp; <b>Scroll</b> to zoom &nbsp;·&nbsp; <b>Click</b> a star to inspect &nbsp;·&nbsp; <b>← ↑ ↓ →</b> step star to star &nbsp;·&nbsp; <b>Locate</b> any scalar</div><div class="toast" id="toast">Universe generated</div>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 <script type="module" src="./src/main.js"></script>
 </body>

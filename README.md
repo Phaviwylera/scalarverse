@@ -191,6 +191,26 @@ its reason every time.
 node src/atf-cli.js --n 5000 --mass 100 --arbiter
 ```
 
+## Keyboard navigation
+
+Arrow keys step the star inspector through the manifold one star at a time and
+fly the camera to whatever it is showing
+([`src/navigate.js`](src/navigate.js)).
+
+The arrows are interpreted in **camera space**, not world space: left/right/up/
+down mean what they look like on screen at the current orientation. A step
+requires the candidate to be ahead of the pressed direction and then minimises
+lateral drift, so the camera never wanders sideways or teleports to a distant
+point that happens to line up. Steps are bounded by `maxStep` (local by
+construction) and searched inside a capped index window.
+
+```
+←  ↑  ↓  →        step one star, load its record in the inspector
+```
+
+Typing in a field is left alone — the keys are only claimed when the page body
+has focus and no modifier is held.
+
 ## Executive view — DCQ and the HPA
 
 For a non-specialist, the internal state collapses into one number: the
@@ -487,6 +507,7 @@ src/worker.js           thin module-worker entry (generate, derive, VIM,
                         exports, live-model re-projection)
 src/field.js            nebula, quantum foam, curve lattice
 src/controls.js         orbit / fly camera
+src/navigate.js         camera-relative arrow-key stepping between stars
 src/ui.js               panels, inspector, export controls
 src/shaders.js          GLSL programs (stars, nebula)
 vendor/three.*          Three.js r187 (MIT)

@@ -67,6 +67,9 @@ import {
   assembleEvidence, auditTemplate, shadowTemplate,
 } from '../src/dcl.js';
 import {
+  screenBasis, directionVector, keyToDirection, stepFrom, neighbourWindow, DIRECTIONS,
+} from '../src/navigate.js';
+import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
   base58checkEncode, base58checkDecode, p2pkhAddressFromPubkey,
@@ -2224,6 +2227,113 @@ section('DCL — the sign-off artifacts are templates, not rubber stamps');
   assert(s.runs.length === 3, 'three shadow runs are templated');
   assert(s.runs.every((r) => r.expectedBand && r.observedBand), 'each carries both an expectation and an observation');
   assert(/BEFORE/i.test(s.note), 'and the template says why the ordering matters');
+}
+
+// ------------------------------------------- keyboard point navigation
+section('navigate — arrows are camera-relative, not world-relative');
+{
+  const camAt = (pos, target = { x: 0, y: 0, z: 0 }) => ({ position: pos, target });
+
+  // looking down −z: screen-right is +x, screen-up is +y
+  const front = screenBasis(camAt({ x: 0, y: 0, z: 3 }));
+  assert(Math.abs(front.right[0] - 1) < 1e-9 && Math.abs(front.right[2]) < 1e-9,
+    'from +z, screen-right is +x');
+  assert(Math.abs(front.up[1] - 1) < 1e-9, 'and screen-up is +y');
+
+  // orbit 90°: screen-right must rotate with the camera
+  const side = screenBasis(camAt({ x: 3, y: 0, z: 0 }));
+  assert(Math.abs(side.right[2] + 1) < 1e-9, 'from +x, screen-right is −z (the camera rotated)');
+  assert(Math.abs(side.up[1] - 1) < 1e-9, 'vertical stays vertical under a pure yaw');
+
+  // orthonormality, which an un-normalised basis silently violates
+  for (const b of [front, side, screenBasis(camAt({ x: 1.7, y: -1.1, z: 2.3 }))]) {
+    const dot = (a, c) => a[0] * c[0] + a[1] * c[1] + a[2] * c[2];
+    const len = (a) => Math.hypot(a[0], a[1], a[2]);
+    assert(Math.abs(len(b.right) - 1) < 1e-9 && Math.abs(len(b.up) - 1) < 1e-9, 'basis vectors are unit length');
+    assert(Math.abs(dot(b.right, b.up)) < 1e-9, 'right ⟂ up');
+    assert(Math.abs(dot(b.right, b.forward)) < 1e-9, 'right ⟂ forward');
+    assert(Math.abs(dot(b.up, b.forward)) < 1e-9, 'up ⟂ forward');
+  }
+
+  // from directly overhead the right-vector is degenerate: must stay finite
+  const top = screenBasis(camAt({ x: 0, y: 3, z: 0 }));
+  assert(Number.isFinite(top.right[0]) && Number.isFinite(top.right[1]) && Number.isFinite(top.right[2]),
+    'a top-down camera yields a finite basis rather than NaN');
+
+  assert(keyToDirection('ArrowLeft') === 'left' && keyToDirection('ArrowDown') === 'down', 'arrow keys map to directions');
+  assert(keyToDirection('a') === null && keyToDirection('Tab') === null, 'other keys are not claimed');
+  const v = directionVector('left', front);
+  assert(Math.abs(v[0] + 1) < 1e-9, 'left is the negation of screen-right');
+}
+
+section('navigate — one step lands on one neighbourhood star, ahead of the arrow');
+{
+  // a coarse lattice, origin at the centre
+  const pts = [];
+  for (let x = -1; x <= 1.0001; x += 0.1) {
+    for (let y = -1; y <= 1.0001; y += 0.1) {
+      for (let z = -1; z <= 1.0001; z += 0.1) pts.push([x, y, z]);
+    }
+  }
+  const get = (i) => pts[i];
+  const centre = pts.findIndex((p) => Math.abs(p[0]) < 1e-9 && Math.abs(p[1]) < 1e-9 && Math.abs(p[2]) < 1e-9);
+  const basis = screenBasis({ position: { x: 0, y: 0, z: 3 }, target: { x: 0, y: 0, z: 0 } });
+
+  for (const dir of ['left', 'right', 'up', 'down']) {
+    const r = stepFrom({ from: centre, count: pts.length, get, dir, basis });
+    assert(r && r.index !== centre, dir + ' steps to a different star');
+    assert(r.alignment > 0.99, dir + ' lands almost exactly on the pressed axis (' + r.alignment + ')');
+    // the step must actually be to the left/right/up/down on screen
+    const [px, py, pz] = pts[centre];
+    const [nx, ny] = pts[r.index];
+    if (dir === 'left') assert(nx < px, 'left decreases screen-x');
+    if (dir === 'right') assert(nx > px, 'right increases screen-x');
+    if (dir === 'up') assert(ny > py, 'up increases screen-y');
+    if (dir === 'down') assert(ny < py, 'down decreases screen-y');
+  }
+
+  // never steps backwards: asking "right" cannot land to the left
+  const r = stepFrom({ from: centre, count: pts.length, get, dir: 'right', basis });
+  assert(pts[r.index][0] > pts[centre][0], 'a step never lands behind the arrow direction');
+
+  // a single isolated point has nowhere to go: returns null, does not invent one
+  const lonely = stepFrom({ from: 0, count: 1, get: () => [0, 0, 0], dir: 'right', basis });
+  assert(lonely === null, 'with no neighbours the step returns null rather than a fabricated index');
+
+  // nothing selected is not an error, it is "not yet"
+  assert(stepFrom({ from: -1, count: pts.length, get, dir: 'right', basis }) === null,
+    'an unselected start returns null (the caller picks a starting star)');
+
+  // maxStep keeps a step local: with a huge radius and a distant point the
+  // search must still refuse to teleport
+  const far = [[0, 0, 0], [50, 0, 0]];
+  assert(stepFrom({ from: 0, count: 2, get: (i) => far[i], dir: 'right', basis, maxStep: 0.35 }) === null,
+    'a distant point is not a neighbour, however well it aligns');
+
+  // the lateral penalty prefers straight-ahead over diagonal-but-closer
+  const cluster = [[0, 0, 0], [0.3, 0.001, 0], [0.25, 0.25, 0]];
+  const pick = stepFrom({ from: 0, count: 3, get: (i) => cluster[i], dir: 'right', basis });
+  assert(pick.index === 1, 'the lateral penalty prefers the straight-ahead star over the diagonal one');
+}
+
+section('navigate — candidate windows keep the search local and bounded');
+{
+  assert(neighbourWindow(0, 0).length === 0, 'an empty population has no window');
+  assert(neighbourWindow(-1, 100).length === 0, 'no selection means no window');
+
+  const full = neighbourWindow(5000, 10000, 2000);
+  assert(full.length <= 2000, 'the window is capped (' + full.length + ')');
+  assert(full.every((i) => i >= 0 && i < 10000), 'every index is inside the population');
+  assert(full.every((i) => Math.abs(i - 5000) <= 1000), 'and inside the requested radius');
+
+  const nearStart = neighbourWindow(10, 10000, 2000);
+  assert(nearStart.every((i) => i >= 0 && i < 10000), 'a window near index 0 does not go negative');
+
+  const nearEnd = neighbourWindow(9999, 10000, 2000);
+  assert(nearEnd.every((i) => i < 10000), 'a window near the end does not overrun');
+
+  const strided = neighbourWindow(5000, 10000, 2000, 4);
+  assert(strided.length <= 500, 'a stride thins the window for a coarse pass');
 }
 
 
