@@ -21,6 +21,11 @@ import { auditScalar, derivePhraseKeys, scorePhrase, PUZZLE_RANGE } from '../src
 import { makeScalarStream, nearestDistance, populationSpacing, generateProbes } from '../src/probes.js';
 import { hmacSha256 } from '../src/hashes.js';
 import {
+  computeOmega, omegaConfidence, stressTestSIH, shannon, buildGrid, lcg,
+  OMEGA_DEFAULTS, describeState,
+} from '../src/mse.js';
+import { buildProofStructure, PROOF_SCHEMA_ID } from '../src/proof.js';
+import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
   rlpEncode, rlpDecode, signEip1559, recoverEip1559Sender,
   base58checkEncode, base58checkDecode, p2pkhAddressFromPubkey,
@@ -689,6 +694,158 @@ section('worker probes message (end-to-end)');
   posts.length = 0;
   handleMessage({ type: 'probes', count: 10, seed: 5, id: 943 }, post);
   assert(posts[0].probes.every((p, i) => p.scalar_hex === res.probes[i].scalar_hex), 'worker probes deterministic per seed');
+}
+
+// ------------------------------------------- MSE: Ω, confidence, SIH, proof
+section('MSE — Ontological State Vector Ω');
+{
+  // deterministic synthetic population: two dense blobs + sparse foam
+  const n = 3000;
+  const positions = new Float32Array(n * 3);
+  const luminosity = new Float32Array(n);
+  const rnd = lcg(42);
+  for (let i = 0; i < n; i++) {
+    const blob = i % 3;
+    const cx = blob === 0 ? 0.5 : blob === 1 ? -0.5 : 0;
+    positions[i * 3] = cx + (rnd() - 0.5) * (blob === 2 ? 1.6 : 0.06);
+    positions[i * 3 + 1] = (blob === 1 ? 0.4 : -0.2) + (rnd() - 0.5) * (blob === 2 ? 1.6 : 0.06);
+    positions[i * 3 + 2] = (rnd() - 0.5) * (blob === 2 ? 1.6 : 0.06);
+    luminosity[i] = blob === 2 ? rnd() : 0.5 + (rnd() - 0.5) * 0.02;
+  }
+  const o = computeOmega({ positions, luminosity });
+  assert(o.omega.length === n, 'Ω field per point');
+  let inRange = true;
+  for (let i = 0; i < n; i++) if (!(o.omega[i] > 0 && o.omega[i] <= 1)) inRange = false;
+  assert(inRange, 'Ω in (0, 1]');
+  for (const key of ['entropy', 'variance', 'locality']) {
+    let ok = true;
+    for (let i = 0; i < n; i++) {
+      const v = o.components[key][i];
+      if (!(v >= 0 && v <= 1)) ok = false;
+    }
+    assert(ok, key + ' component normalized to [0,1]');
+  }
+  assert(Math.abs(o.scalar.Omega - o.scalar.divergence) < 1e-12, 'Divergence is definitionally Ω̄');
+  assert(o.scalar.entropyGlobal > 0 && o.scalar.entropyGlobal <= 1, 'global entropy of 𝒟 in (0,1]');
+  assert(o.scalar.gradientDensity > 0, 'entropy density gradient is positive on a clustered field');
+  assert(o.thresholds.p50 <= o.thresholds.p90 && o.thresholds.p90 <= o.thresholds.p99, 'Ω thresholds ordered');
+
+  // locality: blob-interior points are more local than foam points
+  let blobLI = 0, blobC = 0, foamLI = 0, foamC = 0;
+  for (let i = 0; i < n; i++) {
+    if (i % 3 === 2) { foamLI += o.components.locality[i]; foamC++; }
+    else { blobLI += o.components.locality[i]; blobC++; }
+  }
+  assert(blobLI / blobC > foamLI / foamC, 'Locality Index higher inside density ridges');
+
+  // determinism
+  const again = computeOmega({ positions, luminosity });
+  assert(again.omega.every((v, i) => v === o.omega[i]), 'Ω field deterministic');
+
+  // weighted geometric mean identity
+  const w = { entropy: 2, variance: 1, locality: 1 };
+  const ow = computeOmega({ positions, luminosity, weights: w });
+  const i = 7;
+  const manual = Math.pow(
+    Math.pow(Math.max(ow.components.entropy[i], 1e-9), 2) *
+    Math.max(ow.components.variance[i], 1e-9) * Math.max(ow.components.locality[i], 1e-9), 1 / 4);
+  assert(Math.abs(manual - ow.omega[i]) < 1e-6, 'Ω equals weighted geometric mean of components');
+
+  // confidence interval
+  const ci = omegaConfidence(o.omega, { seed: 11 });
+  assert(ci.lo95 <= ci.mean && ci.mean <= ci.hi95, 'bootstrap interval brackets Ω̄');
+  assert(ci.confidence > 0 && ci.confidence <= 1, 'CI in (0,1]');
+  assert(omegaConfidence(o.omega, { seed: 11 }).lo95 === ci.lo95, 'confidence deterministic per seed');
+  assert(describeState({ ...o.scalar, confidenceInterval: ci }).startsWith('Ω ='), 'state description renders');
+
+  // shannon + grid basics
+  assert(Math.abs(shannon([0.5, 0.5]) - Math.log(2)) < 1e-12, 'shannon entropy of a fair coin');
+  const g = buildGrid(positions, n, 12);
+  assert(g.B === 12 && g.count.length === 12 * 12 * 12, 'grid allocates B³ occupancy cells');
+  const sampleCell = g.cellOf(positions[0], positions[1], positions[2]);
+  assert(sampleCell >= 0 && sampleCell < g.count.length, 'grid cell index in range');
+}
+
+section('MSE — SIH stress test (boundary vs null injection)');
+{
+  const n = 4000, bits = 256;
+  const model = defaultModel();
+  const positions = new Float32Array(n * 3);
+  const luminosity = new Float32Array(n);
+  const rnd = lcg(7);
+  for (let i = 0; i < n; i++) {
+    const scalar = BigInt(Math.floor(rnd() * 1e15)) + 1n;
+    const p = pointFromScalar(scalar, bits, model);
+    positions[i * 3] = p.x; positions[i * 3 + 1] = p.y; positions[i * 3 + 2] = p.z;
+    luminosity[i] = p.wealth;
+  }
+  const res = stressTestSIH({ positions, luminosity, bits, model, n, count: 64, seed: 3 });
+  assert(res.baseline.Omega > 0, 'baseline Ω̄ computed');
+  assert(res.gapfill.injected === 64, 'boundary injection honored');
+  assert(res.nullControl.injected === 64, 'null injection matched in cardinality');
+  assert(Math.abs(res.effect - (res.gapfill.delta - res.nullControl.delta)) < 1e-12, 'effect = ΔΩ_gap − ΔΩ_null');
+  assert(Math.abs(res.power - 64 / (n + 64)) < 1e-12, 'injection power φ = m/(N+m)');
+  assert(['supported', 'null', 'ambiguous', 'underpowered'].includes(res.verdict), 'verdict is one of four states');
+  assert(res.noiseFloor > 0 && res.resolution >= 0, 'noise floor and resolution reported');
+  assert(res.baseline.confidenceInterval.confidence > 0, 'baseline CI carried into the test');
+  // tiny injection is honestly reported as underpowered, not as support
+  const tiny = stressTestSIH({ positions, luminosity, bits, model, n, count: 1, seed: 3 });
+  assert(tiny.verdict === 'underpowered', 'one injected probe → underpowered (no overclaiming)');
+  const re = stressTestSIH({ positions, luminosity, bits, model, n, count: 64, seed: 3 });
+  assert(Math.abs(re.effect - res.effect) < 1e-12, 'SIH stress test deterministic per seed');
+}
+
+section('MSE — proof structure export (schema)');
+{
+  const n = 800;
+  const positions = new Float32Array(n * 3);
+  const luminosity = new Float32Array(n);
+  const rnd = lcg(5);
+  for (let i = 0; i < n * 3; i++) positions[i] = rnd() * 2 - 1;
+  for (let i = 0; i < n; i++) luminosity[i] = rnd();
+  const o = computeOmega({ positions, luminosity });
+  o.scalar.confidenceInterval = omegaConfidence(o.omega, { seed: 1 });
+  const proof = buildProofStructure({ omega: o, sih: null, params: { samplePoints: n } });
+  assert(proof.schema === PROOF_SCHEMA_ID, 'proof schema id');
+  assert(proof.definitions.OntologicalStateVector.includes('Ω_i'), 'Ω definition published');
+  assert(proof.definitions.locality_index.includes('r_k'), 'Locality Index definition published');
+  assert(proof.definitions.sih.includes('ΔΩ_gap'), 'SIH definition published');
+  assert(proof.ontological_state.Omega === o.scalar.Omega, 'Ω̄ carried into the proof');
+  assert(proof.confidence.confidence > 0, 'CI carried into the proof');
+  assert(proof.statements.confidence_statement.includes('95% bootstrap'), 'confidence statement is quantified');
+  assert(proof.statements.sih_statement.includes('not yet stress-tested'), 'missing SIH is stated, not hidden');
+  const proof2 = buildProofStructure({ omega: o, sih: { verdict: 'null', effect: 0, gapfill: { delta: 0, injected: 1, attempted: 2 }, nullControl: { delta: 0 }, power: 0.1, resolution: 0, noiseFloor: 1, ratio: 0 }, params: {} });
+  assert(proof2.statements.sih_statement.includes('not supported'), 'null verdict stated plainly');
+  let threw = false;
+  try { buildProofStructure({}); } catch (_) { threw = true; }
+  assert(threw, 'proof export refuses to invent an Ω field');
+}
+
+section('worker MSE messages (Ω + SIH end-to-end)');
+{
+  const posts = [];
+  const post = (m) => posts.push(m);
+  const { handleMessage } = await import('../src/worker-core.js');
+  handleMessage({ type: 'generate', n: 1200, bits: 256, id: 951 }, post);
+  const gen = posts[0];
+  assert(gen.omega && gen.omega.omega.length === 1200, 'generate returns the Ω field');
+  assert(gen.omega.scalar.confidenceInterval.confidence > 0, 'generate returns a CI');
+  posts.length = 0;
+  handleMessage({ type: 'omega', bins: 16, weights: { entropy: 2, variance: 1, locality: 1 }, id: 952 }, post);
+  assert(posts[0].omega.params.bins === 16 && posts[0].omega.params.weights.entropy === 2, 'omega recompute honors params');
+  posts.length = 0;
+  handleMessage({ type: 'omegaDetail', index: 4, id: 953 }, post);
+  const det = posts[0];
+  assert(det.index === 4 && det.components && 'locality' in det.components && 'entropy' in det.components, 'omegaDetail components');
+  assert(det.percentile > 0 && det.percentile <= 1, 'omegaDetail percentile');
+  posts.length = 0;
+  handleMessage({ type: 'sih', count: 8, seed: 5, id: 954 }, post);
+  const sih = posts[0];
+  assert(sih.type === 'result' && sih.verdict && sih.effect !== undefined, 'sih message returns a verdict');
+  assert(sih.baseline.Omega > 0 && sih.power > 0, 'sih message returns baseline + power');
+  posts.length = 0;
+  handleMessage({ type: 'omegaDetail', index: 999999, id: 955 }, post);
+  assert(posts[0].type === 'error', 'omegaDetail out-of-range → error contract');
 }
 
 // ---------------------------------------------------------------- benchmark

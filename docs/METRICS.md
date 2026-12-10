@@ -1,4 +1,11 @@
-# Scalarverse Metrics — VIM, Anomaly Signature Scan, Readiness Manifest
+# Scalarverse Metrics — VIM (descriptive), Readiness Manifest
+
+> **Superseded as the system's primary instrument.** The wealth reading of VIM
+> has been replaced by the Ontological State Vector $\Omega$ and the SIH stress
+> test: see **[`MSE.md`](MSE.md)** (normative). What remains here is the VIM as
+> a descriptive statistic of the projection, plus the readiness-manifest schema.
+> The k-NN primitives in §1.1 ($r_k$, $r_{\text{med}}$, quantiles) are the
+> substrate of the Locality Index in MSE §1.3.
 
 **Scope.** Every metric here is computed over the **simulated** star population
 (deterministic scalar → Star Point projection) and *aggregate* model terms
@@ -9,7 +16,7 @@ executable transfers. The boundary in `docs/LIVE_SYNC.md` §7 applies in full.
 
 ---
 
-## 1. Vector Imbalance Metric (VIM)
+## 1. Vector Imbalance Metric (VIM) — descriptive statistic
 
 VIM scores how *anomalously* a simulated point sits relative to its local
 neighborhood, its modeled activity, and its own luminosity — a descriptive
@@ -70,11 +77,11 @@ Empirical quantiles of the score distribution:
 | gate  | meaning                              | UI use                          |
 |-------|--------------------------------------|---------------------------------|
 | p99   | top 1%                               | —                               |
-| p99.9 | top 0.1% (anomaly gate)              | size boost in VIM overlay       |
+| p99.9 | top 0.1% (gate)                      | size boost in the field overlay |
 | p99.99| top 0.01% (statistical outlier band) | "signature" ranking threshold   |
 
 The **Anomaly Signature panel** lists the top-8 scores with their sample
-indices; clicking one locates the star. The VIM overlay recolors the field
+indices. The overlay recolors the field
 by score percentile (navy → ice → gold → ember) and highlights gate-passers.
 
 ### 1.4 Computation
@@ -86,7 +93,7 @@ off-thread). `vim` recomputes with caller-chosen `k`/weights;
 
 ---
 
-## 2. Anomaly Signature Scan (3-phase protocol)
+## 2. Legacy signature scan (retained for provenance)
 
 An auditable, sequential procedure for finding **statistically significant
 points in the simulation**:
@@ -173,7 +180,10 @@ users can recognize and migrate brain-wallet keys. Nothing is transmitted.
   and analysis aid for the simulation, not financial advice or a targeting
   instrument.
 
-## 6. Gap-Filling Probe Generator (model fidelity)
+## 6. Boundary Probe Generator (SIH boundary engine)
+
+> This generator is now the boundary engine of the SIH stress test — the
+> normative description is [`MSE.md`](MSE.md) §3. Summary retained below.
 
 Generates **synthetic probe scalars** whose deterministic projections land in
 the statistically lowest-density regions, so the twin can be inspected where

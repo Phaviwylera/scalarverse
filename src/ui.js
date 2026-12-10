@@ -40,7 +40,6 @@ export function initUI(handlers) {
     btn.textContent = '✧ Generating…';
     try {
       await handlers.onGenerate(BigInt(raw));
-      if (handlers.onVimTop) api.showVimList(handlers.onVimTop());
     } catch (err) {
       console.error(err);
       toast('Generation failed');
@@ -127,32 +126,57 @@ export function initUI(handlers) {
     btn.textContent = 'Download Readiness Manifest';
   };
 
-  // --- VIM anomaly signatures ------------------------------------------
+  // --- Ω field overlay + MSE controls ----------------------------------
   $('vimToggle').addEventListener('change', (e) => {
     const ok = handlers.onVimToggle(e.target.checked);
     if (!ok) {
       e.target.checked = false;
-      toast('Generate a universe first');
+      toast('Generate a manifold first');
     }
   });
-  $('vimRecompute').onclick = async (e) => {
+  $('omegaRecompute').onclick = async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
-    btn.textContent = '⟳ Recomputing…';
+    btn.textContent = '⟳ Enumerating…';
     try {
-      const vim = await handlers.onVimRecompute();
-      if (vim) api.showVimList(handlers.onVimTop());
+      await handlers.onOmegaRecompute();
     } catch (err) {
       console.error(err);
-      toast('VIM recompute failed: ' + (err && err.message || err));
+      toast('Ω recompute failed: ' + (err && err.message || err));
     }
     btn.disabled = false;
-    btn.textContent = 'Recompute VIM';
+    btn.textContent = 'Recompute Ω';
   };
-  $('sigList').addEventListener('click', (e) => {
-    const row = e.target.closest('[data-index]');
-    if (row) handlers.onLocateIndex(Number(row.dataset.index));
-  });
+  $('sihBtn').onclick = async (e) => {
+    const raw = $('sihCount').value.replace(/[,_\s]/g, '');
+    const count = /^\d+$/.test(raw) ? Math.max(1, Math.min(2000, Number(raw))) : 200;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = '⟳ Injecting…';
+    $('sihVerdict').textContent = 'Injecting boundary mass and the interior null control, then re-enumerating Ω…';
+    try {
+      await handlers.onSihStressTest(count);
+    } catch (err) {
+      console.error(err);
+      toast('SIH stress test failed: ' + (err && err.message || err));
+    }
+    btn.disabled = false;
+    btn.textContent = 'Stress-test SIH';
+  };
+
+  // --- proof structure export ------------------------------------------
+  $('exportState').onclick = async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await handlers.onExportState();
+    } catch (err) {
+      console.error(err);
+      toast('Proof export failed: ' + (err && err.message || err));
+    }
+    btn.disabled = false;
+    btn.textContent = 'Export proof structure (Ω + SIH)';
+  };
 
   // --- offline sign transfer -------------------------------------------
   $('signChain').addEventListener('change', (e) => {
@@ -325,13 +349,13 @@ export function initUI(handlers) {
       const validNote = r.valid
         ? ''
         : '<div class="coord" style="color:#ffb86b">Key range warning: this scalar is outside secp256k1 [1, n-1].</div>';
-      const vimNote = info.vim ? `
-        <div class="eyebrow" style="margin-top:9px">VIM anomaly score</div>
-        <div class="value">${info.vim.score.toFixed(5)} <span class="coord">· top ${(100 * (1 - info.vim.percentile)).toFixed(3)}%</span></div>
+      const omegaNote = info.omega ? `
+        <div class="eyebrow" style="margin-top:9px">Ontological state Ω</div>
+        <div class="value">${info.omega.omega.toFixed(5)} <span class="coord">· top ${(100 * (1 - info.omega.percentile)).toFixed(3)}% of the field</span></div>
         <div class="vimbars">
-          <div class="vimbar"><span>density</span><div class="bar"><div class="barfill" style="width:${(info.vim.components.density * 100).toFixed(1)}%"></div></div></div>
-          <div class="vimbar"><span>velocity</span><div class="bar"><div class="barfill" style="width:${(info.vim.components.velocity * 100).toFixed(1)}%"></div></div></div>
-          <div class="vimbar"><span>luminous Δ</span><div class="bar"><div class="barfill" style="width:${(info.vim.components.luminous * 100).toFixed(1)}%"></div></div></div>
+          <div class="vimbar"><span>H entropy</span><div class="bar"><div class="barfill" style="width:${(info.omega.components.entropy * 100).toFixed(1)}%"></div></div></div>
+          <div class="vimbar"><span>V variance</span><div class="bar"><div class="barfill" style="width:${(info.omega.components.variance * 100).toFixed(1)}%"></div></div></div>
+          <div class="vimbar"><span>LI locality</span><div class="bar"><div class="barfill" style="width:${(info.omega.components.locality * 100).toFixed(1)}%"></div></div></div>
         </div>` : '';
       selectedEl.innerHTML = `
         <div class="eyebrow">Scalar value · decimal</div>
@@ -345,7 +369,7 @@ export function initUI(handlers) {
         ${validNote}
         <div class="coord">XYZ ${p.x.toFixed(4)}, ${p.y.toFixed(4)}, ${p.z.toFixed(4)} · ${p.family} · luminosity ${(p.wealth * 100).toFixed(1)}%</div>
         ${info.canSign ? '<div class="coord" style="color:#7ee7ff">✓ offline signing available for this star (session sample)</div>' : '<div class="coord">offline signing unavailable — only session-generated sample stars can sign</div>'}
-        ${vimNote}
+        ${omegaNote}
         <div class="copyrow">
           <button class="copybtn" data-action="download">⬇ ${info.downloadName}</button>
           <button class="copybtn" data-copy="scalar">Copy scalar</button>
@@ -356,20 +380,35 @@ export function initUI(handlers) {
       $('starTitle').textContent = 'Nothing selected';
       selectedEl.innerHTML = '<div class="hint">Click a star, choose “Pick a star”, or locate an exact scalar. Export is generated automatically on selection.</div>';
     },
-    showVimList(list) {
-      const el = $('sigList');
-      if (!list || !list.length) {
-        el.innerHTML = '<div class="hint" style="margin:0">Generate a universe to rank anomaly signatures.</div>';
-        $('vimGate').textContent = '—';
-        return;
-      }
-      $('vimGate').textContent = 'top ' + list.length + ' shown';
-      el.innerHTML = list.map((s, j) => `
-        <div class="sigrow" data-index="${s.index}">
-          <span class="sigrank">#${j + 1}</span>
-          <span class="sigidx">star ${formatGrouped(BigInt(s.index + 1))}</span>
-          <span class="sigscore">${s.score.toFixed(5)}</span>
-        </div>`).join('');
+    showOmega(scalar, params) {
+      if (!scalar) return;
+      $('omegaDivergence').textContent = scalar.divergence.toFixed(5);
+      const ci = scalar.confidenceInterval;
+      $('omegaConfidence').textContent = ci ? (100 * ci.confidence).toFixed(1) + '%' : '—';
+      $('omegaEntropy').textContent = scalar.entropyGlobal.toFixed(4);
+      $('omegaGradient').textContent = scalar.gradientDensity.toFixed(3) + ' /max ' + scalar.gradientMax.toFixed(2);
+      const phi = params ? params.bins : scalar.gridBins;
+      $('omegaFloor').textContent = 'B=' + phi + ' · n=' + formatGrouped(BigInt(scalar.n));
+    },
+    showSih(res) {
+      const el = $('sihDetail');
+      const verdictLabel = {
+        supported: 'SUPPORTED — boundary mass separates from interior mass',
+        null: 'NULL — no separation beyond the sensitivity floor',
+        ambiguous: 'AMBIGUOUS — effect present but not resolved above noise',
+        underpowered: 'UNDERPOWERED — increase injected mass or n',
+      }[res.verdict] || res.verdict;
+      $('sihVerdict').textContent = 'Verdict: ' + verdictLabel;
+      const row = (k, v) => `<div class="statrow"><span>${k}</span><strong>${v}</strong></div>`;
+      el.innerHTML =
+        row('ΔΩ gap (boundary)', res.gapfill.delta.toExponential(3)) +
+        row('ΔΩ null (interior)', res.nullControl.delta.toExponential(3)) +
+        row('effect', res.effect.toExponential(3)) +
+        row('effect / floor', res.ratio.toFixed(2) + '×') +
+        row('effect / noise', res.resolution.toFixed(2) + 'σ') +
+        row('power φ', (100 * res.power).toFixed(2) + '%') +
+        row('boundary share not reproduced', (100 * res.nullFraction).toFixed(1) + '%') +
+        `<div class="coord">Ω̄ baseline ${res.baseline.Omega.toFixed(5)} · injected ${res.gapfill.injected} probes (${res.gapfill.attempted} candidates) · ${res.baseline.subsampled ? 'subsampled to ' + formatGrouped(BigInt(res.baseline.samplePoints)) : formatGrouped(BigInt(res.baseline.samplePoints)) + ' points'} · seed ${res.seed}</div>`;
     },
     showProbes(res) {
       $('probeSummary').textContent =

@@ -15,6 +15,7 @@ import { createSyncListener, loadEndpointConfig, saveEndpointConfig, SYNC_STATES
 import { EthRpcCollector, BtcRpcCollector } from './sync/collectors.js';
 import { handleMessage } from './worker-core.js';
 import { auditScalar, derivePhraseKeys, scorePhrase } from './audit.js';
+import { buildProofStructure } from './proof.js';
 
 const canvas = document.getElementById('universe');
 
@@ -153,7 +154,17 @@ function refine(dir) {
   setDetail();
 }
 
-// --- VIM anomaly overlay (sim-population statistic) ----------------------
+// --- Ontological State Vector field Ω (MSE) ------------------------------
+// Ω is the system's derived Ontological State Vector: the informational
+// distance between the deterministic mapping 𝒟 and the observed parameter
+// variance 𝒱, localized by the Locality Index over the manifold 𝓜.
+let omegaCache = null;         // { omega, scalar, thresholds, params }
+let sihCache = null;           // last SIH stress-test result
+
+// --- Ω field overlay: recolors the manifold by the Ontological State
+// Vector percentile, so the informational entropy density gradient is
+// visible as a field rather than read as a number. -----------------------
+
 let vimCache = null;           // { scores, thresholds, params } from the engine
 let origColors = null, origSizes = null;
 let vimOverlayOn = false;
@@ -162,6 +173,12 @@ function cachePopulation(res) {
   origColors = res.colors;
   origSizes = res.sizes;
   if (res.vim) vimCache = res.vim;
+  if (res.omega) {
+    omegaCache = res.omega;
+    // the overlay rides the Ω field: scores = Ω, thresholds = Ω quantiles
+    vimCache = { scores: res.omega.omega, thresholds: { p99: res.omega.thresholds.p99, p999: res.omega.thresholds.p90, p9999: res.omega.thresholds.p99 }, params: res.omega.params };
+    ui.showOmega(res.omega.scalar, res.omega.params);
+  }
   if (vimOverlayOn) applyVimOverlay(true);
 }
 
@@ -200,18 +217,6 @@ function applyVimOverlay(on) {
   geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
   geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
   return true;
-}
-
-function topVimList(limit = 8) {
-  if (!vimCache) return [];
-  const scores = vimCache.scores;
-  const idx = Array.from({ length: scores.length }, (_, i) => i);
-  idx.sort((a, b) => scores[b] - scores[a] || a - b);
-  return idx.slice(0, limit).map((i, j) => ({
-    index: i,
-    score: scores[i],
-    percentile: 1 - j / scores.length,
-  }));
 }
 
 // --- generation (worker) -------------------------------------------------
@@ -257,14 +262,20 @@ async function describeStar(title, scalar, index, fly = false) {
   pendingWallet = { txt: res.txt, filename: res.filename };
   placeMarker(res.point.x, res.point.y, res.point.z);
   if (fly) controls.flyTo(new THREE.Vector3(res.point.x, res.point.y, res.point.z), 1.15);
-  let vim = null;
+  let vim = null, omega = null;
   if (index !== undefined && vimCache) {
     try {
       const d = await callWorker({ type: 'vimDetail', index });
       vim = { score: d.score, percentile: d.percentile, components: d.components };
     } catch (_) { /* VIM detail is optional */ }
   }
-  ui.showStar({ title, record: res.record, point: res.point, downloadName: res.filename, vim, canSign: pendingIndex !== null });
+  if (index !== undefined && omegaCache) {
+    try {
+      const d = await callWorker({ type: 'omegaDetail', index });
+      omega = { omega: d.omega, percentile: d.percentile, components: d.components };
+    } catch (_) { /* Ω detail is optional */ }
+  }
+  ui.showStar({ title, record: res.record, point: res.point, downloadName: res.filename, vim, omega, canSign: pendingIndex !== null });
   ui.setLatency(performance.now() - t0);
 }
 
@@ -333,6 +344,19 @@ async function exportReadiness(scope, onProgress) {
   downloadFile('Scalarverse_Readiness_Manifest.json', res.json, 'application/json');
   const ms = performance.now() - t0;
   ui.toast('Readiness manifest · ' + formatGrouped(BigInt(res.count)) + ' wallets · ' + (ms / 1000).toFixed(1) + 's (worker)');
+}
+
+/** Theoretical Proof Structure — the actual MSE deliverable. */
+async function exportProofStructure() {
+  if (!omegaCache) { ui.toast('Enumerate the manifold first (Generate universe)'); return; }
+  if (!sihCache) ui.toast('No SIH result yet — exporting the Ω field only');
+  const proof = buildProofStructure({
+    omega: omegaCache,
+    sih: sihCache,
+    params: { samplePoints: sampled },
+  });
+  downloadFile('Scalarverse_Proof_Structure.json', JSON.stringify(proof, null, 2), 'application/json');
+  ui.toast('Proof structure exported · Ω̄ = ' + proof.ontological_state.Omega.toFixed(5));
 }
 
 // --- live population sync (mock → live) ----------------------------------
@@ -412,22 +436,41 @@ const ui = initUI({
   },
   onExportAll: exportAll,
   onExportReadiness: exportReadiness,
+  onExportState: exportProofStructure,
   onVimToggle: (on) => {
-    if (on && !vimCache) return false;
+    if (on && !omegaCache) return false;
     vimOverlayOn = on;
     const ok = applyVimOverlay(on);
-    if (ok && on) ui.toast('VIM overlay · anomaly gate p99.9 = ' + vimCache.thresholds.p999.toFixed(4));
+    if (ok && on) ui.toast('Ω field overlay · p99 = ' + vimCache.thresholds.p999.toFixed(4));
     return ok;
   },
   onVimRecompute: async () => {
-    if (!scalarWords) { ui.toast('Generate a universe first'); return null; }
-    const res = await callWorker({ type: 'vim' });
-    vimCache = res.vim;
+    if (!scalarWords) { ui.toast('Generate a manifold first'); return null; }
+    const res = await callWorker({ type: 'omega' });
+    omegaCache = res.omega;
+    vimCache = { scores: res.omega.omega, thresholds: { p99: res.omega.thresholds.p99, p999: res.omega.thresholds.p90, p9999: res.omega.thresholds.p99 }, params: res.omega.params };
     if (vimOverlayOn) applyVimOverlay(true);
-    ui.toast('VIM recomputed · gate p99.9 = ' + vimCache.thresholds.p999.toFixed(4));
-    return res.vim;
+    ui.showOmega(res.omega.scalar, res.omega.params);
+    ui.toast('Ω field recomputed · divergence = ' + res.omega.scalar.divergence.toFixed(5));
+    return res.omega;
   },
-  onVimTop: () => topVimList(8),
+  onOmegaRecompute: async (opts = {}) => {
+    if (!scalarWords) { ui.toast('Generate a manifold first'); return null; }
+    const res = await callWorker({ type: 'omega', ...opts });
+    omegaCache = res.omega;
+    ui.showOmega(res.omega.scalar, res.omega.params);
+    ui.toast('Ω field recomputed · divergence = ' + res.omega.scalar.divergence.toFixed(5));
+    return res.omega;
+  },
+  onSihStressTest: async (count) => {
+    if (!scalarWords) { ui.toast('Generate a manifold first'); return null; }
+    const btn = null;
+    const res = await callWorker({ type: 'sih', count });
+    sihCache = res;
+    ui.showSih(res);
+    ui.toast('SIH stress test · verdict: ' + res.verdict);
+    return res;
+  },
   onLocateIndex: (i) => selectIndex(i),
   onAuditKey: (text) => auditScalar(text),
   onAuditPhrase: (phrase) => ({ ...derivePhraseKeys(phrase), score: scorePhrase(phrase) }),
