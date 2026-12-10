@@ -165,42 +165,6 @@ export function pointFromScalar(scalar, bits, model) {
   return { x, y, z, wealth, colorIdx, phase, size, cluster: ci, family };
 }
 
-// --- mock address labels (never real keys) -------------------------------
-
-const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-
-function b58(bytes) {
-  let zeros = 0;
-  while (zeros < bytes.length && bytes[zeros] === 0) zeros++;
-  let n = 0n;
-  for (const b of bytes) n = (n << 8n) | BigInt(b);
-  let out = '';
-  while (n > 0n) { out = B58[Number(n % 58n)] + out; n /= 58n; }
-  return '1'.repeat(zeros) + out;
-}
-
-/**
- * Mock address label for a scalar. Domain-separated SHA-256 of the scalar,
- * formatted like a chain address but always prefixed "mock" — it is a
- * simulation label, not a valid address, and carries no key material.
- */
-export async function mockAddress(scalar, chain) {
-  if (globalThis.crypto && crypto.subtle) {
-    const d = await crypto.subtle.digest(
-      'SHA-256',
-      new TextEncoder().encode('SCALARVERSE-V2:' + chain + ':' + scalar.toString(16)));
-    const bytes = new Uint8Array(d);
-    if (chain === 'eth') {
-      return 'eth:mock:0x' + Array.from(bytes.slice(0, 20))
-        .map((b) => b.toString(16).padStart(2, '0')).join('');
-    }
-    return 'btc:mock:' + b58(bytes.slice(0, 25));
-  }
-  // degraded non-secure-context fallback
-  const h = scalar.toString(16).padStart(64, '0');
-  return chain === 'eth' ? 'eth:mock:0x' + h.slice(24, 64) : 'btc:mock:' + h.slice(0, 34);
-}
-
 // --- formatting helpers --------------------------------------------------
 
 export function formatGrouped(n) {

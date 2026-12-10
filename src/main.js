@@ -1,16 +1,13 @@
 /**
  * Scalarverse — main orchestration.
- * WebGL engine over the keyspace model: nebula field, quantum foam,
- * curve lattice, Star Points (mock wallets), star inspector, and the
- * deterministic "locate any scalar" digital-twin feature.
+ * WebGL engine over the keyspace model. Heavy data work (population
+ * generation, wallet derivation, export-file building) runs in
+ * src/worker.js so camera fly-to / selection latency stays low.
  */
 import * as THREE from 'three';
-import {
-  defaultModel, pointFromScalar, mockAddress,
-  formatGrouped, scalarHex,
-} from './keyspace.js';
-import { randomScalars, fillRange, MAX_RENDER } from './population.js';
-import { buildNebula, buildFoam, buildLattice } from './field.js';
+import { pointFromScalar, formatGrouped, defaultModel } from './keyspace.js';
+import { MAX_RENDER } from './population.js';
+import { downloadFile } from './export.js';
 import { OrbitControls } from './controls.js';
 import { initUI } from './ui.js';
 import { starVertex, starFragment } from './shaders.js';
@@ -28,10 +25,10 @@ renderer.setClearColor(0x000000, 0);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(46, 1, 0.01, 120);
-
 const model = defaultModel();
 
 // --- environment ---------------------------------------------------------
+import { buildNebula, buildFoam, buildLattice } from './field.js';
 const nebula = buildNebula(model);
 const foam = buildFoam();
 const lattice = buildLattice(model);
@@ -56,7 +53,6 @@ const geo = new THREE.BufferGeometry();
 const stars = new THREE.Points(geo, starMat);
 scene.add(stars);
 
-// single-point marker for the located/selected star
 const markerGeo = new THREE.BufferGeometry();
 markerGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
 markerGeo.setAttribute('aColor', new THREE.BufferAttribute(new Float32Array([1, 1, 1]), 3));
@@ -66,13 +62,57 @@ const marker = new THREE.Points(markerGeo, starMat);
 marker.visible = false;
 scene.add(marker);
 
+// --- engine worker plumbing ----------------------------------------------
+let worker = null;
+let msgId = 0;
+const pending = new Map();
+
+function ensureWorker() {
+  if (worker) return worker;
+  worker = new Worker('./src/worker.js', { type: 'module' });
+  worker.onmessage = (e) => {
+    const m = e.data;
+    const p = pending.get(m.id);
+    if (!p) return;
+    if (m.type === 'progress') {
+      if (p.onProgress) p.onProgress(m.done, m.total);
+      return;
+    }
+    pending.delete(m.id);
+    if (m.type === 'error') p.reject(new Error(m.error));
+    else p.resolve(m);
+  };
+  worker.onerror = (err) => {
+    for (const [, p] of pending) p.reject(new Error('worker error: ' + (err.message || 'unknown')));
+    pending.clear();
+  };
+  return worker;
+}
+
+function callWorker(msg, onProgress) {
+  return new Promise((resolve, reject) => {
+    const id = ++msgId;
+    pending.set(id, { resolve, reject, onProgress });
+    ensureWorker().postMessage(msg);
+  });
+}
+
 // --- state ---------------------------------------------------------------
 const DEFAULT_TOTAL = 250000000n;
 let bits = 256;
 let requestedTotal = DEFAULT_TOTAL;
-let scalars = [];
+let scalarWords = null;
+let wordCount = 8;
 let sampled = 0;
 let visible = 0;
+let pendingWallet = null; // {txt, filename} generated on selection
+
+function scalarAt(i) {
+  let d = 0n;
+  const off = i * wordCount;
+  for (let k = 0; k < wordCount; k++) d = (d << 32n) | BigInt(scalarWords[off + k]);
+  return d;
+}
 
 function setDetail() {
   geo.setDrawRange(0, visible);
@@ -85,34 +125,27 @@ function refine(dir) {
   setDetail();
 }
 
-// --- generation ----------------------------------------------------------
-const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
-
+// --- generation (worker) -------------------------------------------------
 async function generate(total) {
   requestedTotal = total;
   const n = Number(total > BigInt(MAX_RENDER) ? BigInt(MAX_RENDER) : total);
   sampled = n;
   visible = Math.min(n, 6000);
-  scalars = randomScalars(n, bits);
-  const arrays = {
-    positions: new Float32Array(n * 3),
-    colors: new Float32Array(n * 3),
-    sizes: new Float32Array(n),
-    phases: new Float32Array(n),
-  };
-  for (let base = 0; base < n; base += 20000) {
-    fillRange(arrays, scalars, base, Math.min(base + 20000, n), bits, model);
-    await nextFrame();
-  }
-  geo.setAttribute('position', new THREE.BufferAttribute(arrays.positions, 3));
-  geo.setAttribute('aColor', new THREE.BufferAttribute(arrays.colors, 3));
-  geo.setAttribute('aSize', new THREE.BufferAttribute(arrays.sizes, 1));
-  geo.setAttribute('aPhase', new THREE.BufferAttribute(arrays.phases, 1));
+  const t0 = performance.now();
+  const res = await callWorker({ type: 'generate', n, bits });
+  scalarWords = res.words;
+  wordCount = res.wordCount;
+  geo.setAttribute('position', new THREE.BufferAttribute(res.positions, 3));
+  geo.setAttribute('aColor', new THREE.BufferAttribute(res.colors, 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(res.sizes, 1));
+  geo.setAttribute('aPhase', new THREE.BufferAttribute(res.phases, 1));
   geo.computeBoundingSphere();
   marker.visible = false;
+  pendingWallet = null;
   ui.clearStar();
   setDetail();
-  ui.toast('Universe generated · ' + formatGrouped(total) + ' mock wallets');
+  const ms = performance.now() - t0;
+  ui.toast('Universe generated · ' + formatGrouped(total) + ' mock wallets · ' + ms.toFixed(0) + 'ms (worker)');
 }
 
 // --- selection & the digital twin ----------------------------------------
@@ -126,27 +159,19 @@ function placeMarker(x, y, z) {
   marker.visible = true;
 }
 
-async function describeStar(title, scalar, p) {
+async function describeStar(title, scalar) {
   ui.showStarLoading(title);
-  const btc = await mockAddress(scalar, 'btc');
-  const eth = await mockAddress(scalar, 'eth');
-  ui.showStar({
-    title,
-    scalarDec: formatGrouped(scalar),
-    scalarHex: scalarHex(scalar, bits),
-    btc, eth,
-    x: p.x.toFixed(4), y: p.y.toFixed(4), z: p.z.toFixed(4),
-    family: p.family,
-    wealthPct: (p.wealth * 100).toFixed(1),
-  });
+  const t0 = performance.now();
+  const res = await callWorker({ type: 'deriveOne', scalarHex: '0x' + scalar.toString(16), bits });
+  pendingWallet = { txt: res.txt, filename: res.filename };
+  placeMarker(res.point.x, res.point.y, res.point.z);
+  ui.showStar({ title, record: res.record, point: res.point, downloadName: res.filename });
+  ui.setLatency(performance.now() - t0);
 }
 
 function selectIndex(i) {
   if (i < 0 || i >= sampled) return;
-  const scalar = scalars[i];
-  const p = pointFromScalar(scalar, bits, model);
-  placeMarker(p.x, p.y, p.z);
-  describeStar('Star #' + formatGrouped(BigInt(i + 1)), scalar, p);
+  describeStar('Star #' + formatGrouped(BigInt(i + 1)), scalarAt(i));
 }
 
 function pickAt(cx, cy) {
@@ -171,10 +196,26 @@ function locateScalar(s) {
     s &= max;
   }
   const p = pointFromScalar(s, bits, model);
-  placeMarker(p.x, p.y, p.z);
   controls.flyTo(new THREE.Vector3(p.x, p.y, p.z), 1.15);
-  describeStar('Located scalar', s, p);
+  describeStar('Located scalar', s);
   ui.toast('Scalar located in the keyspace');
+}
+
+// --- bulk export (worker) ------------------------------------------------
+async function exportAll(scope, onProgress) {
+  const from = 0;
+  const to = scope === 'visible' ? visible : sampled;
+  if (to <= from) { ui.toast('Generate a universe first'); return; }
+  const t0 = performance.now();
+  const res = await callWorker({
+    type: 'deriveBatch',
+    words: scalarWords, wordCount, bits, from, to, scope,
+    requestedTotal: requestedTotal.toString(10),
+    sampleCount: sampled,
+  }, onProgress);
+  downloadFile('BlockchainData_Dump.json', res.json, 'application/json');
+  const ms = performance.now() - t0;
+  ui.toast('Exported ' + formatGrouped(BigInt(res.count)) + ' wallets · ' + (ms / 1000).toFixed(1) + 's (worker)');
 }
 
 // --- camera / UI wiring --------------------------------------------------
@@ -190,6 +231,12 @@ const ui = initUI({
     else ui.toast('Generate a universe first');
   },
   onFind: locateScalar,
+  onDownloadWallet: () => {
+    if (!pendingWallet) { ui.toast('Select a star first'); return; }
+    downloadFile(pendingWallet.filename, pendingWallet.txt, 'text/plain');
+    ui.toast('Downloaded ' + pendingWallet.filename);
+  },
+  onExportAll: exportAll,
   onZoomButton: (f) => {
     controls.zoomBy(f);
     refine(f < 1 ? -1 : 1);
