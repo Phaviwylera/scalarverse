@@ -43,6 +43,11 @@ import { requestOverride, utilityFraming, overrideSummary, NON_OVERRIDABLE, OVER
 import { buildKGS, minimalInstance, verifyKGS, KGS_SCHEMA_VERSION, OUTPUT_CONSTRAINTS, FORBIDDEN_FIELDS } from './kgs.js';
 import { buildTaxonomy, verifyFTX, taxonomyBrief, FTX_SCHEMA_ID, DEFICIT_CLASSES } from './ftx.js';
 import { translate, verifyDirectives, directiveBrief, DTE_SCHEMA_ID, DTE_DEFAULTS, PATHWAY_ORDER } from './dte.js';
+import { assignAuthority, verifyDAM, authorityBrief, DAM_SCHEMA_ID, AUTHORITY_TIERS } from './dam.js';
+import {
+  propose, replay, ratify, applyRevision, verifyFLIP, flipBrief,
+  NON_CALIBRABLE, RATIFYING_ROLES, FLIP_SCHEMA_ID,
+} from './flip.js';
 import { readFileSync as readJsonFile } from 'node:fs';
 
 const argv = process.argv.slice(2);
@@ -113,6 +118,83 @@ const loadGraph = () => {
     opts: { runs: 1, states: 16, points: 160, draws: 300 },
   });
 };
+
+/**
+ * Build a worked FLIP cycle from a graph. Shared by the brief and the artefact
+ * so the two cannot describe different loops.
+ */
+const flipCycle = (graph, ctx = {}) => {
+  const dte = translate(graph);
+  const ledger = [{ id: 'cli-live', graph, dte, dam: assignAuthority(dte) }];
+  const p = propose({
+    operator: ctx.operator || 'ops-lead',
+    role: ctx.role || RATIFYING_ROLES[0],
+    deficit: ctx.deficit || 'D3',
+    parameter: ctx.parameter || 'dtw.maxCiWidthForAction',
+    to: Number(ctx.to ?? 0.50),
+    rationale: 'worked cycle: tighten the positional tolerance within its declared range',
+    evidence: [ledger[0].id],
+  });
+  const r = p.status === 'PROPOSED' ? replay(p, ledger, {}) : null;
+  const revision = r && r.status === 'REPLAYED'
+    ? ratify(p, { replayResult: r, ratifiedBy: RATIFYING_ROLES[0], resolution: 'accept: the replay is the evidence, the range is the limit' })
+    : null;
+  const ok = !!(revision && revision.status === 'RATIFIED');
+  const record = {
+    schema: FLIP_SCHEMA_ID,
+    // A ratified proposal is no longer "proposed": leaving the old status in the
+    // record would make the history disagree with the chain it produced.
+    proposals: [{ ...p, replay: r, status: ok ? 'RATIFIED' : p.status }],
+    revisions: ok ? [revision] : [],
+    standing: ok
+      ? 'The loop closed: a proposal was bounded, replayed against the same graph, ratified by the oversight body, and applied. Nothing here changed what the system measured.'
+      : 'The loop did not close — see the proposal status and its errors.',
+  };
+  if (ok) record.applied = applyRevision(revision, ledger, {});
+  record.proposals.push(propose({
+    operator: ctx.operator || 'ops-lead',
+    role: RATIFYING_ROLES[0],
+    deficit: 'D1',
+    parameter: 'edfp.aggregateOnly',
+    to: 0.5,
+    rationale: 'the loop checked against a parameter that is not policy',
+    evidence: [ledger[0].id],
+  }));
+  return record;
+};
+
+if (flag('dam') && flag('write')) {
+  const graph = loadGraph();
+  const dte = translate(graph);
+  const dam = assignAuthority(dte);
+  const problems = [...verifyKGS(graph).map((x) => 'kgs: ' + x), ...verifyDirectives(dte, { graph }), ...verifyDAM(dam, { dte })];
+  if (problems.length) {
+    process.stderr.write(problems.join('\n') + '\n');
+    process.exit(3);
+  }
+  process.stdout.write(JSON.stringify({
+    schema: DAM_SCHEMA_ID,
+    tiers: AUTHORITY_TIERS.map((t) => ({
+      id: t.id, name: t.name, deficits: t.deficits, authority: t.authority,
+      authorityKind: t.authorityKind, action: t.action, dispositions: t.dispositions,
+      owedBack: t.owedBack, responseWindowHours: t.responseWindowHours,
+      escalation: t.escalation, cannotDispatch: t.cannotDispatch,
+    })),
+    assignment: dam,
+  }, null, 2) + '\n');
+  process.exit(0);
+}
+
+if (flag('flip') && flag('write')) {
+  const record = flipCycle(loadGraph());
+  const problems = verifyFLIP(record);
+  if (problems.length) {
+    process.stderr.write(problems.join('\n') + '\n');
+    process.exit(3);
+  }
+  process.stdout.write(JSON.stringify(record, null, 2) + '\n');
+  process.exit(0);
+}
 
 if (flag('ftx') && flag('write')) {
   const ftx = buildTaxonomy();
@@ -863,6 +945,53 @@ if (flag('dte')) {
   console.log('  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
   for (const p of problems) console.log('    ! ' + p);
   console.log('\n  tip: --dte --write > directives.json emits the directive set only');
+}
+
+if (flag('dam')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[DAM] Decision Authority Matrix — who may act on which directive');
+  const graph = loadGraph();
+  const dte = translate(graph);
+  const dam = assignAuthority(dte);
+  const problems = verifyDAM(dam, { dte });
+  console.log(authorityBrief(dam));
+  console.log('\n  tiers  ' + Object.entries(dam.byTier).map(([t, c]) => t + ':' + c).join('  ·  '));
+  console.log('  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
+  for (const p of problems) console.log('    ! ' + p);
+}
+
+if (flag('flip')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[FLIP] Feedback Loop Integrity Protocol — the loop, and its refusal surface');
+  let record = null;
+  const raw = arg('flip-file', null);
+  if (raw) {
+    try {
+      record = JSON.parse(readJsonFile(raw, 'utf8'));
+    } catch (err) {
+      console.log('  ! could not read --flip-file ' + raw + ': ' + (err && err.message));
+      process.exit(2);
+    }
+  } else {
+    record = flipCycle(loadGraph(), { operator: arg('operator', 'ops-lead'), parameter: arg('parameter', 'dtw.maxCiWidthForAction'), to: arg('to', 0.5), deficit: arg('deficit', 'D3') });
+  }
+  const problems = verifyFLIP(record);
+  console.log(flipBrief(record));
+  if (record.proposals && record.proposals.length) {
+    console.log('\n  proposals');
+    for (const p of record.proposals) {
+      console.log('    ' + String(p.status).padEnd(24) + (p.parameter || '?') + (p.from !== undefined && p.to !== undefined ? '  ' + p.from + ' → ' + p.to : ''));
+      for (const e of p.errors || []) console.log('      ! ' + e);
+      if (p.replay && p.replay.reading) console.log('      ' + p.replay.reading);
+      if (p.resolution && p.resolution.refusedBecause) console.log('      refused: ' + p.resolution.refusedBecause);
+    }
+  }
+  if (record.applied && record.applied.ok) {
+    console.log('\n  applied  ' + record.applied.revisionId);
+    console.log('  ' + record.applied.reading);
+  }
+  console.log('\n  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
+  for (const p of problems) console.log('    ! ' + p);
 }
 
 if (flag('json')) {

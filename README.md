@@ -505,6 +505,57 @@ computation still runs; the framing does not. Its declared non-use is hoisted
 above **every** return path, including the sample-free one, because a window
 without its non-use is a window someone will use.
 
+## Who acts, and how the rules change — DAM and FLIP
+
+The DTE says what follows from the state. It does not say **who may act** or
+**what happens if nobody does**.
+
+**[`docs/DAM.md`](docs/DAM.md) — the Decision Authority Matrix.** Each directive's
+FTX class is routed to a tier of authority, and the routing follows from what the
+deficit is a deficit *in*:
+
+| Tier | Deficits | Authority | Owes back |
+|---|---|---|---|
+| **T1 Informational** | D1/D2 — instrument, arithmetic | duty-analyst | acknowledgement |
+| **T2 Procedural** | D3/D4 — inference, decision | owning specialist | disposition to the ledger |
+| **T3 Existential** | D5 — governance | oversight-body | **ratification** |
+
+Two structural rules do the work. **Every tier owes something back** — a tier
+that can act and owes nothing is how a governed system becomes an ungoverned one.
+And **an object under existential review is not a healthy object**: a live Tier-3
+finding vetoes Tier-1 automation on the same graph, the veto names its cause, and
+it suspends automation without freezing the specialist. Every tier also declares a
+disposition for every grade it can receive, because grade and deficit class are
+orthogonal — the first version whitelisted grades, and a `HOLD` routed to a tier
+that only "allowed" `CONDITION` vanished from the report. An undisposable grade is
+a **deadlock**, listed with its reason.
+
+**[`docs/FLIP.md`](docs/FLIP.md) — the Feedback Loop Integrity Protocol.** The
+oversight body's ratification is not the end of a finding; it is a **proposal to
+change a generative parameter**, and it travels four gates: **bound** (inside a
+declared range), **ratify** (only the oversight body — a specialist disposing of a
+directive is not a licence to rewrite the rule that produced it), **replay**
+(against the artefact ledger, so the effect is measured rather than asserted), and
+**revise** (versioned, dated, chained).
+
+The loop closes by computation: the revision re-translates the *same* artefacts
+and reports what moved. `tsw.minBandShare`, `edfp.minAvailability`,
+`cah.passAt` and five others are calibratable; the aggregate boundary, the intent
+gate, the permutation null, the audit conjunction and the schema boundary are
+**not policy** and are refused at every tier — changing those would change what
+was *measured*, not what was *concluded*.
+
+One trap is now a test. A graph-layer parameter is baked into the nodes, so
+re-translating an old graph with a new value reports *"no dispositions changed"* —
+a false negative that reads as evidence of safety. It was reporting exactly that
+before a rebuild requirement was added.
+
+```bash
+node src/atf-cli.js --dam --minimal
+node src/atf-cli.js --flip --minimal --parameter cah.passAt --to 0.97 --deficit D5
+node src/atf-cli.js --flip --write > flip.json   # the whole record, refused proposal included
+```
+
 ## From the record to the playbook — DTE and FTX
 
 The graph answers *what is true*. Two layers turn that into something an
@@ -860,6 +911,8 @@ src/override.js         operational override ledger + utility framing
 src/kgs.js              knowledge graph builder + verifier + minimal instance
 src/ftx.js              failure taxonomy, derived from the register
 src/dte.js              directive translation: three pathways, scoped resolution
+src/dam.js              authority matrix: tiers, dispositions, veto, deadlocks
+src/flip.js             calibration registry, replay, ratification, revision chain
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -902,6 +955,8 @@ docs/OVERRIDE.md        deviations: overridable, structural, and the ledger
 docs/KGS.md             the JSON-LD knowledge graph and its verification
 docs/FTX.md             the register as five structural deficit classes
 docs/DTE.md             the translation from graph state to actionable mandate
+docs/DAM.md             the authority matrix: who may act, and what they owe back
+docs/FLIP.md            the protocol by which governance revises a parameter
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate

@@ -1,0 +1,134 @@
+{
+  "schema": "scalarverse.flip/1",
+  "proposals": [
+    {
+      "schema": "scalarverse.flip/1",
+      "at": "2026-12-10T14:54:40.472Z",
+      "operator": "ops-lead",
+      "role": "oversight-body",
+      "deficit": "D3",
+      "parameter": "dtw.maxCiWidthForAction",
+      "to": 0.5,
+      "rationale": "worked cycle: tighten the positional tolerance within its declared range",
+      "evidence": [
+        "cli-live"
+      ],
+      "supersedes": null,
+      "status": "RATIFIED",
+      "accepted": true,
+      "registryId": "dtw.maxCiWidthForAction",
+      "module": "src/dte.js",
+      "path": "DTE_DEFAULTS.maxCiWidthForAction",
+      "from": 0.65,
+      "delta": -0.15,
+      "direction": "higher = permits wider intervals",
+      "range": [
+        0.5,
+        0.8
+      ],
+      "cost": {
+        "atLowerBound": "almost every run refuses a positional directive",
+        "atUpperBound": "a wide interval is allowed to justify a target"
+      },
+      "replay": {
+        "ok": true,
+        "status": "REPLAYED",
+        "parameter": "dtw.maxCiWidthForAction",
+        "from": 0.65,
+        "to": 0.5,
+        "historical": 1,
+        "changed": 1,
+        "changedRate": 1,
+        "entries": [
+          {
+            "id": "cli-live",
+            "before": 10,
+            "after": 10,
+            "moved": [
+              "OPPORTUNITY:O2:CONDITION"
+            ],
+            "appeared": [
+              "OPPORTUNITY:O2:HOLD"
+            ],
+            "changed": true
+          }
+        ],
+        "reading": "1 of 1 recorded dispositions would have been different at 0.5 instead of 0.65. The affected mandates are listed; a ratification that has not read them is a deferral in other words."
+      },
+      "ratification": null,
+      "revisionId": null,
+      "note": "Proposed, bounded, and attributable. Nothing has changed yet."
+    },
+    {
+      "schema": "scalarverse.flip/1",
+      "at": "2026-12-10T14:54:40.474Z",
+      "operator": "ops-lead",
+      "role": "oversight-body",
+      "deficit": "D1",
+      "parameter": "edfp.aggregateOnly",
+      "to": 0.5,
+      "rationale": "the loop checked against a parameter that is not policy",
+      "evidence": [
+        "cli-live"
+      ],
+      "supersedes": null,
+      "status": "REFUSED_NON_CALIBRABLE",
+      "accepted": false,
+      "errors": [],
+      "resolution": {
+        "what": "The proposal is RECORDED and is not EFFECTIVE, at any tier.",
+        "why": "The aggregate boundary is a statement about the instrument (E08). No range of it makes a balance visible.",
+        "refusedBecause": "changing it does not tune a strictness, it claims an observation that was never made"
+      },
+      "note": "A parameter that changes what was measured is not a parameter. Bounding it would be the mistake, not the fix."
+    }
+  ],
+  "revisions": [
+    {
+      "ok": true,
+      "status": "RATIFIED",
+      "schema": "scalarverse.flip/1",
+      "revisionId": "urn:scalarverse:flip:dtw-maxCiWidthForAction:1db07d1b50e8",
+      "at": "2026-12-10T14:54:40.473Z",
+      "parameter": "dtw.maxCiWidthForAction",
+      "module": "src/dte.js",
+      "path": "DTE_DEFAULTS.maxCiWidthForAction",
+      "from": 0.65,
+      "to": 0.5,
+      "delta": -0.15,
+      "ratifiedBy": "oversight-body",
+      "resolution": "accept: the replay is the evidence, the range is the limit",
+      "deficit": "D3",
+      "replay": {
+        "historical": 1,
+        "changed": 1,
+        "changedRate": 1,
+        "affected": [
+          "cli-live"
+        ]
+      },
+      "supersedes": null,
+      "effectiveFrom": "2026-12-10T14:54:40.473Z",
+      "note": "The parameter moved within its declared range, on a dated ratification, after a replay. The chain is the governance."
+    }
+  ],
+  "standing": "The loop closed: a proposal was bounded, replayed against the same graph, ratified by the oversight body, and applied. Nothing here changed what the system measured.",
+  "applied": {
+    "ok": true,
+    "status": "APPLIED",
+    "revisionId": "urn:scalarverse:flip:dtw-maxCiWidthForAction:1db07d1b50e8",
+    "parameter": "dtw.maxCiWidthForAction",
+    "from": 0.65,
+    "to": 0.5,
+    "after": [
+      {
+        "id": "cli-live",
+        "directives": 10,
+        "acts": 4,
+        "dam": 10,
+        "dam1": 5
+      }
+    ],
+    "reading": "dtw.maxCiWidthForAction is now 0.5 (was 0.65) from 2026-12-10T14:54:40.473Z, on oversight-body's ratification. The loop is closed: re-translation of the ledger is the evidence it changed anything."
+  }
+}
