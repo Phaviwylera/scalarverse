@@ -21,6 +21,7 @@ import { selectParetoCandidates, generatePerturbations, IROI_DEFAULTS } from './
 import { arbitrate, findHWI, cascade, deviationTest, ARBITER_DEFAULTS } from './arbiter.js';
 import { executiveSummary, runHPA, decisionConfidenceQuotient, hpaScore } from './odal.js';
 import { fuseLocality, realWorldDeviation, runAHC, validateObservation, EDFP_SCHEMA_ID } from './edfp.js';
+import { deploymentBrief } from './radv.js';
 import { signEip1559, signP2pkh, base58checkDecode } from './txsign.js';
 import { isWithinKeyRange, publicKeyPoint, getPublicKey } from './secp256k1.js';
 import {
@@ -671,6 +672,12 @@ export async function handleMessage(msg, post) {
         });
       }
 
+      const brief = msg.radv === false ? null : deploymentBrief({
+        executive: execSnapshot, rwd, fusion, chain,
+        weights: msg.weights || {},
+        opts: msg.opts || {},
+      });
+
       post({
         type: 'result', id, schema: EDFP_SCHEMA_ID,
         fusion: {
@@ -685,6 +692,7 @@ export async function handleMessage(msg, post) {
           chainId: chain.chainId, ran: chain.ran, gates: chain.gates,
           stages: chain.stages, hypotheses: chain.hypotheses, insight: chain.insight,
         } : null,
+        brief,
       });
       return;
     }

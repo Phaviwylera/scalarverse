@@ -299,6 +299,29 @@ assert($('edfpPanel').innerHTML.includes('dcq'), 'the chain starts from the DCQ 
 assert($('edfpPanel').innerHTML.includes('Real-world deviation'), 'RWD surfaced');
 assert(/financial advice/.test($('edfpPanel').innerHTML), 'scope exclusions rendered with the chain');
 assert($('edfpBtn').disabled === false, 'fuse button re-enabled');
+assert($('edfpPanel').innerHTML.includes('RADV'), 'deployment vector rendered');
+assert(/DEPLOY|STAGE|WATCH|STAND DOWN/.test($('edfpPanel').innerHTML), 'vector carries a band');
+assert($('edfpPanel').innerHTML.includes('FAIL-SAFE HIERARCHY'), 'fail-safe narrative rendered');
+assert($('edfpPanel').innerHTML.includes('Best predictive signal'), 'part 1 rendered');
+assert($('edfpPanel').innerHTML.includes('Highest confidence ceiling'), 'part 2 rendered');
+assert($('edfpPanel').innerHTML.includes('Structural failure point'), 'part 3 rendered');
+assert($('edfpPanel').innerHTML.includes('Primary insight'), 'the conflict is promoted to the primary insight');
+assert(/position size/.test($('edfpPanel').innerHTML), 'the vector refuses to be a position size');
+
+// the operator cannot dial their way to a deployment
+$('radvWr').value = '10';
+$('radvWd').value = '0';
+$('radvWt').value = '0';
+await $('edfpBtn').onclick({ currentTarget: $('edfpBtn') });
+// the rendered HTML always contains the string 'DEPLOY' (the band is printed
+// inside a style/colour expression), so assert on the band VALUE instead of on
+// a substring that a colour literal can satisfy.
+const bandMatch = $('edfpPanel').innerHTML.match(/RADV<\/div>[\s\S]{0,400}?<b style="color:#[0-9a-f]{6}">([A-Z \-]+)<\/b>/);
+assert(bandMatch && bandMatch[1] !== 'DEPLOY', 'no weighting produces a DEPLOY on an unendorsed run (band ' + (bandMatch && bandMatch[1]) + ')');
+assert($('edfpPanel').innerHTML.includes('clamped'), 'the clamp is reported to the operator, not silent');
+$('radvWr').value = '0.45';
+$('radvWd').value = '0.45';
+$('radvWt').value = '0.10';
 
 // 13) phrase strength metering
 console.log('\n== DOM smoke: phrase strength');

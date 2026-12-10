@@ -214,6 +214,8 @@ export function initUI(handlers) {
     try {
       const res = await handlers.onEdfp({
         tv: num('edfpTv', 1), sentiment: num('edfpSent', 50), volatility: num('edfpVol', 1),
+        wRwd: num('radvWr', 0.45), wDcq: num('radvWd', 0.45), wTopol: num('radvWt', 0.10),
+        rwdSign: ($('radvSign') || {}).value || 'as-specified',
       });
       if (res) api.showFusion(res);
     } catch (err) {
@@ -600,6 +602,29 @@ export function initUI(handlers) {
       }
       if (c && c.insight) {
         parts.push(`<div class="coord" style="margin-top:8px">${c.insight.whatThisDoesNotMean.map((l) => '✕ ' + l).join('<br>')}</div>`);
+      }
+      // RADV + the three-part failure narrative
+      const b = res.brief;
+      if (b) {
+        const v = b.vector, nar = b.narrative;
+        const colour = v.band === 'DEPLOY' ? '#7ee7ff' : v.band === 'STAGE' ? '#ffd58a'
+          : v.band === 'WATCH' ? '#ffb86b' : '#ff6b5e';
+        parts.push(`<div class="divider"></div>`);
+        parts.push(`<div class="dcq"><div><div class="dcqnum" style="color:${colour}">${v.radv.toFixed(2)}</div><div class="coord">RADV</div></div>
+          <div class="dcqband"><b style="color:${colour}">${v.band}</b><br>${v.instruction}</div></div>`);
+        parts.push(`<div class="coord" style="margin-top:8px">terms: rwd ${v.terms.rwd.contribution ?? '—'} (w ${v.weights.rwd}) · dcq ${v.terms.dcq.contribution} (w ${v.weights.dcq}) · topol ${v.terms.topol.contribution ?? '—'} (w ${v.weights.topol}) → raw ${v.rawSum}${v.capped ? ' · gated to ' + v.radv : ''}</div>`);
+        if (v.capped) for (const cap of v.caps) parts.push(`<div class="coord" style="margin-top:4px;color:#ffb86b">gate ≤ ${cap.cap}: ${cap.reason}</div>`);
+        if (v.weightResolution && v.weightResolution.adjusted) {
+          for (const nt of v.weightResolution.notes) parts.push(`<div class="coord" style="margin-top:4px;color:#ffb86b">weights adjusted: ${nt}</div>`);
+        }
+        parts.push(`<div class="coord" style="margin-top:4px">sign: ${v.signConvention} — ${v.signNote}</div>`);
+        parts.push(`<div class="signout" style="display:block;margin-top:9px"><b style="color:#ffd58a">FAIL-SAFE HIERARCHY</b> — ${nar.modeLabel}${nar.agree ? ' (no conflict)' : ''}`);
+        nar.parts.forEach((pt, i) => {
+          parts.push(`<div class="coord" style="margin-top:6px"><b>${i + 1}. ${pt.label} · ${pt.heading}${pt.value !== null && pt.value !== undefined ? ' = ' + pt.value : ''}</b><br>${pt.text}</div>`);
+        });
+        parts.push(`<div class="coord" style="margin-top:6px;color:#e8c98a"><b>Primary insight.</b> ${nar.parts[2].primaryInsight}</div>`);
+        parts.push('</div>');
+        parts.push(`<div class="coord" style="margin-top:8px">${b.whatThisDoesNotMean.map((l) => '✕ ' + l).join('<br>')}</div>`);
       }
       $('edfpPanel').innerHTML = parts.join('');
     },

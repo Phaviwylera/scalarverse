@@ -493,7 +493,7 @@ const ui = initUI({
     ui.toast('Executive view · DCQ ' + res.executive.dcqPercent + '/100 (' + res.executive.label + ')');
     return res;
   },
-  onEdfp: async ({ tv, sentiment, volatility }) => {
+  onEdfp: async ({ tv, sentiment, volatility, wRwd, wDcq, wTopol, rwdSign }) => {
     if (!scalarWords) { ui.toast('Generate a manifold first'); return null; }
     // one executive cycle first: the chain links onto the stored reading
     await callWorker({ type: 'odal', baseMass: 100, count: 12 });
@@ -507,7 +507,11 @@ const ui = initUI({
         oracleVolatility: { value: volatility, reference: 1, unit: 'ratio-to-baseline' },
       },
     };
-    const res = await callWorker({ type: 'edfp', observation });
+    const res = await callWorker({
+      type: 'edfp', observation,
+      weights: { rwd: wRwd, dcq: wDcq, topol: wTopol },
+      opts: { rwdSign },
+    });
     ui.toast(res.chain && res.chain.ran
       ? 'EDFP · RWD ' + (res.rwd.rwd ?? '—') + ' · chain ' + (res.chain.insight.actionable ? 'complete' : 'blocked')
       : 'EDFP · fusion only');

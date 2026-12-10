@@ -25,6 +25,7 @@ import { selectParetoCandidates, generatePerturbations } from './iroi.js';
 import { arbitrate, findHWI, cascade, deviationTest } from './arbiter.js';
 import { executiveSummary, runHPA } from './odal.js';
 import { fuseLocality, realWorldDeviation, runAHC, EDFP_OBSERVATION_SCHEMA_ID } from './edfp.js';
+import { deploymentBrief } from './radv.js';
 
 const argv = process.argv.slice(2);
 const arg = (name, dflt) => {
@@ -216,7 +217,7 @@ if (flag('odal')) {
   }
 }
 
-if (flag('edfp')) {
+if (flag('edfp') || flag('radv')) {
   // External Data Fusion Protocol: the streams are supplied as ratios against
   // the operator's own baseline (value / reference), never as raw addresses.
   const tv = Number(arg('tv', 1.35));
@@ -285,7 +286,40 @@ if (flag('edfp')) {
   console.log('  ' + chain.insight.text);
   console.log('  WHAT THIS DOES NOT MEAN');
   for (const l of chain.insight.whatThisDoesNotMean) console.log('   ✕ ' + l);
+
+  if (flag('radv')) {
+    const wR = Number(arg('w-rwd', 0.45));
+    const wD = Number(arg('w-dcq', 0.45));
+    const wT = Number(arg('w-topol', 0.10));
+    const sign = arg('rwd-sign', 'as-specified');
+    const brief = deploymentBrief({
+      executive: ex, rwd, fusion, chain,
+      weights: { rwd: wR, dcq: wD, topol: wT },
+      opts: { rwdSign: sign },
+    });
+    const v = brief.vector;
+    console.log('\n' + '─'.repeat(74));
+    console.log('[RADV] Real-Time Risk-Adjusted Deployment Vector');
+    console.log(`  weights rwd ${v.weights.rwd} · dcq ${v.weights.dcq} · topol ${v.weights.topol} (${v.signConvention})`);
+    for (const n of v.weightResolution.notes) console.log('  ! ' + n);
+    console.log(`  terms: rwd ${fmt(v.terms.rwd.contribution)} · dcq ${fmt(v.terms.dcq.contribution)} · topol ${fmt(v.terms.topol.contribution)} → raw ${v.rawSum}`);
+    if (v.capped) for (const c of v.caps) console.log(`  gate ≤ ${c.cap}: ${c.reason}`);
+    console.log(`  RADV ${v.radv} — ${v.band}`);
+    console.log(`  ${v.instruction}`);
+    console.log(`  (the literal brief form would read ${v.literalForm.value}; it is dominated by the z-score and is not comparable across runs)`);
+
+    console.log('\n[FAIL-SAFE] three-part narrative · ' + brief.narrative.modeLabel);
+    brief.narrative.parts.forEach((p, i) => {
+      console.log(`  ${i + 1}. ${p.label} — ${p.heading}${p.value !== null && p.value !== undefined ? ' = ' + p.value : ''}`);
+      console.log('     ' + p.text);
+    });
+    console.log('  PRIMARY INSIGHT: ' + brief.narrative.parts[2].primaryInsight);
+    console.log('  WHAT THIS DOES NOT MEAN');
+    for (const l of brief.whatThisDoesNotMean) console.log('   ✕ ' + l);
+  }
 }
+
+function fmt(v) { return v === null || v === undefined ? '—' : (v >= 0 ? '+' : '') + v.toFixed(4); }
 
 if (flag('json')) {
   console.log('\n' + JSON.stringify({
