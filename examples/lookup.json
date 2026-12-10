@@ -1,0 +1,802 @@
+{
+  "schema": "scalarverse.lookup-set/1",
+  "note": "Three protocols over one seeded sample (n=16, seed=7): a covered HIT, a covered MISS, and a MISS with no service tier. The two MISS blocks are the Fallback Enforcement Script (FES) in its covered and uncovered forms.",
+  "population": {
+    "n": 16,
+    "seed": 7
+  },
+  "stages": [
+    "S0 normalise",
+    "S1 retrieve",
+    "S2 context",
+    "S3 verdict",
+    "S4 resolve",
+    "S5 fallback"
+  ],
+  "actionTypes": [
+    "MONITOR_IDLE",
+    "AUTOMATE_REMEDY",
+    "MANUAL_INVESTIGATE",
+    "HALT_OVERSEER"
+  ],
+  "hit": {
+    "schema": "scalarverse.lookup/1",
+    "bound": "A lookup reports whether this session derives the address, what the current state's deficits and vectors say about the sample, and which step that licenses. It does not report a balance, a holding, or a date on which money moves; a HIT is a provenance fact and a MISS is a fact about the sample.",
+    "address": {
+      "supplied": "0xdd933b87EB68C048340083cBB2Cb0DffF51F6F95",
+      "kind": "ethereum",
+      "canonical": "0xdd933b87EB68C048340083cBB2Cb0DffF51F6F95",
+      "checksummed": true,
+      "valid": true,
+      "derivable": true,
+      "scalarHash": "f62a6ff957304b34"
+    },
+    "retrievalStatus": {
+      "status": "HIT",
+      "hit": true,
+      "miss": false,
+      "starNumber": 6,
+      "starIndex": 5,
+      "sampleSize": 16,
+      "seed": 7,
+      "reason": "the address is one this session derives; the star is a provenance fact, not a balance"
+    },
+    "contextualOverlay": {
+      "dominantRiskDomain": {
+        "deficitClass": "D1",
+        "domain": "Instrumental risk",
+        "members": [
+          "E08",
+          "E02",
+          "E04"
+        ],
+        "userAction": "Read the number as a bound, not a target. Nothing can be done about it in the session — it is a property of the instrument.",
+        "detail": "D1 · Instrumental risk — Can this instrument see the thing at all, and can its arithmetic reach the answer?"
+      },
+      "dominantVectorState": {
+        "state": "REFUSED",
+        "slope": null,
+        "shear": null,
+        "detail": "no Extrapolation Envelope was computed for this lookup"
+      },
+      "riskQuotient": {
+        "value": 0.66,
+        "range": [
+          0,
+          1
+        ],
+        "band": "high",
+        "terms": {
+          "static": {
+            "value": 0.9,
+            "weight": 0.4,
+            "from": [
+              "E08",
+              "E02",
+              "E04"
+            ],
+            "dominant": "D1",
+            "domain": "Instrumental risk",
+            "rule": "the heaviest active deficit class"
+          },
+          "dynamic": {
+            "value": 0.5,
+            "weight": 0.4,
+            "momentum": null,
+            "turbulence": null,
+            "rule": "max(turbulence, 0.35 × momentum); no projection scores 0.5, never 0"
+          },
+          "novelty": {
+            "value": 0.5,
+            "weight": 0.2,
+            "state": "absent",
+            "rule": "fired 1.0, edge 0.6, insufficient 0.5, inside 0.0"
+          }
+        },
+        "arithmetic": "0.4×0.90 + 0.4×0.50 + 0.2×0.50 = 0.660",
+        "gates": 0,
+        "notAProbability": "It is an ordinal composite in [0,1], not a probability of anything. Two states one band apart are not twice as risky; the terms and the arithmetic are printed so the ordering can be argued with, and the ordering is all it is for.",
+        "notAPrice": "No term is monetary and no term is a forecast of loss. Converting this to money requires a scale the system does not hold."
+      },
+      "mode": "?",
+      "interpretation": "The observed state is reported and the trajectory is refused. The refusal is covered, so it is an obligation rather than a gap."
+    },
+    "actionResolution": {
+      "verdictId": "COVERED_UNKNOWN",
+      "verdictRank": 2,
+      "verdictText": "We do not know, and the not-knowing is covered. Owning specialist owes you an answer inside 72h, and re-run and re-dispose is owed if the window is missed.",
+      "verdictMeans": "The state cannot be resolved — the detector fired, or no envelope exists — and a service tier covers that. A named party owes an answer inside a stated window, and the remedy is specified if they miss it. The user is not being asked to wait on a promise; they are holding a dated obligation.",
+      "enforceable": true,
+      "mandateFrom": "FM",
+      "mandateSteps": [
+        "open the disposition on the clock the tier names",
+        "hold the trajectory",
+        "claim re-run and re-dispose if the window is missed"
+      ],
+      "mandateWhy": "No mode exists to prescribe from, so the prescribed step is the obligation itself: open a disposition, hold the trajectory, and claim the remedy if the clock runs out.",
+      "actionType": "AUTOMATE_REMEDY",
+      "actionLabel": "Execute the specified remedy automatically",
+      "whoActs": "the system, inside the remedy the contract names",
+      "actionWhy": "the disposition is owed on a clock the contract names, so the system opens and tracks it without a person",
+      "reverses": "the delivery, not the trajectory — a remedy is re-issued, never extrapolated"
+    },
+    "fallback": {
+      "schema": "scalarverse.fm/1",
+      "state": "SAFE_FAILURE",
+      "triggered": true,
+      "reason": "no envelope was supplied to the generator",
+      "verdictId": "COVERED_UNKNOWN",
+      "answered": "What is the most enforceable commitment available about this state, who owes it, and by when?",
+      "refused": "When will I get the funds?",
+      "coverage": {
+        "tier": "S2",
+        "service": "Active Remediation",
+        "who": "owning specialist",
+        "windowHours": 72,
+        "remedy": "RE-RUN AND RE-DISPOSE: the directive is re-issued to a named alternate specialist, and the missed window is recorded as a declined directive — a declined directive is itself a reportable event, not a lapse to be explained later.",
+        "entitlement": "the user does not have to establish entitlement: the clock started when the output was delivered, and the breach record is the evidence"
+      },
+      "guarantees": [
+        "the observed state is reported, with its bound",
+        "the refusal of the funds question is on the artefact, not in an annex",
+        "the reason the verdict could not be resolved is named",
+        "a named party owes a disposition inside a stated window"
+      ],
+      "mayNotProceedSilently": "The fallback delivers a remedy, not a permission. It never upgrades an unresolved state to an actionable one: an automatic answer that acted on its own would run exactly when nobody understands what happened.",
+      "humanIntervention": {
+        "toEstablishEntitlement": "none — the clock and the breach record are automatic",
+        "toObtainTheAnswer": "a disposition from owning specialist inside 72h",
+        "toAct": "a person, always — the fallback resolves the obligation, never the trajectory"
+      },
+      "bound": "Safe failure means the user is not left without recourse. It does not mean the system knows more than it said, and it does not mean the state is safe. A covered unknown is still unknown.",
+      "tier": "S2",
+      "whoOwes": "owning specialist",
+      "whoOwesBecause": "the miss is a fact about the sample this session produced, so the party that owes the answer is the party that produced the sample — never the address's owner",
+      "windowHours": 72,
+      "remedy": "RE-RUN AND RE-DISPOSE: the directive is re-issued to a named alternate specialist, and the missed window is recorded as a declined directive — a declined directive is itself a reportable event, not a lapse to be explained later.",
+      "automaticCorrectiveAction": "re-issue the lookup scope and route it to an alternate specialist for a disposition inside the window",
+      "trigger": "uvg:unresolved"
+    },
+    "refuses": {
+      "question": "When will I get the funds?",
+      "because": [
+        {
+          "id": "E08",
+          "why": "the pipeline has never observed a balance, a key or a holder; it reads aggregate stream profiles"
+        },
+        {
+          "id": "N5",
+          "why": "no per-holder causal claim is available at any sample size — it is a different instrument, not a finer reading of this one"
+        },
+        {
+          "id": "M07",
+          "why": "a found fund is zero-sum: one holder's discovery is another holder's exposure, so the aggregate is unchanged by the answer"
+        }
+      ],
+      "cannot": "The system can commit to a party, a clock and a remedy. It cannot commit to a date on which money moves, because it has never observed money move."
+    },
+    "verdict": {
+      "schema": "scalarverse.uvg/1",
+      "verdictId": "COVERED_UNKNOWN",
+      "cascade": [
+        {
+          "step": 1,
+          "id": "TCA",
+          "checked": false,
+          "status": "UNASSESSED",
+          "live": false
+        },
+        {
+          "step": 2,
+          "id": "ND",
+          "status": "absent",
+          "fired": false
+        },
+        {
+          "step": 3,
+          "id": "ExE",
+          "defined": false,
+          "reason": "absent"
+        }
+      ],
+      "because": [
+        "exe:undefined"
+      ]
+    },
+    "trace": [
+      {
+        "id": "S0",
+        "name": "normalise",
+        "status": "OK",
+        "detail": "supplied as an Ethereum address"
+      },
+      {
+        "id": "S1",
+        "name": "retrieve",
+        "status": "HIT",
+        "detail": "sample index 5 (star #6) of 16",
+        "data": {
+          "status": "HIT",
+          "kind": "ethereum",
+          "index": 5,
+          "starNumber": 6,
+          "scalarHash": "f62a6ff957304b34",
+          "canonical": "0xdd933b87EB68C048340083cBB2Cb0DffF51F6F95",
+          "checksummed": true
+        }
+      },
+      {
+        "id": "S2",
+        "name": "context",
+        "status": "DEGRADED",
+        "detail": "no reference class was supplied, so the overlay is the deficit class and a refused vector, not a mode",
+        "data": {
+          "dominant": "D1",
+          "domain": "Instrumental risk",
+          "vector": "REFUSED"
+        }
+      },
+      {
+        "id": "S3",
+        "name": "verdict",
+        "status": "OK",
+        "detail": "COVERED_UNKNOWN (rung 2/6)",
+        "data": {
+          "verdictId": "COVERED_UNKNOWN",
+          "cascade": [
+            {
+              "step": 1,
+              "id": "TCA",
+              "checked": false,
+              "status": "UNASSESSED",
+              "live": false
+            },
+            {
+              "step": 2,
+              "id": "ND",
+              "status": "absent",
+              "fired": false
+            },
+            {
+              "step": 3,
+              "id": "ExE",
+              "defined": false,
+              "reason": "absent"
+            }
+          ]
+        }
+      },
+      {
+        "id": "S4",
+        "name": "resolve",
+        "status": "OK",
+        "detail": "AUTOMATE_REMEDY — the system, inside the remedy the contract names",
+        "data": {
+          "actionType": "AUTOMATE_REMEDY"
+        }
+      }
+    ],
+    "resourceAllocation": null,
+    "admissible": true,
+    "errors": []
+  },
+  "miss": {
+    "schema": "scalarverse.lookup/1",
+    "bound": "A lookup reports whether this session derives the address, what the current state's deficits and vectors say about the sample, and which step that licenses. It does not report a balance, a holding, or a date on which money moves; a HIT is a provenance fact and a MISS is a fact about the sample.",
+    "address": {
+      "supplied": "0x1111111111111111111111111111111111111111",
+      "kind": "ethereum",
+      "canonical": "0x1111111111111111111111111111111111111111",
+      "checksummed": false,
+      "valid": true,
+      "derivable": false,
+      "scalarHash": null
+    },
+    "retrievalStatus": {
+      "status": "MISS",
+      "hit": false,
+      "miss": true,
+      "starNumber": null,
+      "starIndex": null,
+      "sampleSize": 16,
+      "seed": 7,
+      "reason": "the address is not in this session's population of 16 derived wallet(s) — a miss is scoped to the sample and is not a statement about the address"
+    },
+    "contextualOverlay": {
+      "dominantRiskDomain": {
+        "deficitClass": "D1",
+        "domain": "Instrumental risk",
+        "members": [
+          "E08",
+          "E02",
+          "E04"
+        ],
+        "userAction": "Read the number as a bound, not a target. Nothing can be done about it in the session — it is a property of the instrument.",
+        "detail": "D1 · Instrumental risk — Can this instrument see the thing at all, and can its arithmetic reach the answer?"
+      },
+      "dominantVectorState": {
+        "state": "REFUSED",
+        "slope": null,
+        "shear": null,
+        "detail": "no Extrapolation Envelope was computed for this lookup"
+      },
+      "riskQuotient": {
+        "value": 0.66,
+        "range": [
+          0,
+          1
+        ],
+        "band": "high",
+        "terms": {
+          "static": {
+            "value": 0.9,
+            "weight": 0.4,
+            "from": [
+              "E08",
+              "E02",
+              "E04"
+            ],
+            "dominant": "D1",
+            "domain": "Instrumental risk",
+            "rule": "the heaviest active deficit class"
+          },
+          "dynamic": {
+            "value": 0.5,
+            "weight": 0.4,
+            "momentum": null,
+            "turbulence": null,
+            "rule": "max(turbulence, 0.35 × momentum); no projection scores 0.5, never 0"
+          },
+          "novelty": {
+            "value": 0.5,
+            "weight": 0.2,
+            "state": "absent",
+            "rule": "fired 1.0, edge 0.6, insufficient 0.5, inside 0.0"
+          }
+        },
+        "arithmetic": "0.4×0.90 + 0.4×0.50 + 0.2×0.50 = 0.660",
+        "gates": 0,
+        "notAProbability": "It is an ordinal composite in [0,1], not a probability of anything. Two states one band apart are not twice as risky; the terms and the arithmetic are printed so the ordering can be argued with, and the ordering is all it is for.",
+        "notAPrice": "No term is monetary and no term is a forecast of loss. Converting this to money requires a scale the system does not hold."
+      },
+      "mode": "?",
+      "interpretation": "The observed state is reported and the trajectory is refused. The refusal is covered, so it is an obligation rather than a gap."
+    },
+    "actionResolution": {
+      "verdictId": "COVERED_UNKNOWN",
+      "verdictRank": 2,
+      "verdictText": "We do not know, and the not-knowing is covered. Owning specialist owes you an answer inside 72h, and re-run and re-dispose is owed if the window is missed.",
+      "verdictMeans": "The state cannot be resolved — the detector fired, or no envelope exists — and a service tier covers that. A named party owes an answer inside a stated window, and the remedy is specified if they miss it. The user is not being asked to wait on a promise; they are holding a dated obligation.",
+      "enforceable": true,
+      "mandateFrom": "FM",
+      "mandateSteps": [
+        "open the disposition on the clock the tier names",
+        "hold the trajectory",
+        "claim re-run and re-dispose if the window is missed"
+      ],
+      "mandateWhy": "No mode exists to prescribe from, so the prescribed step is the obligation itself: open a disposition, hold the trajectory, and claim the remedy if the clock runs out.",
+      "actionType": "AUTOMATE_REMEDY",
+      "actionLabel": "Execute the specified remedy automatically",
+      "whoActs": "the system, inside the remedy the contract names",
+      "actionWhy": "the miss is covered, so the corrective action the tier names runs on its clock without a person: re-issue the lookup scope and route it to an alternate specialist for a disposition inside the window",
+      "reverses": "the delivery, not the trajectory — a remedy is re-issued, never extrapolated"
+    },
+    "fallback": {
+      "schema": "scalarverse.fm/1",
+      "state": "SAFE_FAILURE",
+      "triggered": true,
+      "reason": "no envelope was supplied to the generator",
+      "verdictId": "COVERED_UNKNOWN",
+      "answered": "What is the most enforceable commitment available about this state, who owes it, and by when?",
+      "refused": "When will I get the funds?",
+      "coverage": {
+        "tier": "S2",
+        "service": "Active Remediation",
+        "who": "owning specialist",
+        "windowHours": 72,
+        "remedy": "RE-RUN AND RE-DISPOSE: the directive is re-issued to a named alternate specialist, and the missed window is recorded as a declined directive — a declined directive is itself a reportable event, not a lapse to be explained later.",
+        "entitlement": "the user does not have to establish entitlement: the clock started when the output was delivered, and the breach record is the evidence"
+      },
+      "guarantees": [
+        "the observed state is reported, with its bound",
+        "the refusal of the funds question is on the artefact, not in an annex",
+        "the reason the verdict could not be resolved is named",
+        "a named party owes a disposition inside a stated window"
+      ],
+      "mayNotProceedSilently": "The fallback delivers a remedy, not a permission. It never upgrades an unresolved state to an actionable one: an automatic answer that acted on its own would run exactly when nobody understands what happened.",
+      "humanIntervention": {
+        "toEstablishEntitlement": "none — the clock and the breach record are automatic",
+        "toObtainTheAnswer": "a disposition from owning specialist inside 72h",
+        "toAct": "a person, always — the fallback resolves the obligation, never the trajectory"
+      },
+      "bound": "Safe failure means the user is not left without recourse. It does not mean the system knows more than it said, and it does not mean the state is safe. A covered unknown is still unknown.",
+      "tier": "S2",
+      "whoOwes": "owning specialist",
+      "whoOwesBecause": "the miss is a fact about the sample this session produced, so the party that owes the answer is the party that produced the sample — never the address's owner",
+      "windowHours": 72,
+      "remedy": "RE-RUN AND RE-DISPOSE: the directive is re-issued to a named alternate specialist, and the missed window is recorded as a declined directive — a declined directive is itself a reportable event, not a lapse to be explained later.",
+      "automaticCorrectiveAction": "re-issue the lookup scope and route it to an alternate specialist for a disposition inside the window",
+      "trigger": "lookup:miss"
+    },
+    "refuses": {
+      "question": "When will I get the funds?",
+      "because": [
+        {
+          "id": "E08",
+          "why": "the pipeline has never observed a balance, a key or a holder; it reads aggregate stream profiles"
+        },
+        {
+          "id": "N5",
+          "why": "no per-holder causal claim is available at any sample size — it is a different instrument, not a finer reading of this one"
+        },
+        {
+          "id": "M07",
+          "why": "a found fund is zero-sum: one holder's discovery is another holder's exposure, so the aggregate is unchanged by the answer"
+        }
+      ],
+      "cannot": "The system can commit to a party, a clock and a remedy. It cannot commit to a date on which money moves, because it has never observed money move."
+    },
+    "verdict": {
+      "schema": "scalarverse.uvg/1",
+      "verdictId": "COVERED_UNKNOWN",
+      "cascade": [
+        {
+          "step": 1,
+          "id": "TCA",
+          "checked": false,
+          "status": "UNASSESSED",
+          "live": false
+        },
+        {
+          "step": 2,
+          "id": "ND",
+          "status": "absent",
+          "fired": false
+        },
+        {
+          "step": 3,
+          "id": "ExE",
+          "defined": false,
+          "reason": "absent"
+        }
+      ],
+      "because": [
+        "exe:undefined"
+      ]
+    },
+    "trace": [
+      {
+        "id": "S0",
+        "name": "normalise",
+        "status": "OK",
+        "detail": "supplied as an Ethereum address"
+      },
+      {
+        "id": "S1",
+        "name": "retrieve",
+        "status": "MISS",
+        "detail": "the address is not in this session's population of 16 derived wallet(s) — a miss is scoped to the sample and is not a statement about the address",
+        "data": {
+          "status": "MISS",
+          "kind": "ethereum",
+          "canonical": "0x1111111111111111111111111111111111111111",
+          "checksummed": false,
+          "searched": 16,
+          "reason": "the address is not in this session's population of 16 derived wallet(s) — a miss is scoped to the sample and is not a statement about the address"
+        }
+      },
+      {
+        "id": "S2",
+        "name": "context",
+        "status": "DEGRADED",
+        "detail": "no reference class was supplied, so the overlay is the deficit class and a refused vector, not a mode",
+        "data": {
+          "dominant": "D1",
+          "domain": "Instrumental risk",
+          "vector": "REFUSED"
+        }
+      },
+      {
+        "id": "S3",
+        "name": "verdict",
+        "status": "OK",
+        "detail": "COVERED_UNKNOWN (rung 2/6)",
+        "data": {
+          "verdictId": "COVERED_UNKNOWN",
+          "cascade": [
+            {
+              "step": 1,
+              "id": "TCA",
+              "checked": false,
+              "status": "UNASSESSED",
+              "live": false
+            },
+            {
+              "step": 2,
+              "id": "ND",
+              "status": "absent",
+              "fired": false
+            },
+            {
+              "step": 3,
+              "id": "ExE",
+              "defined": false,
+              "reason": "absent"
+            }
+          ]
+        }
+      },
+      {
+        "id": "S4",
+        "name": "resolve",
+        "status": "OK",
+        "detail": "AUTOMATE_REMEDY — the system, inside the remedy the contract names",
+        "data": {
+          "actionType": "AUTOMATE_REMEDY"
+        }
+      }
+    ],
+    "resourceAllocation": null,
+    "admissible": true,
+    "errors": []
+  },
+  "uncoveredMiss": {
+    "schema": "scalarverse.lookup/1",
+    "bound": "A lookup reports whether this session derives the address, what the current state's deficits and vectors say about the sample, and which step that licenses. It does not report a balance, a holding, or a date on which money moves; a HIT is a provenance fact and a MISS is a fact about the sample.",
+    "address": {
+      "supplied": "0x1111111111111111111111111111111111111111",
+      "kind": "ethereum",
+      "canonical": "0x1111111111111111111111111111111111111111",
+      "checksummed": false,
+      "valid": true,
+      "derivable": false,
+      "scalarHash": null
+    },
+    "retrievalStatus": {
+      "status": "MISS",
+      "hit": false,
+      "miss": true,
+      "starNumber": null,
+      "starIndex": null,
+      "sampleSize": 16,
+      "seed": 7,
+      "reason": "the address is not in this session's population of 16 derived wallet(s) — a miss is scoped to the sample and is not a statement about the address"
+    },
+    "contextualOverlay": {
+      "dominantRiskDomain": {
+        "deficitClass": "D1",
+        "domain": "Instrumental risk",
+        "members": [
+          "E08",
+          "E02",
+          "E04"
+        ],
+        "userAction": "Read the number as a bound, not a target. Nothing can be done about it in the session — it is a property of the instrument.",
+        "detail": "D1 · Instrumental risk — Can this instrument see the thing at all, and can its arithmetic reach the answer?"
+      },
+      "dominantVectorState": {
+        "state": "REFUSED",
+        "slope": null,
+        "shear": null,
+        "detail": "no Extrapolation Envelope was computed for this lookup"
+      },
+      "riskQuotient": {
+        "value": 0.66,
+        "range": [
+          0,
+          1
+        ],
+        "band": "high",
+        "terms": {
+          "static": {
+            "value": 0.9,
+            "weight": 0.4,
+            "from": [
+              "E08",
+              "E02",
+              "E04"
+            ],
+            "dominant": "D1",
+            "domain": "Instrumental risk",
+            "rule": "the heaviest active deficit class"
+          },
+          "dynamic": {
+            "value": 0.5,
+            "weight": 0.4,
+            "momentum": null,
+            "turbulence": null,
+            "rule": "max(turbulence, 0.35 × momentum); no projection scores 0.5, never 0"
+          },
+          "novelty": {
+            "value": 0.5,
+            "weight": 0.2,
+            "state": "absent",
+            "rule": "fired 1.0, edge 0.6, insufficient 0.5, inside 0.0"
+          }
+        },
+        "arithmetic": "0.4×0.90 + 0.4×0.50 + 0.2×0.50 = 0.660",
+        "gates": 0,
+        "notAProbability": "It is an ordinal composite in [0,1], not a probability of anything. Two states one band apart are not twice as risky; the terms and the arithmetic are printed so the ordering can be argued with, and the ordering is all it is for.",
+        "notAPrice": "No term is monetary and no term is a forecast of loss. Converting this to money requires a scale the system does not hold."
+      },
+      "mode": "?",
+      "interpretation": "The observed state is reported and the trajectory is refused. No tier covers the clock — that absence is the finding."
+    },
+    "actionResolution": {
+      "verdictId": "COVERED_UNKNOWN",
+      "verdictRank": 2,
+      "verdictText": "We do not know, and the not-knowing is covered. Nobody has been named, and that absence is the finding.",
+      "verdictMeans": "The state cannot be resolved — the detector fired, or no envelope exists — and a service tier covers that. A named party owes an answer inside a stated window, and the remedy is specified if they miss it. The user is not being asked to wait on a promise; they are holding a dated obligation.",
+      "enforceable": true,
+      "mandateFrom": "FM",
+      "mandateSteps": [
+        "hold the trajectory",
+        "record that no party has been named as the finding",
+        "escalate the absence to the highest authority available"
+      ],
+      "mandateWhy": "No mode exists to prescribe from, so the prescribed step is the obligation itself: open a disposition, hold the trajectory, and claim the remedy if the clock runs out.",
+      "actionType": "HALT_OVERSEER",
+      "actionLabel": "Halt, and convene Tier-3 oversight",
+      "whoActs": "a body above the operating unit",
+      "actionWhy": "the lookup missed and no service tier covers the miss: nobody has been named, so no operating-unit action is licensed",
+      "reverses": "nothing at this level — only a ratification closes it"
+    },
+    "fallback": {
+      "schema": "scalarverse.fm/1",
+      "state": "SAFE_FAILURE",
+      "triggered": true,
+      "reason": "no envelope was supplied to the generator",
+      "verdictId": "COVERED_UNKNOWN",
+      "answered": "What is the most enforceable commitment available about this state, who owes it, and by when?",
+      "refused": "When will I get the funds?",
+      "coverage": {
+        "tier": null,
+        "who": "nobody has been named",
+        "windowHours": null,
+        "remedy": "none is owed, because no service tier covers this delivery",
+        "entitlement": "NOT COVERED — the disclosure below is guaranteed by the schema and the clock is not. A reader should treat the absence of a named party as the finding."
+      },
+      "guarantees": [
+        "the observed state is reported, with its bound",
+        "the refusal of the funds question is on the artefact, not in an annex",
+        "the reason the verdict could not be resolved is named",
+        "the absence of a named party is itself recorded"
+      ],
+      "mayNotProceedSilently": "The fallback delivers a remedy, not a permission. It never upgrades an unresolved state to an actionable one: an automatic answer that acted on its own would run exactly when nobody understands what happened.",
+      "humanIntervention": {
+        "toEstablishEntitlement": "none — the clock and the breach record are automatic",
+        "toObtainTheAnswer": "a service tier must be bought before a disposition is owed by anyone",
+        "toAct": "a person, always — the fallback resolves the obligation, never the trajectory"
+      },
+      "bound": "Safe failure means the user is not left without recourse. It does not mean the system knows more than it said, and it does not mean the state is safe. A covered unknown is still unknown.",
+      "tier": null,
+      "whoOwes": "nobody has been named",
+      "whoOwesBecause": "no service tier covers this delivery, so no party is obliged to answer for the sample",
+      "windowHours": null,
+      "remedy": "none is owed, because no service tier covers this delivery",
+      "automaticCorrectiveAction": "none — no corrective action is automatic without a named tier",
+      "trigger": "lookup:miss"
+    },
+    "refuses": {
+      "question": "When will I get the funds?",
+      "because": [
+        {
+          "id": "E08",
+          "why": "the pipeline has never observed a balance, a key or a holder; it reads aggregate stream profiles"
+        },
+        {
+          "id": "N5",
+          "why": "no per-holder causal claim is available at any sample size — it is a different instrument, not a finer reading of this one"
+        },
+        {
+          "id": "M07",
+          "why": "a found fund is zero-sum: one holder's discovery is another holder's exposure, so the aggregate is unchanged by the answer"
+        }
+      ],
+      "cannot": "The system can commit to a party, a clock and a remedy. It cannot commit to a date on which money moves, because it has never observed money move."
+    },
+    "verdict": {
+      "schema": "scalarverse.uvg/1",
+      "verdictId": "COVERED_UNKNOWN",
+      "cascade": [
+        {
+          "step": 1,
+          "id": "TCA",
+          "checked": false,
+          "status": "UNASSESSED",
+          "live": false
+        },
+        {
+          "step": 2,
+          "id": "ND",
+          "status": "absent",
+          "fired": false
+        },
+        {
+          "step": 3,
+          "id": "ExE",
+          "defined": false,
+          "reason": "absent"
+        }
+      ],
+      "because": [
+        "exe:undefined"
+      ]
+    },
+    "trace": [
+      {
+        "id": "S0",
+        "name": "normalise",
+        "status": "OK",
+        "detail": "supplied as an Ethereum address"
+      },
+      {
+        "id": "S1",
+        "name": "retrieve",
+        "status": "MISS",
+        "detail": "the address is not in this session's population of 16 derived wallet(s) — a miss is scoped to the sample and is not a statement about the address",
+        "data": {
+          "status": "MISS",
+          "kind": "ethereum",
+          "canonical": "0x1111111111111111111111111111111111111111",
+          "checksummed": false,
+          "searched": 16,
+          "reason": "the address is not in this session's population of 16 derived wallet(s) — a miss is scoped to the sample and is not a statement about the address"
+        }
+      },
+      {
+        "id": "S2",
+        "name": "context",
+        "status": "DEGRADED",
+        "detail": "no reference class was supplied, so the overlay is the deficit class and a refused vector, not a mode",
+        "data": {
+          "dominant": "D1",
+          "domain": "Instrumental risk",
+          "vector": "REFUSED"
+        }
+      },
+      {
+        "id": "S3",
+        "name": "verdict",
+        "status": "OK",
+        "detail": "COVERED_UNKNOWN (rung 2/6)",
+        "data": {
+          "verdictId": "COVERED_UNKNOWN",
+          "cascade": [
+            {
+              "step": 1,
+              "id": "TCA",
+              "checked": false,
+              "status": "UNASSESSED",
+              "live": false
+            },
+            {
+              "step": 2,
+              "id": "ND",
+              "status": "absent",
+              "fired": false
+            },
+            {
+              "step": 3,
+              "id": "ExE",
+              "defined": false,
+              "reason": "absent"
+            }
+          ]
+        }
+      },
+      {
+        "id": "S4",
+        "name": "resolve",
+        "status": "OK",
+        "detail": "HALT_OVERSEER — a body above the operating unit",
+        "data": {
+          "actionType": "HALT_OVERSEER"
+        }
+      }
+    ],
+    "resourceAllocation": null,
+    "admissible": true,
+    "errors": []
+  }
+}

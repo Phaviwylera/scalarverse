@@ -303,6 +303,12 @@ assert($('starTitle').textContent.replace(/[^0-9,]/g, '') === String(starNo).rep
 $('lookupAddr').value = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf';
 await $('lookupBtn').onclick();
 assert($('lookupResult').innerHTML.includes('Not part of this simulation'), 'foreign address → plain miss, no key material');
+// A miss is not the end of the answer: the fallback names a party and a clock,
+// because "not part of this simulation" alone is what the whole stack replaces.
+assert(/who owes you an answer/.test($('lookupResult').innerHTML), 'the miss names who owes an answer');
+assert(/window: 24h from delivery/.test($('lookupResult').innerHTML), 'and the clock the session tier buys');
+assert(/AUTOMATE_REMEDY/.test($('lookupResult').innerHTML), 'and the ActionType the covered miss resolves to');
+assert(!/you will receive|payment date/i.test($('lookupResult').innerHTML), 'and no funds promise in the panel');
 assert($('lookupBtn').disabled === false, 'lookup button re-enabled');
 
 // 11b) EIP-55 casing is checked, not ignored

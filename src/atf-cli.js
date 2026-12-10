@@ -65,6 +65,9 @@ import {
   refusesFundsQuestion, VERDICTS, CASCADE, QUESTION, RQ_DEFAULTS, UVG_SCHEMA_ID, FM_SCHEMA_ID,
 } from './uvg.js';
 import {
+  lookup, lookupBrief, verifyLookup, buildPopulation, ACTION_TYPES, LOOKUP_SCHEMA_ID,
+} from './lookup.js';
+import {
   buildSTL, stlBrief, triangulate, allocate, strategicMode, momentum, turbulence,
   verifySTL, verifyRAM, verifySFH, registerAction, observeCycle, calibrationLedger,
   outcomeLedger, referenceClassUpdate, recalibrationProposal, MODES, UNLICENSED,
@@ -391,7 +394,10 @@ if (flag('vsl') && flag('write')) {
   process.exit(0);
 }
 
-if (flag('tca') && flag('write')) {
+// `--tca` takes a value, so the tier flag must not be read as a request to
+// write the contract: `--lookup --tca S1 --write` would otherwise dump the
+// tiers instead of the lookup. The tier artefact is asked for by value.
+if (flag('tca') && flag('write') && !flag('lookup') && !flag('uvg')) {
   const tca = buildTCA();
   const problems = verifyTCA(tca);
   if (problems.length) {
@@ -443,6 +449,43 @@ if (flag('ftx') && flag('write')) {
     process.exit(3);
   }
   process.stdout.write(JSON.stringify(ftx, null, 2) + '\n');
+  process.exit(0);
+}
+
+if (flag('lookup') && flag('write')) {
+  const population = buildPopulation({ n: Number(arg('population', '64')), seed: Number(arg('seed', '1')) });
+  const hitIndex = arg('hit-index', null);
+  const address = hitIndex !== null
+    ? (arg('kind', 'ethereum') === 'bitcoin'
+      ? population.addresses[Number(hitIndex)].bitcoin
+      : population.addresses[Number(hitIndex)].ethereum)
+    : arg('address', null);
+  if (!address) {
+    process.stderr.write('lookup: --address <0x… | 1…> is required (or --hit-index N)\n');
+    process.exit(2);
+  }
+  const history = l5History();
+  const file = arg('graph', null);
+  const graph = file ? JSON.parse(readJsonFile(file, 'utf8')) : minimalInstance();
+  const dte = translate(graph);
+  const out = lookup({
+    address,
+    population,
+    history,
+    current: history.length ? history[history.length - 1] : null,
+    facts: dte.facts,
+    dam: assignAuthority(dte),
+    tca: arg('tca', null),
+    corpus: uvgCorpus(),
+    kind: arg('kind', null),
+  });
+  const problems = verifyLookup(out);
+  if (problems.length) {
+    process.stderr.write('lookup: refusing to write an inadmissible status\n');
+    for (const p of problems) process.stderr.write('  ! ' + p + '\n');
+    process.exit(3);
+  }
+  process.stdout.write(JSON.stringify(out, null, 2) + '\n');
   process.exit(0);
 }
 
@@ -1383,6 +1426,55 @@ if (flag('uvg')) {
   for (const c of CASCADE) console.log(`     ${c.step}. ${c.id.padEnd(4)} ${c.name.padEnd(26)} terminal when: ${c.terminalWhen}`);
   console.log('\n  the refusal is screened, not asserted: ' + (refusesFundsQuestion(decl.verdict.statement).clean ? 'the statement carries no funds promise' : 'FAILED'));
   const problems = verifyUVG(decl);
+  console.log('  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
+  for (const p of problems) console.log('    ! ' + p);
+}
+
+if (flag('lookup')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[LOOKUP] the wallet lookup, with the whole stack injected');
+  const popN = Number(arg('population', '64'));
+  const popSeed = Number(arg('seed', '1'));
+  const population = buildPopulation({ n: popN, seed: popSeed });
+  // A HIT is demonstrable without knowing an address in advance: the sample is
+  // seeded, so star N is a fixed, re-derivable address.
+  const hitIndex = arg('hit-index', null);
+  const address = hitIndex !== null
+    ? (arg('kind', 'ethereum') === 'bitcoin'
+      ? population.addresses[Number(hitIndex)].bitcoin
+      : population.addresses[Number(hitIndex)].ethereum)
+    : arg('address', null);
+  if (!address) {
+    process.stderr.write('lookup: --address <0x… | 1…> is required (or --hit-index N to look up a star in the seeded sample)\n');
+    process.exit(2);
+  }
+  const history = l5History();
+  const file = arg('graph', null);
+  const graph = file ? JSON.parse(readJsonFile(file, 'utf8')) : minimalInstance();
+  const dte = translate(graph);
+  const dam = assignAuthority(dte);
+  const tca = arg('tca', null);
+  const corpus = uvgCorpus();
+  let current = null;
+  let facts = dte.facts;
+  if (history.length >= 2) {
+    current = history[history.length - 1];
+    const stateMu = arg('state-mu', null);
+    if (stateMu !== null) current = { ...current, signal: { available: true, mu: Number(stateMu) } };
+  }
+  const out = lookup({
+    address, population, history, current, facts, dam, tca, corpus,
+    kind: arg('kind', null),
+  });
+  console.log(lookupBrief(out));
+
+  // The protocol's stage trace, so a reader can see what ran and what did not.
+  console.log('\n  protocol trace');
+  for (const t of out.trace) console.log(`   ${t.id}  ${t.name.padEnd(10)} ${t.status.padEnd(9)} ${t.detail}`);
+  console.log('\n  action enumerator');
+  for (const a of ACTION_TYPES) console.log(`   ${a.id === out.actionResolution?.actionType ? '→' : ' '} ${a.id.padEnd(20)} ${a.whoActs}`);
+  console.log('\n  the refusal travels with the lookup: ' + (refusesFundsQuestion(out.actionResolution?.verdictText || '').clean ? 'no funds promise in the verdict text' : 'FAILED'));
+  const problems = verifyLookup(out);
   console.log('  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
   for (const p of problems) console.log('    ! ' + p);
 }
