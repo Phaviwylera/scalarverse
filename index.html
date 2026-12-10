@@ -235,14 +235,35 @@
     document.body.appendChild(banner);
   };
   if (location.protocol === 'file:') { window.__scalarverseBootError('file-protocol'); return; }
+  // Capture-phase listener: resource failures (failed/blocked <script> or
+  // <link> loads) do not bubble, but they are visible at the capture phase.
+  // This turns "module never ran" into the exact file that failed.
+  var failed = [];
+  window.addEventListener('error', function (e) {
+    var t = e.target;
+    var url = t && (t.src || t.href);
+    if (url) { failed.push(url); }
+  }, true);
   // No eager WebGL2 probe here: when WebGL is missing the engine deliberately
   // boots a CPU-projected 2D canvas fallback (see src/main.js), so missing
   // WebGL2 alone is not a boot failure. The watchdog below still catches the
   // case where even the fallback cannot start.
   var watchdog = setTimeout(function () {
-    if (!window.__scalarverseBooted) {
-      window.__scalarverseBootError('boot', 'the engine module never signalled readiness — blocked script, module MIME type, or an import failure (check the browser console / network tab)');
-    }
+    if (window.__scalarverseBooted) return;
+    var detail = [];
+    if (failed.length) detail.push('failed to load: ' + failed.join(' | '));
+    // Ask the server what it actually returns for the engine entry module,
+    // and try the import ourselves to surface the browser's own error text.
+    fetch('./src/main.js', { cache: 'no-store' }).then(function (res) {
+      detail.push('src/main.js → HTTP ' + res.status + ' · ' + (res.headers.get('content-type') || 'no content-type'));
+      return import('./src/main.js');
+    }).then(function () {
+      detail.push('dynamic import of src/main.js succeeded but the module did not signal readiness');
+      window.__scalarverseBootError('boot', detail.join(' ; '));
+    }).catch(function (err) {
+      detail.push('import error: ' + String((err && err.message) || err));
+      window.__scalarverseBootError('boot', detail.join(' ; '));
+    });
   }, 8000);
 })();
 </script>
