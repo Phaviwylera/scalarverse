@@ -172,3 +172,31 @@ users can recognize and migrate brain-wallet keys. Nothing is transmitted.
   statistically unusual in the model" — nothing more. It is a visualization
   and analysis aid for the simulation, not financial advice or a targeting
   instrument.
+
+## 6. Gap-Filling Probe Generator (model fidelity)
+
+Generates **synthetic probe scalars** whose deterministic projections land in
+the statistically lowest-density regions, so the twin can be inspected where
+the population is sparsest. Probes are not sample stars (no signing) and
+carry no relationship to any real key.
+
+Candidate stream: a seeded LCG produces uniform scalars in `[0, 2^bits)`;
+the stream is deterministic per seed, so an experiment is reproducible.
+
+Acceptance rule for candidate scalar `s` with projection point `p(s)`:
+
+```
+accept  ⇔  r_near(p(s)) ≥ τ   OR   p(s) within 0.15 of a modeled void
+
+r_near(y) = min distance from y to the existing population
+            (population subsampled at ≤ 20 000 points for the estimate)
+τ         = 90th percentile of the population's nearest-neighbour
+            distances — the "lowest density" band
+```
+
+Void interiors are unreachable by construction (the projection's push-out
+moves points outside every void), so void proximity is reported as
+`void-shell-i` labels; the operative sparsity condition is `r_near ≥ τ`.
+Each probe records its label (`void-i` / `void-shell-i` / `low-density`)
+and its `r_near`, and the UI reports the attempts-per-hit ratio and `τ` —
+a small fidelity instrument for the rarefied regions of the model.

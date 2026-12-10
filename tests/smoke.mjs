@@ -205,5 +205,24 @@ await $('lookupBtn').onclick();
 assert($('lookupResult').innerHTML.includes('Not part of this simulation'), 'foreign address → plain miss, no key material');
 assert($('lookupBtn').disabled === false, 'lookup button re-enabled');
 
+// 12) gap-filling probes
+console.log('\n== DOM smoke: gap-filling probes');
+$('probeCount').value = '8';
+await $('probeBtn').onclick({ currentTarget: $('probeBtn') });
+assert($('probeList').innerHTML.includes('sigrow'), 'probe list rendered');
+assert($('probeSummary').textContent.includes('r_med'), 'probe summary shows population spacing');
+$('probeList').dispatch('click', {
+  target: { closest: (sel) => (sel === '[data-scalar]' ? { dataset: { scalar: $('probeList').innerHTML.match(/data-scalar="(0x[0-9a-f]+)"/)[1] } } : null) },
+});
+await waitFor(() => $('selected').innerHTML.includes('offline signing unavailable'), 20000, 'probe star inspector');
+assert($('starTitle').textContent.includes('Probe star'), 'probe star announced');
+
+// 13) phrase strength metering
+console.log('\n== DOM smoke: phrase strength');
+$('auditInput').value = 'correct horse battery staple';
+$('auditPhraseBtn').onclick();
+assert($('auditResults').innerHTML.includes('phrase strength'), 'phrase strength metered');
+assert($('auditResults').innerHTML.includes('weak'), 'canonical brainwallet scored weak');
+
 console.log('\n' + (fail === 0 ? 'SMOKE TEST PASSED' : fail + ' SMOKE FAILURES'));
 process.exit(fail === 0 ? 0 : 1);

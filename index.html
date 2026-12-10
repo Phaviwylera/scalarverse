@@ -67,6 +67,12 @@
   <button id="vimRecompute" class="btn" style="width:100%;margin-top:9px">Recompute VIM</button>
   <p class="sub">VIM = weighted geometric mean of k-nearest-neighbour density, aggregate-conditioned velocity, and luminosity differential — computed over the simulated population only (see docs/METRICS.md). Click a signature to inspect its star.</p>
   <div class="divider"></div>
+  <div class="eyebrow">Gap-filling probes · model fidelity</div>
+  <p class="sub" style="margin-top:6px">Generates synthetic probe scalars whose projections land in the sparsest regions (model voids and sub-median-density neighborhoods) to inspect the twin where the population is thinnest. Probes are not part of the sample — signing stays unavailable for them.</p>
+  <div class="findrow" style="margin-top:8px"><input id="probeCount" class="input" type="text" inputmode="numeric" value="24" placeholder="probe count"><button id="probeBtn" class="btn primary">Generate probes</button></div>
+  <div class="sub" id="probeSummary" style="margin-top:7px"></div>
+  <div id="probeList"></div>
+  <div class="divider"></div>
   <div class="eyebrow">Wallet lookup · generated sample</div>
   <p class="sub" style="margin-top:6px">Paste an Ethereum (0x…) or Bitcoin (1…) address to find whether it belongs to a wallet <b>this session generated</b> — camera flies to its star with full metadata. Other addresses return a plain "not part of this simulation": no key material is ever derived for keys this system did not create.</p>
   <input id="lookupAddr" class="input" style="margin-top:8px" type="text" autocomplete="off" spellcheck="false" placeholder="0x… or 1… address to find">

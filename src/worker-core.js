@@ -14,6 +14,7 @@ import { randomScalars, fillRange } from './population.js';
 import { deriveWallet } from './derivation.js';
 import { buildWalletTxt, buildDumpJson, buildReadinessManifest, walletFilename } from './export.js';
 import { computeVim, VIM_DEFAULTS } from './metrics.js';
+import { generateProbes } from './probes.js';
 import { signEip1559, signP2pkh, base58checkDecode } from './txsign.js';
 import { isWithinKeyRange, publicKeyPoint, getPublicKey } from './secp256k1.js';
 import {
@@ -306,6 +307,29 @@ export function handleMessage(msg, post) {
         }
       }
       post({ type: 'result', id, found: false, scanned: total - start, covered: start });
+      return;
+    }
+
+    if (msg.type === 'probes') {
+      // gap-filling probes: synthetic scalars projected into the sparsest
+      // regions (voids / sub-median density) for model-fidelity inspection
+      if (!state.arrays || !state.n) throw new Error('probes: no generated population — generate a universe first');
+      const count = Math.max(1, Math.min(200, msg.count | 0 || 24));
+      const res = generateProbes({
+        bits: state.bits,
+        model,
+        positions: state.arrays.positions,
+        n: state.n,
+        count,
+        seed: msg.seed !== undefined ? msg.seed : 20261210,
+      });
+      post({
+        type: 'result', id,
+        probes: res.probes,
+        attempts: res.attempts,
+        r_med: res.rMed,
+        population: state.n,
+      });
       return;
     }
 

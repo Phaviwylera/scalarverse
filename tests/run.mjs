@@ -17,7 +17,8 @@ import {
   weightedGeometricMean, computeVim, VIM_DEFAULTS,
 } from '../src/metrics.js';
 import { buildReadinessManifest, READINESS_SCHEMA_ID } from '../src/export.js';
-import { auditScalar, derivePhraseKeys, PUZZLE_RANGE } from '../src/audit.js';
+import { auditScalar, derivePhraseKeys, scorePhrase, PUZZLE_RANGE } from '../src/audit.js';
+import { makeScalarStream, nearestDistance, populationSpacing, generateProbes } from '../src/probes.js';
 import { hmacSha256 } from '../src/hashes.js';
 import {
   modInverse, ecdsaSign, ecdsaVerify, recoverPublicKey,
@@ -601,6 +602,93 @@ section('wallet lookup (provenance-scoped address → star)');
   posts.length = 0;
   handleMessage({ type: 'findAddress', kind: 'ethereum', address: idx7.public_ethereum_address, id: 931 }, post);
   assert(posts[0].found === true && posts[0].index === 7 && posts[0].cached === true, 'cache hit spans exported range');
+}
+
+// ------------------------------------- gap-filling probes + audit patterns
+section('gap-filling probes (deterministic, fidelity-only)');
+{
+  const streamA = makeScalarStream(42, 256);
+  const streamB = makeScalarStream(42, 256);
+  const fiveA = [streamA(), streamA(), streamA(), streamA(), streamA()];
+  const fiveB = [streamB(), streamB(), streamB(), streamB(), streamB()];
+  assert(fiveA.every((v, i) => v === fiveB[i]), 'scalar stream deterministic per seed');
+  assert(fiveA.every((v) => v >= 0n && v < (1n << 256n)), 'stream scalars inside the space');
+
+  // clustered population in one corner → probes must land far away or in voids
+  const n = 300;
+  const positions = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    positions[i * 3] = -0.9 + ((i * 7919) % 100) / 500;
+    positions[i * 3 + 1] = -0.9 + ((i * 104729) % 100) / 500;
+    positions[i * 3 + 2] = -0.9 + ((i * 1299709) % 100) / 500;
+  }
+  const model = defaultModel();
+  const rMed = populationSpacing(positions, n);
+  const res = generateProbes({ bits: 256, model, positions, n, count: 24, seed: 7, rMed });
+  assert(res.probes.length === 24, 'probe count honored (24/24 found)');
+  let condOk = true, far = 0, inVoid = 0;
+  for (const p of res.probes) {
+    const rNear = nearestDistance(p.point.x, p.point.y, p.point.z, positions);
+    let isVoid = false;
+    for (const v of model.voids) {
+      const dx = p.point.x - v.center[0], dy = p.point.y - v.center[1], dz = p.point.z - v.center[2];
+      if (dx * dx + dy * dy + dz * dz < v.radius * v.radius) isVoid = true;
+    }
+    if (isVoid) inVoid++;
+    if (rNear >= rMed) far++;
+    if (!isVoid && rNear < rMed - 1e-6) condOk = false;
+  }
+  assert(condOk, 'every probe satisfies (void OR r_near ≥ r_med)');
+  assert(far + inVoid >= 24, 'probes accounted for by acceptance rule');
+  const res2 = generateProbes({ bits: 256, model, positions, n, count: 24, seed: 7, rMed });
+  assert(res2.probes.every((p, i) => p.scalar_hex === res.probes[i].scalar_hex), 'probe generation deterministic per seed');
+  const res3 = generateProbes({ bits: 256, model, positions, n, count: 24, seed: 8, rMed });
+  assert(res3.probes.some((p, i) => p.scalar_hex !== res.probes[i].scalar_hex), 'different seed → different probes');
+  // void adjacency: a model with a large void yields void-shell labeled probes
+  // (void INTERIORS are unreachable — the projection pushes points out of them)
+  const voidModel = { clusters: model.clusters, palette: model.palette, voids: [{ center: [0.5, 0.5, 0.5], radius: 1.0 }] };
+  const resV = generateProbes({ bits: 256, model: voidModel, positions, n, count: 12, seed: 11, rMed });
+  assert(resV.probes.some((p) => p.target.startsWith('void')), 'void/void-shell labeled probes produced');
+}
+section('audit pattern recognition + phrase strength (defensive)');
+{
+  const asciiHex = (s) => '0x' + toHex(new TextEncoder().encode(s));
+  const aWalk = auditScalar(asciiHex('qwertyuiopasdfghjklzxcvbnm123456'));
+  assert(aWalk.findings.some((f) => f.code === 'KEYBOARD_WALK'), 'keyboard walk flagged');
+  const aSeq = auditScalar('0x0123456789abcdeffedcba9876543210' + 'ab'.repeat(16));
+  assert(aSeq.findings.some((f) => f.code === 'SEQUENTIAL_RUN'), 'sequential hex run flagged');
+  const aRep = auditScalar(asciiHex('xyzwxyzwxyzwxyzwxyzwxyzwxyzwxy'));
+  assert(aRep.findings.some((f) => f.code === 'REPEATED_TOKEN'), 'repeated token flagged');
+  const aDate = auditScalar(asciiHex('hello1985world2027tests!!'));
+  assert(aDate.findings.some((f) => f.code === 'DATE_LIKE'), 'date-like fragment flagged');
+  const aClean = auditScalar('0x8f2a55d3c91b7e04a6d8f3c2b5947ed106ac43f8b27d95e6031cabf4829d7e60');
+  assert(!aClean.findings.some((f) => f.level === 'warn' || f.level === 'critical'), 'clean key stays clean after pattern checks');
+
+  const weak = scorePhrase('password');
+  assert(weak.score === 'weak' && weak.findings.some((f) => f.code === 'WEAK_PHRASE'), 'weak phrase scored weak');
+  assert(weak.findings.some((f) => f.code === 'COMMON_WORD'), 'common word flagged');
+  assert(weak.findings.some((f) => f.code === 'LOW_CHARSET_ENTROPY'), 'low entropy flagged');
+  const dic = scorePhrase('correct horse battery staple');
+  assert(dic.findings.some((f) => f.code === 'COMMON_WORD') && dic.score === 'weak', 'canonical brainwallet flagged weak despite length');
+  const strong = scorePhrase('7Kx$mQ2vL9wZpR4tYnB8cD6fH3jS5uA1eG0iO');
+  assert(strong.score === 'strong' && strong.entropy_bits > 100, 'strong phrase scored strong');
+  assert(scorePhrase('').findings.some((f) => f.code === 'WEAK_PHRASE'), 'empty phrase rejected');
+}
+section('worker probes message (end-to-end)');
+{
+  const posts = [];
+  const post = (m) => posts.push(m);
+  const { handleMessage } = await import('../src/worker-core.js');
+  handleMessage({ type: 'generate', n: 1500, bits: 256, id: 941 }, post);
+  posts.length = 0;
+  handleMessage({ type: 'probes', count: 10, seed: 5, id: 942 }, post);
+  const res = posts[0];
+  assert(res.type === 'result' && res.probes.length === 10, 'worker returns 10 probes');
+  assert(res.r_med > 0 && res.attempts >= 10, 'spacing + attempts reported');
+  assert(res.probes.every((p) => /^0x[0-9a-f]+$/.test(p.scalar_hex) && p.point), 'probe records complete');
+  posts.length = 0;
+  handleMessage({ type: 'probes', count: 10, seed: 5, id: 943 }, post);
+  assert(posts[0].probes.every((p, i) => p.scalar_hex === res.probes[i].scalar_hex), 'worker probes deterministic per seed');
 }
 
 // ---------------------------------------------------------------- benchmark
