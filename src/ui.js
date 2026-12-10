@@ -770,6 +770,9 @@ export function initUI(handlers) {
         : 'inverse index: <b style="color:#ffb86b">partial</b> · ' + Number(cov).toLocaleString() + ' / ' + Number(stats.n || 0).toLocaleString() + ' points · ')
         + Number(stats.distinctEth || 0).toLocaleString() + ' ETH + '
         + Number(stats.distinctBtc || 0).toLocaleString() + ' BTC keys '
+        + (typeof stats.sampleDensity === 'number' && stats.sampleDensity > 0
+            ? '· ' + stats.sampleDensity.toExponential(1) + ' of the keyspace'
+            : '')
         + tail;
     },
     showLookupResult(res) {
@@ -796,6 +799,23 @@ export function initUI(handlers) {
           '<div class="coord">' + (res.cached
             ? 'served from the inverse index (O(1))'
             : 'one derivation pass — the inverse index now covers this prefix') + '</div>' +
+          (res.coverage
+            ? '<div class="coord">coverage: ' + formatGrouped(BigInt(res.coverage.n)) + ' / 2^' + res.coverage.bits
+              + ' (' + (res.coverage.sampleDensity || 0).toExponential(1) + ' density) · 1 of '
+              + formatGrouped(BigInt(res.coverage.kind === 'ethereum'
+                  ? (res.coverage.distinctEth || 0) : (res.coverage.distinctBtc || 0)))
+              + ' ' + (res.coverage.kind === 'ethereum' ? 'ETH' : 'BTC') + ' keys · index '
+              + (res.coverage.indexBuilt ? 'complete'
+                  : 'partial (' + Math.round(((res.coverage.covered || 0) / Math.max(1, res.coverage.n)) * 100) + '%)')
+              + '</div>'
+              + '<div class="coord">injectivity audit: ' + (res.coverage.collisions ?? '—') + ' collision'
+              + (res.coverage.collisions === 1 ? '' : 's') + ' — deterministic mapping '
+              + (res.coverage.collisions === 0 ? 'injective on this sample' : 'NOT injective — report this') + '</div>'
+            : '')
+          + (res.omegaHit
+            ? '<div class="coord">Ω ' + Number(res.omegaHit.omega).toFixed(3) + ' · percentile '
+              + (100 * res.omegaHit.percentile).toFixed(1) + '% — the matched star re-enters the audited Ω field; components in the inspector</div>'
+            : '') +
           (res.locateSummary
             ? '<div class="coord">' + res.locateSummary.replace(/</g, '&lt;') + '</div>'
             : '') +
@@ -808,7 +828,12 @@ export function initUI(handlers) {
         // miss renders the party, the clock and the remedy beside it.
         const cov = res.coverage || null;
         const coverageLine = cov
-          ? '<div class="coord">coverage: this session derived ' + formatGrouped(BigInt(cov.n)) + ' of 2^' + cov.bits + ' scalars (~0% of the keyspace) — a miss means “not in this sample”, never “does not exist”</div>'
+          ? '<div class="coord">coverage: this session derived ' + formatGrouped(BigInt(cov.n)) + ' of 2^' + cov.bits
+            + ' scalars (' + (cov.sampleDensity || 0).toExponential(1) + ' density) — a miss means “not in this sample”, never “does not exist”</div>'
+            + (cov.collisions !== null && cov.collisions !== undefined
+              ? '<div class="coord">inverse index: ' + (cov.indexBuilt ? 'complete' : 'partial') + ' · '
+                + cov.collisions + ' collision' + (cov.collisions === 1 ? '' : 's') + '</div>'
+              : '')
           : '';
         const f = res.fallback || null;
         const who = f ? (f.whoOwes || (f.coverage && f.coverage.who) || 'nobody has been named') : null;

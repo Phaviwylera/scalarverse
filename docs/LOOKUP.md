@@ -56,22 +56,67 @@ That sentence is the data, not a disclaimer laid over it.
 ### 1.3 The inverse index (sample-wide `address → star`)
 
 Retrieval (S1) is served by a resumable inverse map over the **sampled
-manifold only**. One derivation per sampled point fills both key families
-(ETH `keccak(pubkey)[12:]` and BTC `hash160(compressed pubkey)`) in a single
-secp256k1 pass. Two entry points share it:
+manifold only**. The pipeline has three stages, mirroring the request that
+shaped it:
+
+**Ingestion — one secp256k1 pass per point, resumable.**
+One `publicKeyPoint(scalar)` per sampled point yields both key families
+(ETH `keccak(uncompressed pubkey)[12:]` → 40-char lowercase hex; BTC
+`base58check(hash160(compressed pubkey))`), so the whole inverse map costs
+one derivation sweep, not two. Two entry points share the incremental,
+contiguous prefix `covered`:
 
 - `indexSample` (engine worker message, "Build inverse index · one pass" in
-  the panel) — an explicit, chunked full pass with progress events, throughput
-  and collision counts. Resumable: an already-indexed prefix is never
-  re-derived.
-- `findAddress` — an incremental pass: the first lookup may pay one
-  derivation pass, and every lookup after it is O(1). A full MISS scan also
-  completes the index, so a miss is never charged for twice.
+  the panel) — an explicit, chunked full pass: 300 points per chunk 300 points per chunk with
+  yields between chunks (the engine's yieldToLoop in worker-core.js) (the engine stays responsive), progress
+  events with `done/total`, and a result carrying throughput
+  (`throughputPerSec`), per-family distinct counts and the collision audit.
+  Resumable: an already-indexed prefix is never re-derived.
+- `findAddress` — the same pass run lazily: 512-point chunks with yields; the
+  first lookup pays one derivation sweep and every lookup after it is O(1).
+  A full MISS scan also completes the index, so a miss is never charged for
+  twice.
 
-`indexStatus` reports coverage (`covered / n`), distinct keys per family and
-`collisions` — the count of sample points that produced the same address key.
-The deterministic mapping is bijective up to hash collisions, so the expected
-value is 0; a non-zero value is an integrity finding, not a tuning knob.
+**Indexing — two native hash maps, measured.**
+`addrIndex = { eth: Map<40-char lowercase hex, sample index>,
+               btc: Map<base58check address, sample index>,
+               covered, collisions }`
+
+Candidates were benchmarked on a synthetic 200k-entry sample (isolated from
+the secp256k1 cost, Node 22):
+
+| layout | build 200k ×2 | hit (from address string) | hit (pre-parsed key) |
+|---|---|---|---|
+| `Map<string 'family:0x'+hex>` | 271 ms | ~1.22 µs | — |
+| `Map<string hex40>` ×2 maps (chosen) | 243 ms | **~188 ns** | **~66 ns** |
+| `Map<bigint address>` ×2 | 126 ms | ~483 ns | ~99 ns |
+| `Map<bigint tagged>` ×1 | 187 ms | ~496 ns | — |
+
+Engine `Map` is a native hash table; equality is exact, retrieval is expected
+O(1), and there is no ordering to exploit — an ordered structure (B-tree /
+layered intervals) would only add depth for zero gain on equality lookups, so
+it was rejected. `bigint` keys are compact but pay a 160-bit parse per query
+and lose on end-to-end latency; the two plain string maps win on both build
+and hit cost and keep BTC keys in their already-canonical base58 form.
+
+**Reporting — the coverage metric rides on every answer.**
+Every `findAddress` result (HIT **and** MISS) and `indexStatus` carry:
+
+- `covered / n` — indexed fraction of the sampled manifold;
+- `distinctEth / distinctBtc` — distinct keys per family (map sizes);
+- `collisions` — keys that mapped to two different sample indices: the
+  injectivity audit of the deterministic mapping on the sample. The expected
+  value is 0 (a collision implies a hash or implementation failure); a
+  non-zero value is an integrity finding, not a tuning knob;
+- `sampleDensity` — `n / 2^bits` as a float (~1.7e-72 at 2^256): the fraction
+  of the keyspace the index can speak about at all.
+
+On a HIT the panel additionally resolves the matched star's Ω components and
+percentile (the same `omegaDetail` the inspector renders): the hit re-enters
+the audited Ω field rather than standing alone as a raw match. This is the
+tie to the Ω validation stack — a successful lookup is a *provenance event
+inside the modeled field*, and its report says exactly how much of the space
+the field covers.
 
 **Scope, stated once and load-bearing:** the index covers exactly the
 session's sampled population — at most 200,000 of 2^256 scalars (~1.7e-72 of

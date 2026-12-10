@@ -771,12 +771,14 @@ section('inverse index (sample-wide address → star)');
   assert(idx.complete === true && idx.indexed === 200 && idx.covered === 200, 'indexSample indexes the full sample');
   assert(idx.distinctEth === 200 && idx.distinctBtc === 200, 'indexSample fills both key families');
   assert(idx.collisions === 0, 'deterministic mapping injective on the sample (0 collisions)');
+  assert(typeof idx.sampleDensity === 'number' && idx.sampleDensity > 0 && idx.sampleDensity < 1e-60, 'coverage metric: sample density reported (~1e-72 of 2^256)');
   posts.length = 0;
 
   // lookups after the build are map hits, not re-derivations
   const rec5 = deriveWallet(scalarFromWordsIdx(gen.words, 5, gen.wordCount));
   await handleMessage({ type: 'findAddress', kind: 'ethereum', address: rec5.public_ethereum_address, id: 963 }, post);
   assert(posts[0].found === true && posts[0].index === 5 && posts[0].cached === true, 'post-build ETH lookup served from the inverse index');
+  assert(posts[0].indexedCoverage === 1 && posts[0].collisions === 0, 'hit carries the coverage metric and the collision audit');
   posts.length = 0;
   const rec9 = deriveWallet(scalarFromWordsIdx(gen.words, 9, gen.wordCount));
   await handleMessage({ type: 'findAddress', kind: 'bitcoin', address: rec9.bitcoin_address, id: 964 }, post);
@@ -798,6 +800,7 @@ section('inverse index (sample-wide address → star)');
   // a miss against the built index derives nothing
   await handleMessage({ type: 'findAddress', kind: 'ethereum', address: '0x000000000000000000000000000000000000dEaD', id: 967 }, post);
   assert(posts.length === 1 && posts[0].found === false && posts[0].scanned === 0, 'miss against a built index derives nothing');
+  assert(posts[0].distinctEth === 200 && posts[0].collisions === 0 && posts[0].indexedCoverage === 1, 'miss carries the same coverage metric as a hit');
 }
 
 // ------------------------------------- gap-filling probes + audit patterns
