@@ -225,6 +225,9 @@ export function buildKGS({
         sampleShare: w.scalarRange.sampleShare,
       }
       : null,
+    /** The sample the window was cut from, so a consumer can size the claim. */
+    'tsw:sampleSize': w.scope && typeof w.scope.sampleSize === 'number' ? w.scope.sampleSize : null,
+    'tsw:bitLength': w.scalarRange && typeof w.scalarRange.bitLength === 'number' ? w.scalarRange.bitLength : null,
     'tsw:scopeOver': w.scope ? w.scope.over : null,
     'tsw:scopeNotOver': w.scope ? w.scope.notOver : null,
     'tsw:optimization': w.tightening
@@ -479,14 +482,20 @@ export function verifyKGS(graph) {
  * (Confidence_S 0.8609 / Variance_TSF 0.3092). The window bounds are real
  * output from a run, not invented.
  */
-export function minimalInstance({ k = 2.7846, tswLower = '0x16d521e7efda8af36e120391e266a081f8a5ecfae26b4287cd4714dad45425b4', tswUpper = '0xea115790dc85cbc1da46fedfb63e9e31dae9156df0dde0afd5ccffab0d0eec57' } = {}) {
+export function minimalInstance({
+  k = 2.7846,
+  sampleSize = 400,
+  bits = 256,
+  tswLower = '0x16d521e7efda8af36e120391e266a081f8a5ecfae26b4287cd4714dad45425b4',
+  tswUpper = '0xea115790dc85cbc1da46fedfb63e9e31dae9156df0dde0afd5ccffab0d0eec57',
+} = {}) {
   const R = 'sym';
   const graph = {
     '@context': CONTEXT,
     'kg:schemaVersion': KGS_SCHEMA_VERSION,
     'kg:run': 'symbolic-minimal',
     'kg:note': 'A minimal instance showing the four levels and the bounding edge. Values are symbolic; k is the ratio measured in this repository.',
-    'kg:roots': [id.tsf(R), id.tsw(R)],
+    'kg:roots': [id.tsf(R), id.tsw(R), id.cah(R)],
     '@graph': [
       {
         id: id.tsf(R),
@@ -523,6 +532,38 @@ export function minimalInstance({ k = 2.7846, tswLower = '0x16d521e7efda8af36e12
         boundedBy: [id.mc('M12')],
       },
       {
+        id: id.err('E01'),
+        type: 'err:Limitation',
+        'err:limitation': 'Frozen topology (LI constraint)',
+        'err:controlKind': CONTROL_KINDS.DISCLOSURE,
+        'err:severity': SEVERITY.CRITICAL,
+        constrains: ['urn:scalarverse:tsw:sym'],
+      },
+      {
+        id: id.err('E06'),
+        type: 'err:Limitation',
+        'err:limitation': 'Weight dialing as a licence',
+        'err:controlKind': CONTROL_KINDS.HARD_GATE,
+        'err:severity': SEVERITY.HIGH,
+        constrains: ['urn:scalarverse:tsw:sym'],
+      },
+      {
+        id: id.err('E14'),
+        type: 'err:Limitation',
+        'err:limitation': 'Register staleness',
+        'err:controlKind': CONTROL_KINDS.STRUCTURAL,
+        'err:severity': SEVERITY.LOW,
+        constrains: [],
+      },
+      {
+        id: id.err('E09'),
+        type: 'err:Limitation',
+        'err:limitation': 'Confidence is not actionability',
+        'err:controlKind': CONTROL_KINDS.HARD_GATE,
+        'err:severity': SEVERITY.MEDIUM,
+        constrains: ['urn:scalarverse:tsw:sym'],
+      },
+      {
         id: id.err('E04'),
         type: 'err:Limitation',
         'err:limitation': 'Residual statistic degeneracy',
@@ -537,6 +578,12 @@ export function minimalInstance({ k = 2.7846, tswLower = '0x16d521e7efda8af36e12
         'mc:creed': 'Every sentence of the narrative names the articles that back it, and a claim no article supports fails the suite.',
       },
       {
+        id: id.mc('M07'),
+        type: 'mc:Article',
+        'mc:title': 'Read the sign before the magnitude',
+        'mc:creed': 'A found fund is zero-sum: one holder\u2019s discovery is the mirror of another\u2019s exposure. The system resolves informational debt; it does not move value.',
+      },
+      {
         id: id.mc('M06'),
         type: 'mc:Article',
         'mc:title': 'Proximity is the null, not the goal',
@@ -548,10 +595,22 @@ export function minimalInstance({ k = 2.7846, tswLower = '0x16d521e7efda8af36e12
         'tsw:driverId': 'zScale',
         'tsw:optimizedFnr': 0.18,
         'tsw:fnrThreshold': 0.0833,
-        'tsw:scalarRange': { lower: tswLower, upper: tswUpper, sampleShare: 0.82 },
+        'tsw:bitLength': bits,
+        'tsw:scalarRange': { lower: tswLower, upper: tswUpper, sampleShare: 0.82, bitLength: bits },
+        'tsw:scopeOver': 'the generated sample',
+        'tsw:sampleSize': sampleSize,
         'tsw:scopeNotOver': 'the keyspace — this range is a slice of the sample, and the sample is a mock population',
         derivedFrom: id.tsf(R),
         boundedBy: [id.err('E08'), id.mc('M06')],
+      },
+      {
+        id: id.cah(R),
+        type: 'cah:AuditResult',
+        'cah:status': 'TRUSTED',
+        'cah:tScore': 0.96,
+        'cah:weakest': 'consistency',
+        'cah:rule': 'T_score = min(score of each in-scope component) — a conjunction, not an average',
+        'cah:recompute': 'min(0.96, 0.96, 1) = 0.96',
       },
     ],
   };

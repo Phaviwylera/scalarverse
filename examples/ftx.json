@@ -1,0 +1,280 @@
+{
+  "schema": "scalarverse.ftx/1",
+  "register": 14,
+  "classes": [
+    {
+      "id": "D1",
+      "order": 1,
+      "name": "Instrument Deficit",
+      "stage": "measure",
+      "cannotClaim": "that the system observed something it has no instrument for.",
+      "statement": "The measurement cannot reach the phenomenon. The deficit is in the projection, the sampling frame or the observation schema — before any statistic exists.",
+      "irremediable": "No quantity of data repairs an instrument that does not see the phenomenon. More rows from the same projection are more rows of the same projection.",
+      "residualBehaviour": "Refuses or labels the output; the number can be produced, but not the claim.",
+      "ceilingTravels": "downstream — bounds every output computed from it",
+      "imposes": [
+        "STOP_CLAIM",
+        "SCOPE"
+      ],
+      "members": [
+        {
+          "id": "E01",
+          "limitation": "Frozen topology (LI constraint)",
+          "severity": "critical",
+          "controlKind": "disclosure",
+          "residual": "Reordering the interior is not discovering structure. Cluster centers stay anchored in adapter.js:applyAggregates, so no amount of external signal can move where the mass is.",
+          "evidence": "docs/EDFP.md §1.4; src/adapter.js:applyAggregates",
+          "isCritical": true,
+          "isHardGate": false
+        },
+        {
+          "id": "E07",
+          "limitation": "Unobserved is not calm",
+          "severity": "medium",
+          "controlKind": "hard-gate",
+          "residual": "A partial fusion at exactly 25% availability proceeds with a third of the evidence and only a warning.",
+          "evidence": "docs/EDFP.md §4; src/edfp.js:EDFP_DEFAULTS.minAvailability",
+          "isCritical": false,
+          "isHardGate": true
+        },
+        {
+          "id": "E08",
+          "limitation": "Aggregate-only boundary",
+          "severity": "critical",
+          "controlKind": "hard-gate",
+          "residual": "Some real structure lives below the aggregate scale and is invisible here. The framework cannot claim to have seen it.",
+          "evidence": "docs/EDFP.md §4; src/edfp.js:validateObservation",
+          "isCritical": true,
+          "isHardGate": true
+        }
+      ],
+      "memberIds": [
+        "E01",
+        "E07",
+        "E08"
+      ],
+      "criticalCount": 2,
+      "hardGateCount": 2
+    },
+    {
+      "id": "D2",
+      "order": 2,
+      "name": "Arithmetic Deficit",
+      "stage": "compute",
+      "cannotClaim": "that the statistic reached a band the arithmetic forbids.",
+      "statement": "The statistic cannot reach the claim even on perfect data. The bound is in the composition rule: a geometric mean, a null distribution, a fit on a saturated sweep.",
+      "irremediable": "A better sample improves precision; it does not move the ceiling. The ceiling is a property of the estimator, not of the evidence.",
+      "residualBehaviour": "Caps or rescales the reading; caps are sentences, not penalties.",
+      "ceilingTravels": "downstream — bounds the scores computed by it",
+      "imposes": [
+        "SCOPE",
+        "DOCUMENT"
+      ],
+      "members": [
+        {
+          "id": "E02",
+          "limitation": "DCQ arithmetic ceiling",
+          "severity": "critical",
+          "controlKind": "cap",
+          "residual": "The score is still dominated by the power term, which is small by construction on uniform draws. A \"Well supported\" band is reachable only with a genuine boundary effect.",
+          "evidence": "docs/ODAL.md §1; src/odal.js:decisionConfidenceQuotient",
+          "isCritical": true,
+          "isHardGate": false
+        },
+        {
+          "id": "E04",
+          "limitation": "Residual statistic degeneracy",
+          "severity": "high",
+          "controlKind": "structural",
+          "residual": "The null tests location, not mechanism. A signal that happens to correlate with geometry for a reason other than the one assumed will read as significant.",
+          "evidence": "docs/EDFP.md §2.2; src/edfp.js:realWorldDeviation",
+          "isCritical": false,
+          "isHardGate": false
+        },
+        {
+          "id": "E11",
+          "limitation": "Power-law fit unsoundness",
+          "severity": "medium",
+          "controlKind": "hard-gate",
+          "residual": "The gate can reject a real law on a noisy sample, biasing toward IROI — a conservative failure, but a failure.",
+          "evidence": "docs/IROI.md; src/iroi.js:fitPowerLaw, src/arbiter.js:lawGate",
+          "isCritical": false,
+          "isHardGate": true
+        }
+      ],
+      "memberIds": [
+        "E02",
+        "E04",
+        "E11"
+      ],
+      "criticalCount": 1,
+      "hardGateCount": 1
+    },
+    {
+      "id": "D3",
+      "name": "Inference Deficit",
+      "order": 3,
+      "stage": "infer",
+      "cannotClaim": "that a precise estimate is a finding.",
+      "statement": "The step from measured to inferred is where a true number becomes a false conclusion: significance read as materiality, a precise interval read as a discovery, a sign convention read backwards.",
+      "irremediable": "Every inference rule encodes an assumption about what a number means. Making the assumption explicit does not remove it; it makes it checkable.",
+      "residualBehaviour": "Discloses the assumption alongside the value, and gates the action behind further tests.",
+      "ceilingTravels": "sideways — bounds the interpretation, not the arithmetic",
+      "imposes": [
+        "SCOPE",
+        "DOCUMENT"
+      ],
+      "members": [
+        {
+          "id": "E03",
+          "limitation": "HPA optimism (the CI is not the finding)",
+          "severity": "high",
+          "controlKind": "hard-gate",
+          "residual": "The gap itself becomes a number an operator can chase. It measures the distance between \"measured precisely\" and \"found something\", not the size of an opportunity.",
+          "evidence": "docs/ODAL.md §2; src/odal.js:runHPA",
+          "isCritical": false,
+          "isHardGate": true
+        },
+        {
+          "id": "E05",
+          "limitation": "Direction sign inversion",
+          "severity": "high",
+          "controlKind": "disclosure",
+          "residual": "The default still points at confirmation. An operator who does not read signNote gets the wrong sign for the framework's own thesis.",
+          "evidence": "docs/RADV.md §1.5; src/radv.js:deploymentVector",
+          "isCritical": false,
+          "isHardGate": false
+        },
+        {
+          "id": "E09",
+          "limitation": "Confidence is not actionability",
+          "severity": "medium",
+          "controlKind": "hard-gate",
+          "residual": "The materiality threshold (0.01 LI units) is a judgement, calibrated on this manifold, not a law.",
+          "evidence": "docs/EDFP.md §2.3; src/edfp.js:realWorldDeviation",
+          "isCritical": false,
+          "isHardGate": true
+        },
+        {
+          "id": "E10",
+          "limitation": "Mode oscillation",
+          "severity": "medium",
+          "controlKind": "cap",
+          "residual": "Locking is a refusal to decide, not a decision. A locked system returns a capped DCQ (0.45) and no preference.",
+          "evidence": "docs/ARBITER.md; src/arbiter.js:ARBITER_DEFAULTS",
+          "isCritical": false,
+          "isHardGate": false
+        }
+      ],
+      "memberIds": [
+        "E03",
+        "E05",
+        "E09",
+        "E10"
+      ],
+      "criticalCount": 0,
+      "hardGateCount": 2
+    },
+    {
+      "id": "D4",
+      "name": "Decision Deficit",
+      "order": 4,
+      "stage": "decide",
+      "cannotClaim": "that the operator chose the reading and not the reverse.",
+      "statement": "The place where an operator can legally move the answer: weights, headline selection, the executive summary that discards the four terms behind it.",
+      "irremediable": "A decision layer exists to compress. Compression that keeps every term is not compression. The choice is made by someone; the design can only make it visible.",
+      "residualBehaviour": "Hard-gates the headline behind the evidence, and prints the terms next to the number.",
+      "ceilingTravels": "inward — bounds the operator rather than the output",
+      "imposes": [
+        "DOCUMENT",
+        "AUDIT"
+      ],
+      "members": [
+        {
+          "id": "E06",
+          "limitation": "Weight dialing as a licence",
+          "severity": "high",
+          "controlKind": "hard-gate",
+          "residual": "Weights still change the ordering within the allowed range. Two operators with different weights will rank the same run differently, legitimately.",
+          "evidence": "docs/RADV.md §1.4; src/radv.js:resolveWeights",
+          "isCritical": false,
+          "isHardGate": true
+        },
+        {
+          "id": "E12",
+          "limitation": "Executive-layer over-simplification",
+          "severity": "high",
+          "controlKind": "disclosure",
+          "residual": "Disclosure is not comprehension. The exclusions can be scrolled past.",
+          "evidence": "docs/ODAL.md; src/odal.js:whatThisDoesNotMean",
+          "isCritical": false,
+          "isHardGate": false
+        }
+      ],
+      "memberIds": [
+        "E06",
+        "E12"
+      ],
+      "criticalCount": 0,
+      "hardGateCount": 1
+    },
+    {
+      "id": "D5",
+      "name": "Governance Deficit",
+      "order": 5,
+      "stage": "certify",
+      "cannotClaim": "that the apparatus is current, portable, or self-certifying.",
+      "statement": "The deficit in knowing whether the system still is what it says it is: a register can go stale, a profile can fail to port, a citation can outlive its code.",
+      "irremediable": "A check proves a file exists, not that the prose still describes it. Certification is a dated act, not a property.",
+      "residualBehaviour": "Makes the staleness detectable on every run rather than discovered on audit.",
+      "ceilingTravels": "inward — bounds the trust placed in the apparatus",
+      "imposes": [
+        "AUDIT",
+        "ESCALATE"
+      ],
+      "members": [
+        {
+          "id": "E13",
+          "limitation": "Portability is not automatic",
+          "severity": "medium",
+          "controlKind": "structural",
+          "residual": "Five of eight seams must be re-implemented; only the measurement, decision and aggregation layers port unchanged.",
+          "evidence": "docs/FIP.md; src/fip.js:genericityReport",
+          "isCritical": false,
+          "isHardGate": false
+        },
+        {
+          "id": "E14",
+          "limitation": "Register staleness",
+          "severity": "low",
+          "controlKind": "structural",
+          "residual": "A citation check proves the code still exists, not that the prose still describes it.",
+          "evidence": "src/err.js:verifyRegister",
+          "isCritical": false,
+          "isHardGate": false
+        }
+      ],
+      "memberIds": [
+        "E13",
+        "E14"
+      ],
+      "criticalCount": 0,
+      "hardGateCount": 0
+    }
+  ],
+  "coverage": {
+    "classified": 14,
+    "total": 14,
+    "unclassified": [],
+    "phantom": [],
+    "complete": true
+  },
+  "hierarchy": [
+    "D1",
+    "D2",
+    "D3",
+    "D4",
+    "D5"
+  ],
+  "standingNote": "Every member already carries a control. The deficit is what remains after the control, and the residual is its measured size. A class with no members is not a clean class — it is an unexamined stage."
+}

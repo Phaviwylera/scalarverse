@@ -41,6 +41,8 @@ import { hisBrief, HIS_TERMS, defineTerm, verifyLexicon, HIS_SCHEMA_ID } from '.
 import { runTSW, checkIntent, REFUSED_INTENTS, SA_DRIVERS, TSW_SCHEMA_ID } from './tsw.js';
 import { requestOverride, utilityFraming, overrideSummary, NON_OVERRIDABLE, OVERRIDABLE, OVERRIDE_SCHEMA_ID } from './override.js';
 import { buildKGS, minimalInstance, verifyKGS, KGS_SCHEMA_VERSION, OUTPUT_CONSTRAINTS, FORBIDDEN_FIELDS } from './kgs.js';
+import { buildTaxonomy, verifyFTX, taxonomyBrief, FTX_SCHEMA_ID, DEFICIT_CLASSES } from './ftx.js';
+import { translate, verifyDirectives, directiveBrief, DTE_SCHEMA_ID, DTE_DEFAULTS, PATHWAY_ORDER } from './dte.js';
 import { readFileSync as readJsonFile } from 'node:fs';
 
 const argv = process.argv.slice(2);
@@ -79,6 +81,65 @@ if (flag('shadow-template')) { console.log(JSON.stringify(shadowTemplate(), null
 // The KGS graph is machine-readable output, so --kgs --write must emit ONLY the
 // JSON-LD: a banner would corrupt the artifact. Same rule as the templates
 // above, and the same trap — this short-circuit has to precede the banner.
+// The DTE's --write follows the identical rule, and shares this loader.
+/**
+ * The graph a translation runs on: an explicit `--graph file.jsonld` if given,
+ * otherwise built from the live modules. A directive set must be reproducible
+ * from an artefact, so the file form is the one an auditor will use.
+ */
+const loadGraph = () => {
+  const file = arg('graph', null);
+  if (file) {
+    try { return JSON.parse(readJsonFile(file, 'utf8')); } catch (err) {
+      process.stderr.write('could not read --graph ' + file + ': ' + (err && err.message) + '\n');
+      process.exit(2);
+    }
+  }
+  if (flag('minimal')) return minimalInstance();
+  const scaleFile = arg('scales', null);
+  let scale = null;
+  if (scaleFile) {
+    try { scale = JSON.parse(readJsonFile(scaleFile, 'utf8')); } catch (err) {
+      process.stderr.write('could not read --scales ' + scaleFile + ': ' + (err && err.message) + '\n');
+      process.exit(2);
+    }
+  }
+  return buildKGS({
+    run: 'cli-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, ''),
+    model,
+    scalars: randomScalars(Math.max(64, Math.min(5000, Number(arg('sample', 600)) | 0)), bits, seed),
+    scale,
+    exists: (p) => existsSync(p),
+    opts: { runs: 1, states: 16, points: 160, draws: 300 },
+  });
+};
+
+if (flag('ftx') && flag('write')) {
+  const ftx = buildTaxonomy();
+  const problems = verifyFTX(ftx);
+  if (problems.length) {
+    process.stderr.write(problems.join('\n') + '\n');
+    process.exit(3);
+  }
+  process.stdout.write(JSON.stringify(ftx, null, 2) + '\n');
+  process.exit(0);
+}
+
+// Same rule as `--kgs --write`: a machine-readable artefact carries no banner,
+// and is not emitted at all when it fails verification.
+if (flag('dte') && flag('write')) {
+  const graph = loadGraph();
+  const problems = [...verifyKGS(graph)];
+  const result = translate(graph);
+  problems.push(...verifyDirectives(result, { graph }));
+  if (problems.length) {
+    process.stderr.write(problems.join('\n') + '\n');
+    process.exit(3);
+  }
+  process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+  process.exit(0);
+}
+
 if (flag('kgs') && flag('write')) {
   const scaleFile = arg('scales', null);
   let scale = null;
@@ -757,7 +818,7 @@ if (flag('kgs')) {
       scalars: randomScalars(Math.max(64, Math.min(5000, Number(arg('sample', 600)) | 0)), bits, seed),
       scale,
       exists: (p) => existsSync(p),
-      opts: { runs: 1, states: 16, points: 160, draws: 300, ...(scale ? { scale } : {}) },
+      opts: { runs: 1, states: 16, points: 160, draws: 300 },
     });
   }
   if (flag('write')) {
@@ -775,6 +836,33 @@ if (flag('kgs')) {
     console.log('\n  ' + graph['kg:standing']);
     console.log('\n  tip: --kgs --write > graph.jsonld emits the JSON-LD only');
   }
+}
+
+if (flag('ftx')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[FTX] Failure Taxonomy — the register as a hierarchy, not a list');
+  const ftx = buildTaxonomy();
+  const problems = verifyFTX(ftx);
+  console.log(taxonomyBrief(ftx));
+  console.log('\n  coverage  ' + ftx.coverage.classified + '/' + ftx.coverage.total + ' classified  ·  ' + (ftx.coverage.complete ? 'complete' : 'INCOMPLETE'));
+  console.log('  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
+  for (const p of problems) console.log('    ! ' + p);
+}
+
+if (flag('dte')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[DTE] Directive Translation Engine — the graph as mandates');
+  const graph = loadGraph();
+  const result = translate(graph);
+  const problems = [...verifyKGS(graph).map((p) => 'kgs: ' + p), ...verifyDirectives(result, { graph })];
+  console.log(directiveBrief(result));
+  console.log('\n  thresholds  coverage ≥ ' + DTE_DEFAULTS.minCoverageShare
+    + '  ·  FNR ≤ ' + DTE_DEFAULTS.maxOptimizedFnr
+    + '  ·  CI width ≤ ' + DTE_DEFAULTS.maxCiWidthForAction
+    + '  ·  audit ≥ ' + DTE_DEFAULTS.minAuditScore);
+  console.log('  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
+  for (const p of problems) console.log('    ! ' + p);
+  console.log('\n  tip: --dte --write > directives.json emits the directive set only');
 }
 
 if (flag('json')) {
