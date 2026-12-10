@@ -175,7 +175,7 @@
       "layer": "covenant",
       "question": "How does this system correct itself, and who may change the rules?",
       "state": "resolved",
-      "headline": "Rules in force: 8 calibratable, 0 moved by ratification",
+      "headline": "Rules in force: 9 calibratable, 0 moved by ratification",
       "requests": [
         {
           "id": "observation",
@@ -270,6 +270,16 @@
           "layer": "graph"
         },
         {
+          "id": "exe.horizonCycles",
+          "current": 1,
+          "range": [
+            0.5,
+            2
+          ],
+          "deficit": "D3",
+          "layer": "graph"
+        },
+        {
           "id": "dtw.maxCiWidthForAction",
           "current": 0.65,
           "range": [
@@ -313,6 +323,7 @@
         "src/edfp.js",
         "src/tsf.js",
         "src/cah.js",
+        "src/exe.js",
         "src/dte.js",
         "scalarverse.flip/1"
       ]
@@ -448,6 +459,6 @@
     "layers": 3,
     "riskDomains": 3,
     "steps": 8,
-    "calibratable": 8
+    "calibratable": 9
   }
 }

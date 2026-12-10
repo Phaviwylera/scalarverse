@@ -1,0 +1,280 @@
+{
+  "schema": "scalarverse.stl/1",
+  "level": "S",
+  "stl": {
+    "schema": "scalarverse.stl/1",
+    "mode": {
+      "id": "A",
+      "name": "TREND_ADHERENCE",
+      "when": "momentum dominates turbulence, with no novelty event",
+      "premise": "The next cycle is expected to resemble the last one closely enough that the standing plan still describes it.",
+      "do": [
+        "execute the standing operational plan without re-planning",
+        "hold the standard review cadence",
+        "spend no capacity on scenario work"
+      ],
+      "doNot": "treat the projection as a guarantee of the trend: the band is a one-cycle reference-class band and the next cycle withdraws it if its checks fail",
+      "review": "at the standard cadence",
+      "authority": "T2",
+      "failsWhen": "the series is trending but the trend is the instrument settling rather than the phenomenon moving — the level-shift check catches the step, not the settle"
+    },
+    "resolution": "TREND",
+    "momentum": 0.765,
+    "turbulence": 0.15,
+    "delta": 0.615,
+    "margin": 0.25,
+    "domains": [
+      {
+        "id": "instrumental",
+        "name": "Instrumental risk",
+        "userAction": "Read the number as a bound, not a target. Nothing can be done about it in the session — it is a property of the instrument."
+      }
+    ],
+    "gates": [
+      {
+        "id": "INTEGRITY:I3",
+        "grade": "ESCALATE",
+        "authority": "oversight-body",
+        "deficit": "D5"
+      },
+      {
+        "id": "RISK:R3",
+        "grade": "HOLD",
+        "authority": "owning specialist (the operator named on the run)",
+        "deficit": "D3"
+      }
+    ],
+    "vetoes": [
+      {
+        "id": "OPPORTUNITY:O3",
+        "by": [
+          "INTEGRITY:I3"
+        ]
+      },
+      {
+        "id": "INTEGRITY:I4",
+        "by": [
+          "INTEGRITY:I3"
+        ]
+      },
+      {
+        "id": "OPPORTUNITY:O1",
+        "by": [
+          "INTEGRITY:I3"
+        ]
+      },
+      {
+        "id": "RISK:R1",
+        "by": [
+          "INTEGRITY:I3"
+        ]
+      },
+      {
+        "id": "RISK:R2",
+        "by": [
+          "INTEGRITY:I3"
+        ]
+      }
+    ],
+    "permitted": [
+      "observe",
+      "answer the live finding",
+      "prepare — do not commit"
+    ],
+    "blocked": true,
+    "interpretedBy": "the mode and the authority meet, not average",
+    "fusion": "Mode A is licensed by the projection and blocked by authority: 2 live finding(s). The projection is still true; acting on it is still not permitted.",
+    "bound": "This is a response shape, not a forecast and not an instruction. It says which kind of plan the evidence supports for one cycle; it says nothing about whether the trend is real, why the landscape moves, or what any action will cause. Mode A does not mean safe, Mode B does not mean dangerous, and Mode C does not mean broken.",
+    "because": [
+      "exe:slope:5",
+      "exe:shear:5",
+      "nd:inside"
+    ],
+    "interpretation": "Momentum 0.765 exceeds turbulence 0.15 by 0.615, above the 0.25 margin. Mode A: the standing plan still describes the next cycle."
+  },
+  "ram": {
+    "schema": "scalarverse.ram/1",
+    "mode": "A",
+    "licensed": true,
+    "unit": "review slots per cycle, where 1.0 is the standing plan's load",
+    "intensity": {
+      "slotsPerCycle": 3.22,
+      "multiple": 1.61,
+      "fromMomentum": 0.77,
+      "fromTurbulence": 0.45,
+      "fromNovelty": 0,
+      "monotoneIn": [
+        "momentum",
+        "turbulence",
+        "novelty"
+      ]
+    },
+    "diversification": {
+      "required": [
+        {
+          "id": "instrument-review",
+          "name": "Instrument review",
+          "from": "instrumental",
+          "tier": "T1",
+          "does": "re-read the measurement and its bound; the only domain that cannot be improved in-session"
+        },
+        {
+          "id": "judgment-review",
+          "name": "Judgment review",
+          "from": "process",
+          "tier": "T2",
+          "does": "re-scope a specialist's inference; the only domain where an in-session action changes the output"
+        }
+      ],
+      "share": 0.4,
+      "portfolio": 5,
+      "other": [
+        "governance-hold",
+        "evidence-acquisition",
+        "novelty-disposition"
+      ]
+    },
+    "reserve": {
+      "share": 0,
+      "slots": 0,
+      "unallocated": false,
+      "why": "No novelty signal, so no capacity is held back. The reserve is not a buffer against ordinary variance; turbulence is met with evidence, not slack."
+    },
+    "notPricedIn": "money",
+    "bound": "These are capacity units normalised to the standing plan, not a budget, a headcount or a price. The model says how much of the existing response portfolio the next cycle demands; converting it to money requires a wage and a contract the system does not hold.",
+    "standing": "Mode A: 3.22 slots per cycle (1.61× the standing plan), 2 of 5 capabilities staffed, 0% held unallocated."
+  },
+  "sfh": {
+    "schema": "scalarverse.sfh/1",
+    "kind": "reference-class",
+    "fit": {
+      "cyclesUsed": 0,
+      "note": "the fit is not tuned; it is recomputed over the natural cycles every time the class grows. A slope is not a parameter and has no range."
+    },
+    "quarantined": {
+      "count": 0,
+      "reason": "observed under an action licensed by the projection, so excluded from the fit and retained in the record",
+      "cycles": []
+    },
+    "calibration": {
+      "schema": "scalarverse.sfh/1",
+      "kind": "calibration",
+      "records": 0,
+      "landed": 0,
+      "coverage": null,
+      "nominal": 0.95,
+      "floor": 0.8,
+      "sufficient": false,
+      "verdict": "NO_RECORDS",
+      "action": null,
+      "bound": "Coverage is measured over projections that were CHECKED, not over all projections issued. A band that is never tested looks calibrated forever, and the honest denominator is the number of cycles that were observed and compared."
+    },
+    "incidence": {
+      "note": "the FTX incidence vector needs no update mechanism: the next cycle's active-deficit set is observed, not chosen. The shear is recomputed from it, and a cycle under an action is quarantined from the fit for the same reason as the slope.",
+      "automatic": true
+    },
+    "closes": [
+      {
+        "id": "F1",
+        "what": "natural cycles extend the class",
+        "how": "automatic, no ratification"
+      },
+      {
+        "id": "F2",
+        "what": "intervened cycles are quarantined",
+        "how": "automatic, and the quarantine is visible"
+      },
+      {
+        "id": "F3",
+        "what": "a calibration failure re-declares the envelope",
+        "how": "proposal → ratification; never an automatic widening"
+      }
+    ],
+    "doesNotClose": "a successful action does not improve the forecast. That is not a missing mechanism; it is the mechanism.",
+    "bound": "The loop closes on the FORECAST, not on the world. What improves is the accuracy of the statements the system makes about its own measurements — never its knowledge of what an action would cause."
+  },
+  "ledgers": {
+    "calibration": {
+      "question": "did the observation land inside the band the projection quoted?",
+      "feeds": "the envelope, and only the envelope",
+      "mayBeAutomatic": true,
+      "why": "A landed observation is a fact about a reference class. Nothing chose it, so nothing has to ratify it."
+    },
+    "outcome": {
+      "question": "did the action achieve the goal the decision-maker registered before acting?",
+      "feeds": "the strategy layer and the record, never the envelope",
+      "mayBeAutomatic": false,
+      "why": "An outcome is partly caused by the action that followed the advice. Feeding it to the envelope teaches the model to be good at the actions it recommended."
+    }
+  },
+  "dimensionalNote": {
+    "problem": "Vector_Slope is in TSF per cycle and Vector_Shear is in share-of-landscape per cycle. Neither is larger than the other, and a decision rule written as \"slope > shear\" compares a magnitude to a proportion.",
+    "substitution": "Each vector is expressed as a ratio to its own resolution: momentum = |slope| / projected standard error; turbulence = shear / shear floor.",
+    "why": "Both ratios are dimensionless and mean the same thing on any scale: how many units of its own noise the quantity has moved. The comparison is still a judgement, but it is a comparison between like quantities.",
+    "limit": "It is not a significance test. Momentum above the floor says the movement exceeds the projection error; it does not say the movement is real, caused, or persistent."
+  },
+  "modes": [
+    {
+      "id": "A",
+      "name": "TREND_ADHERENCE",
+      "when": "momentum dominates turbulence, with no novelty event",
+      "premise": "The next cycle is expected to resemble the last one closely enough that the standing plan still describes it.",
+      "do": [
+        "execute the standing operational plan without re-planning",
+        "hold the standard review cadence",
+        "spend no capacity on scenario work"
+      ],
+      "doNot": "treat the projection as a guarantee of the trend: the band is a one-cycle reference-class band and the next cycle withdraws it if its checks fail",
+      "review": "at the standard cadence",
+      "authority": "T2",
+      "failsWhen": "the series is trending but the trend is the instrument settling rather than the phenomenon moving — the level-shift check catches the step, not the settle"
+    },
+    {
+      "id": "B",
+      "name": "STOCHASTIC_UNCERTAINTY",
+      "when": "turbulence dominates momentum: the failure landscape is moving faster than the signal is",
+      "premise": "The system is not predictable at the level the standing plan assumes. The plan is not wrong; it is not specific enough.",
+      "do": [
+        "shift to tactical manoeuvring: short commitments, reversible steps",
+        "staff the evidence-acquisition capability so the next cycle arrives with better inputs",
+        "hold a reserve of capacity that is not committed to the standing plan"
+      ],
+      "doNot": "treat \"volatile\" as \"dangerous\": a moving landscape is a moving landscape, and the mode names the shape of the response, not its severity",
+      "review": "at every cycle",
+      "authority": "T2",
+      "failsWhen": "the shear is the register being re-described rather than the world moving — which is why shear counts named entries and repairs, not edits"
+    },
+    {
+      "id": "C",
+      "name": "EMERGENCE_HALT",
+      "when": "the novelty detector fires: the state is outside the envelope the reference class defines",
+      "premise": "The reference class does not cover this state. Nothing the standing plan says about it is derived from anything observed.",
+      "do": [
+        "halt commitments that depend on the projection",
+        "convene Tier-3 oversight immediately",
+        "hold an unallocated reserve for the disposition"
+      ],
+      "doNot": "treat the novelty event as a finding: it is a coverage failure, and it cannot distinguish an emergent event from a broken instrument",
+      "review": "immediately, and before any further commitment",
+      "authority": "T3",
+      "failsWhen": "the halt is treated as an all-clear because the state turned out to be an instrument fault — the halt was still correct, and it is recorded as correct"
+    },
+    {
+      "id": "0",
+      "name": "UNLICENSED",
+      "when": "no envelope is defined, or a vector was refused",
+      "premise": "There is no projection to adhere to, move against, or halt for. The state is still reported; the strategy is not.",
+      "do": [
+        "operate from the observed state alone, at the standing plan",
+        "treat the absence of a projection as the result, and record it",
+        "fix the reference class if it is the thing that failed"
+      ],
+      "doNot": "read this as Mode B. \"No projection\" and \"volatile projection\" demand opposite behaviours, and the one-word difference between them is the whole reason this state exists",
+      "review": "at the standard cadence, on the observed state",
+      "authority": "T2",
+      "failsWhen": "never — this is the state the layer degrades into when it cannot license a mode, and it is a correct outcome"
+    }
+  ],
+  "standing": "Mode A TREND_ADHERENCE — 3.22 slots per cycle across 2 capabilities.",
+  "admissible": true
+}

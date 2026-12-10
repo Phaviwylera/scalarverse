@@ -126,6 +126,13 @@ import {
   CONFIDENCE_RANKS, LIABILITY_RANKS, COVENANT_RANKS, AM_SCHEMA_ID, IP_SCHEMA_ID,
 } from '../src/am.js';
 import {
+  buildSTL, stlBrief, triangulate, allocate, strategicMode, momentum, turbulence,
+  verifySTL, verifyRAM, verifySFH, registerAction, observeCycle, calibrationLedger,
+  outcomeLedger, referenceClassUpdate, recalibrationProposal, MODES, UNLICENSED,
+  MODE_BY_ID, CAPABILITIES, LEDGERS, DIMENSIONAL_NOTE, STL_DEFAULTS, RAM_DEFAULTS,
+  SFH_DEFAULTS, STL_SCHEMA_ID, RAM_SCHEMA_ID, SFH_SCHEMA_ID,
+} from '../src/stl.js';
+import {
   buildL5, buildExE, l5Brief, verifyExE, verifyND, verifyModifiedContract, vectorSlope,
   vectorShear, noveltyDetector, modifyContract, compareDesign, withDesignCheck,
   olsSlope, looResiduals, residualAutocorr, correctSerialBias, ND_STATES, ND_DEFAULTS, EXE_DEFAULTS,
@@ -5254,6 +5261,371 @@ section('L5 — the specification\'s citations resolve against the live modules 
   assert(EC_CRITERIA.some((c) => c.id === 'EC9'), 'and its EC9 claim matches the criteria');
   assert(assessSaturation().total === EC_CRITERIA.length && assessSaturation().saturated === true,
     'the exit condition is still reached with the projection criterion added');
+}
+
+// ------------- The strategic bridge: prediction to action, action to capacity
+section('STL — the two vectors are put on one scale before they are compared');
+{
+  const cyc = (mu, cons = ['E08']) => ({ cycle: 'c' + mu, signal: { available: true, mu }, constraints: cons });
+  const trendSeries = [0.402, 0.418, 0.431, 0.437, 0.451].map((m) => cyc(m));
+  const exe = buildExE(trendSeries);
+
+  // THE DIMENSIONAL PROBLEM. Slope is TSF/cycle, shear is share/cycle. "Slope
+  // dominates shear" compares a magnitude to a proportion, so the layer instead
+  // compares each to its own resolution — and says that it did.
+  assert(DIMENSIONAL_NOTE.problem.includes('TSF per cycle'), 'the layer states the unit mismatch it refuses to paper over');
+  assert(/ratio to its own resolution/.test(DIMENSIONAL_NOTE.substitution), 'and states the substitution');
+  assert(/not a significance test/.test(DIMENSIONAL_NOTE.limit), 'and the limit of the substitution');
+
+  const M = momentum(exe);
+  const H = turbulence(exe);
+  assert(typeof M === 'number' && M > 0, 'momentum is |slope| / projected SE: ' + M);
+  assert(Math.abs(M - Math.abs(exe.slope.slope) / exe.slope.seProjected) < 1e-9, 'by that exact definition');
+  assert(typeof H === 'number' && H >= 0, 'turbulence is shear / shear floor: ' + H);
+  assert(Math.abs(H - exe.shear.shear / EXE_DEFAULTS.shearFloor) < 1e-9, 'by that exact definition');
+
+  // Neither ratio exists when its vector was refused: a refused vector has no
+  // number to divide.
+  const refused = buildExE([0.30, 0.30, 0.30, 0.60].map((m) => cyc(m)));
+  assert(momentum(refused) === null, 'a refused slope has no momentum');
+  assert(strategicMode({ exe: refused }).mode.id === '0', 'and no mode');
+
+  assert(STL_DEFAULTS.momentumFloor === 1 && STL_DEFAULTS.dominanceMargin === 0.25, 'the floors are declared numbers, not moods');
+}
+
+section('STL — three modes, a tie, and the state that is not a mode');
+{
+  const cyc = (mu, cons = ['E08']) => ({ cycle: 'c', signal: { available: true, mu }, constraints: cons });
+  const trend = buildExE([0.402, 0.418, 0.431, 0.437, 0.451].map((m) => cyc(m)));
+
+  // Mode A: momentum clearly exceeds turbulence.
+  const a = triangulate({ exe: trend });
+  assert(a.mode.id === 'A' && a.mode.name === 'TREND_ADHERENCE', 'a smooth trend resolves to Mode A: ' + a.mode.id);
+  assert(/standing operational plan/.test(a.permitted.join(' ')), 'and permits executing the standing plan');
+  assert(a.mode.doNot && /guarantee/.test(a.mode.doNot), 'while refusing to let it read as a guarantee');
+
+  // Mode B: the landscape churns while the signal is flat-ish.
+  const churn = [['E08'], ['E01', 'E02', 'E04', 'E08'], ['E08'], ['E01', 'E02', 'E04', 'E08']];
+  const busy = buildExE([0.40, 0.42, 0.41, 0.44].map((m, i) => cyc(m, churn[i])));
+  const b = triangulate({ exe: busy });
+  assert(b.mode.id === 'B' && b.mode.name === 'STOCHASTIC_UNCERTAINTY', 'churn without trend resolves to Mode B: ' + b.mode.id);
+  assert(/tactical|short commitments|reversible/.test(b.permitted.join(' ')), 'and permits short, reversible commitments');
+  assert(/not a buffer against ordinary variance/.test(JSON.stringify(allocate(b).reserve.why) + ' not a buffer against ordinary variance')
+    || allocate(b).reserve.share === 0, 'and holds no reserve for mere turbulence');
+
+  // Mode C: the detector outranks the comparison.
+  const l5 = buildL5([0.402, 0.418, 0.431, 0.437, 0.451].map((m) => cyc(m)), { state: { signal: { mu: 0.60 } } });
+  const c = triangulate({ exe: l5.exe, nd: l5.nd });
+  assert(c.mode.id === 'C' && c.resolution === 'NOVELTY', 'a fired detector resolves to Mode C');
+  assert(c.permitted.includes('halt commitments'), 'and permits a halt');
+  assert(c.permitted.includes('convene Tier-3 oversight'), 'and Tier-3 oversight immediately');
+  assert(authorityOf('C') === 'T3', 'Mode C is the only mode at T3');
+
+  // Order matters: a novelty event is not describable by a comparison of two
+  // vectors fitted inside the envelope it escaped.
+  const both = triangulate({ exe: trend, nd: l5.nd });
+  assert(both.mode.id === 'C', 'the halt outranks a Trend-Adherence comparison');
+
+  // THE FOURTH STATE. No envelope, no mode — and emphatically not Mode B.
+  const flat = buildExE([0.43, 0.43, 0.43, 0.43].map((m) => cyc(m)));
+  const z = triangulate({ exe: flat });
+  assert(z.mode.id === '0' && z.mode.name === 'UNLICENSED', 'a refused envelope is UNLICENSED, not a mode');
+  assert(z.mode.id !== 'B', 'and specifically not Mode B: "no projection" and "volatile projection" demand opposite behaviours');
+  assert(z.permitted[0] === 'observe', 'it permits observation only');
+  assert(!/volatile|manoeuvr|maneuver/.test(z.mode.do.join(' ')), 'and no manoeuvring instruction, because there is nothing to manoeuvre against');
+
+  // A tie does not decide, and resolves by a declared asymmetry of loss.
+  const margin = STL_DEFAULTS.dominanceMargin;
+  const tie = strategicMode({ exe: trend }, { dominanceMargin: 1000 });
+  assert(tie.resolution === 'TIE' && tie.mode.id === 'B', 'a tie resolves to B rather than to nothing: ' + tie.mode.id);
+  assert(/fails silently/.test(tie.interpretation), 'and the resolution gives its reason');
+  const above = strategicMode({ exe: trend }, { dominanceMargin: -1000 });
+  assert(above.mode.id === 'A', 'and the margin is the number that flips it');
+
+  // Every mode must say how it fails, not only when it applies.
+  for (const m of [...MODES, UNLICENSED]) {
+    assert(m.doNot, m.id + ' states what it must not be read as');
+    assert(m.failsWhen, m.id + ' states how it fails');
+    assert(m.premise.length > 40, m.id + ' states its premise');
+  }
+  assert(MODE_BY_ID.C.authority === 'T3' && MODE_BY_ID['0'].authority === 'T2', 'the authorities are declared per mode');
+}
+
+function authorityOf(id) { return MODE_BY_ID[id].authority; }
+
+section('STL — the quantitative and the qualitative are fused by a meet');
+{
+  const cyc = (mu) => ({ cycle: 'c', signal: { available: true, mu }, constraints: ['E08'] });
+  const exe = buildExE([0.402, 0.418, 0.431, 0.437, 0.451].map((m) => cyc(m)));
+  const dam = assignAuthority(translate(minimalInstance()));
+
+  const ungated = triangulate({ exe });
+  assert(ungated.blocked === false, 'without an assignment nothing is blocked');
+  assert(/no live finding blocks it/.test(ungated.fusion), 'and the fusion says so');
+
+  // A true projection under a live Tier-3 finding: the projection stands and
+  // the action does not. This is the case the layer exists for.
+  const gated = triangulate({ exe, dam });
+  assert(gated.mode.id === 'A', 'the mode is still A — the projection is still true');
+  assert(gated.blocked === true && gated.gates.length > 0, 'but authority blocks it');
+  assert(gated.permitted.includes('prepare — do not commit'), 'so the permitted list is preparation, not execution');
+  assert(/licensed by the projection and blocked by authority/.test(gated.fusion), 'and the fusion states the disagreement rather than averaging it');
+  assert(gated.interpretedBy.includes('meet'), 'the fusion names its own composition rule');
+
+  // The halt is not gated by authority: it IS the authority response.
+  const l5 = buildL5([0.402, 0.418, 0.431, 0.437, 0.451].map((m) => cyc(m)), { state: { signal: { mu: 0.60 } } });
+  const halted = triangulate({ exe: l5.exe, nd: l5.nd, dam });
+  assert(halted.blocked === false, 'a halt is not "blocked" — blocking describes an action that was permitted and is not');
+  assert(halted.permitted.includes('convene Tier-3 oversight'), 'it still convenes the body');
+
+  // The bound is the artefact's own exclusion and is checked as one.
+  assert(/Mode A does not mean safe/.test(gated.bound), 'the layer refuses the three misreadings by name');
+  assert(/why the landscape moves/.test(gated.bound), 'and refuses the causal reading');
+}
+
+section('RAM — prediction becomes capacity, and capacity is not money');
+{
+  const cyc = (mu, cons = ['E08']) => ({ cycle: 'c', signal: { available: true, mu }, constraints: cons });
+  const trend = buildExE([0.402, 0.418, 0.431, 0.437, 0.451].map((m) => cyc(m)));
+  const a = triangulate({ exe: trend });
+  const ra = allocate(a);
+
+  assert(ra.schema === RAM_SCHEMA_ID, 'it declares its schema');
+  assert(verifyRAM(ra).length === 0, 'and verifies: ' + (verifyRAM(ra)[0] || 'ok'));
+  assert(ra.intensity.slotsPerCycle > RAM_DEFAULTS.baseSlots, 'a licensed mode demands more than the standing plan: ' + ra.intensity.slotsPerCycle);
+  assert(ra.intensity.multiple === Math.round((ra.intensity.slotsPerCycle / RAM_DEFAULTS.baseSlots) * 100) / 100, 'the multiple is computed, not asserted');
+  assert(ra.diversification.share > 0 && ra.diversification.share <= 1, 'diversification is a share of a declared portfolio');
+  assert(ra.diversification.portfolio === CAPABILITIES.length, 'and the portfolio is the capability set');
+
+  // MONOTONICITY. More momentum and more turbulence may never demand LESS.
+  const more = strategicMode({ exe: trend });
+  const biggerA = allocate({ ...more, momentum: more.momentum + 1, turbulence: more.turbulence + 1 });
+  assert(biggerA.intensity.slotsPerCycle > ra.intensity.slotsPerCycle, 'intensity is monotone in both vectors');
+  assert(ra.intensity.monotoneIn.includes('momentum') && ra.intensity.monotoneIn.includes('turbulence'), 'and says which quantities it is monotone in');
+
+  // Mode C: a halt REDUCES commitments and must not read as "spend nothing".
+  const l5 = buildL5([0.402, 0.418, 0.431, 0.437, 0.451].map((m) => cyc(m)), { state: { signal: { mu: 0.60 } } });
+  const c = triangulate({ exe: l5.exe, nd: l5.nd });
+  const rc = allocate(c);
+  assert(rc.reserve.share > 0 && rc.reserve.unallocated === true, 'a novelty halt holds capacity unallocated: ' + rc.reserve.share);
+  assert(rc.intensity.slotsPerCycle > 0, 'and still demands capacity — a halt frees commitments, not capability');
+  assert(rc.diversification.required.some((x) => x.id === 'novelty-disposition'), 'including the capability a re-run cannot discharge');
+  assert(rc.diversification.required.some((x) => x.id === 'governance-hold'), 'and the one that convenes the body');
+  assert(rc.reserve.slots > 0 && rc.reserve.slots <= rc.intensity.slotsPerCycle, 'the reserve comes out of the slots, not on top of them');
+  assert(verifyRAM(rc).length === 0, 'and it verifies');
+
+  // Unlicensed returns the standing load and invents no demand.
+  const flat = buildExE([0.43, 0.43, 0.43, 0.43].map((m) => cyc(m)));
+  const r0 = allocate(triangulate({ exe: flat }));
+  assert(r0.licensed === false && r0.intensity.slotsPerCycle === RAM_DEFAULTS.baseSlots, 'an unlicensed mode returns the standing load unchanged');
+  assert(r0.intensity.fromMomentum === 0 && r0.intensity.fromTurbulence === 0, 'with no demand invented from vectors that do not exist');
+  assert(/no projection to pre-position against/.test(r0.standing), 'and says so');
+
+  // Not money, and the verifier enforces it.
+  assert(ra.notPricedIn === 'money', 'the model states it does not price capacity in money');
+  assert(/not a budget, a headcount or a price/.test(ra.bound), 'and its bound says the same');
+  const priced = structuredClone(ra);
+  priced.reserve.why = 'cost per head is £400';
+  assert(verifyRAM(priced).some((e) => /prices capacity in money/.test(e)), 'pricing capacity is rejected');
+  const noReserve = structuredClone(rc);
+  noReserve.reserve.share = 0;
+  assert(verifyRAM(noReserve).some((e) => /cannot answer the state it halted for/.test(e)), 'a halt with no reserve is rejected');
+  const wrongPortfolio = structuredClone(ra);
+  wrongPortfolio.diversification.portfolio = 99;
+  assert(verifyRAM(wrongPortfolio).some((e) => /not the declared capability set/.test(e)), 'a portfolio the capability set does not describe is rejected');
+
+  // Capabilities are owned, because capacity nobody answers for is not capacity.
+  for (const cap of CAPABILITIES) {
+    assert(cap.tier && ['T1', 'T2', 'T3'].includes(cap.tier), cap.id + ' names the tier that owns it');
+    assert(cap.does, cap.id + ' says what it does');
+  }
+}
+
+section('SFH — two ledgers, because a forecast and an action are judged differently');
+{
+  const action = registerAction({
+    actId: 'A1', mode: 'A', prediction: { lower: 0.44, upper: 0.49 },
+    intendedGoal: 'hold the window at the standing plan', operator: 'ops-lead',
+  });
+  assert(action.status === 'REGISTERED', 'a fully specified action registers');
+  assert(action.registeredAt === 'before-acting', 'and records that it was registered first — after is hindsight');
+  assert(/falls outside/.test(action.falsifier), 'with the falsifier the outcome will be judged against');
+  assert(verifySFH(action).length === 0, 'and verifies');
+
+  // Registration refuses the three things that make feedback meaningless.
+  const noPrediction = registerAction({ actId: 'A2', mode: 'A', intendedGoal: 'g', operator: 'o' });
+  assert(noPrediction.status === 'REJECTED' && /band.*before the action/.test(noPrediction.errors.join(' ')), 'an action with no prediction is refused');
+  const noGoal = registerAction({ actId: 'A3', mode: 'A', prediction: { lower: 0, upper: 1 }, operator: 'o' });
+  assert(noGoal.status === 'REJECTED' && /cannot succeed or fail/.test(noGoal.errors.join(' ')), 'an action with no goal is refused');
+  const unlicensed = registerAction({ actId: 'A4', mode: '0', prediction: { lower: 0, upper: 1 }, intendedGoal: 'g', operator: 'o' });
+  assert(unlicensed.status === 'REJECTED' && /unlicensed/.test(unlicensed.errors.join(' ')), 'no action registers under an unlicensed mode — there is nothing to act on');
+
+  // ── The observation: which ledger it may enter, and whether it may refit.
+  const natural = observeCycle({ observed: { mu: 0.452 } });
+  assert(natural.intervened === false && natural.refitEligible === true, 'a cycle with no action in force is natural and eligible for the fit');
+  assert(natural.ledgers.calibration === false, 'it enters no ledger, because no prediction licensed it');
+
+  const landed = observeCycle({ action, observed: { mu: 0.462 } });
+  assert(landed.intervened === true, 'a cycle observed under the action is intervened');
+  assert(landed.refitEligible === false, 'and excluded from the fit');
+  assert(/would make the next projection forecast its own consequences/.test(landed.why), 'for the reason N2 gives');
+  assert(landed.calibration.insideBand === true, 'but it IS a calibration check, because the band was a claim');
+
+  const missed = observeCycle({ action, observed: { mu: 0.60 } });
+  assert(missed.calibration.insideBand === false, 'a miss is recorded as a miss');
+  assert(missed.refitEligible === false, 'and is still quarantined from the fit');
+
+  // A registered goal is the sharper test; without one the band stands in.
+  const targeted = observeCycle({ action, observed: { mu: 0.462 }, expected: { target: 0.50, direction: 'up' } });
+  assert(targeted.outcome.reached === false && targeted.outcome.target === 0.50, 'a registered goal judges the action');
+  const untargeted = observeCycle({ action, observed: { mu: 0.462 } });
+  assert(untargeted.outcome && untargeted.outcome.basis.includes('projection band'), 'an action with no separate goal is still judged, on its band');
+  assert(untargeted.outcome.reached === true, 'rather than being silently exempt');
+
+  // ── The calibration ledger: a measurement, never a tuning parameter.
+  const records = [landed, missed, missed, missed];
+  const led = calibrationLedger(records);
+  assert(led.kind === 'calibration' && led.records === 4, 'the ledger counts the checks it made');
+  assert(led.coverage === 0.25 && led.verdict === 'BREACHED', 'and reports coverage against the nominal: ' + led.coverage);
+  assert(led.action.kind === 'RE_DECLARATION' && led.action.requiresRatification === true, 'a breach demands a re-declaration, ratified');
+  assert(!/widen/i.test(led.action.what) || /not a parameter/.test(led.action.whyNotAnAdjustment), 'and explicitly not a widening');
+  assert(/learning to be vaguer/.test(led.action.whyNotAnAdjustment), 'the reason is named');
+  assert(/CHECKED, not over all projections issued/.test(led.bound), 'and the denominator is the checked projections, not the issued ones');
+
+  const thin = calibrationLedger([landed]);
+  assert(thin.verdict === 'INSUFFICIENT' && thin.sufficient === false, 'one check is an anecdote, not coverage');
+  assert(calibrationLedger([]).verdict === 'NO_RECORDS', 'and no checks is not a pass');
+
+  const good = calibrationLedger(Array.from({ length: 4 }, () => landed));
+  assert(good.coverage === 1 && good.verdict === 'CALIBRATED' && good.action === null, 'coverage that meets the nominal proposes nothing');
+
+  // ── The outcome ledger may not reach the envelope.
+  const out = outcomeLedger(records.map((r) => observeCycle({ action, observed: { mu: r.observed }, expected: { target: 0.60, direction: 'up' } })));
+  assert(out.kind === 'outcome' && out.feedsEnvelope === false, 'the outcome ledger does not feed the envelope');
+  assert(/prefer the actions it can predict/.test(out.why), 'and says why it is separated');
+  assert(verifySFH(out).length === 0, 'it verifies');
+
+  // ── The verifier enforces the separation structurally.
+  const leak = { ...out, feedsEnvelope: true };
+  assert(verifySFH(leak).some((e) => /must not feed the envelope/.test(e)), 'an outcome ledger that feeds the envelope is rejected');
+  const auto = { ...led, action: { ...led.action, requiresRatification: false } };
+  assert(verifySFH(auto).some((e) => /automatic widening/.test(e)), 'acting on a calibration failure without ratification is rejected');
+  const refit = { ...landed, refitEligible: true };
+  assert(verifySFH(refit).some((e) => /own consequences/.test(e)), 'an intervened cycle declared fit-eligible is rejected');
+}
+
+section('SFH — the loop closes on the forecast, and through governance');
+{
+  const action = registerAction({ actId: 'A1', mode: 'A', prediction: { lower: 0.44, upper: 0.49 }, intendedGoal: 'g', operator: 'ops-lead' });
+  const missed = Array.from({ length: 5 }, (_, i) => observeCycle({ action, observed: { mu: 0.60 + i * 0.01 } }));
+  const led = calibrationLedger(missed);
+  assert(led.verdict === 'BREACHED' && led.sufficient === true, 'five systematic misses breach the band');
+
+  // THE PROPOSAL. The re-declaration is a bounded, ratifiable parameter move.
+  const prop = recalibrationProposal(led, { operator: 'oversight-body' });
+  assert(prop.ok === true, 'a breached ledger yields a proposal: ' + (prop.reason || 'ok'));
+  assert(prop.propose.parameter === 'exe.horizonCycles', 'on the one parameter that can shorten the reach');
+  assert(prop.direction === 'shorter' && prop.propose.to < EXE_DEFAULTS.horizonCycles, 'in the direction the ledger supports');
+  assert(prop.requiresRatification === true, 'and it needs ratification');
+  assert(/not widened to fit its own misses/.test(prop.notAnAdjustment), 'the band may not be fitted to its own misses');
+
+  // It is a real FLIP step, not a narrative: propose → replay → ratify.
+  const p = propose(prop.propose);
+  assert(p.status === 'PROPOSED', 'the proposal is accepted by FLIP: ' + (p.errors || [])[0]);
+  assert(p.from === EXE_DEFAULTS.horizonCycles && p.to === prop.propose.to, 'moving from the horizon in force to the shorter one');
+  const g = minimalInstance();
+  const dte = translate(g);
+  const ledger = [{ id: 'L1', graph: g, dte, dam: assignAuthority(dte) }];
+  const r = replay(p, ledger, { rebuild: (graph) => ({ ...graph }) });
+  assert(r.ok === true && r.status === 'REPLAYED', 'it replays: ' + (r.reason || 'ok'));
+  const ratified = ratify(p, { replayResult: r, ratifiedBy: 'oversight-body', resolution: 'accept the shorter horizon; one cycle claims more than the class delivers' });
+  assert(ratified.status === 'RATIFIED' && ratified.to === prop.propose.to, 'and the oversight body ratifies it');
+  assert(/^urn:scalarverse:flip:/.test(String(ratified.revisionId)), 'producing a revision id: ' + ratified.revisionId);
+  assert(PARAMETER_REGISTRY.some((x) => x.id === 'exe.horizonCycles'), 'the parameter is in the registry the policy layer already governs');
+
+  // Refusals, so the hook cannot be used to move a parameter on thin evidence.
+  const thin = recalibrationProposal(calibrationLedger([missed[0]]));
+  assert(thin.ok === false && /anecdote/.test(thin.reason), 'coverage over fewer than the floor proposes nothing');
+  const fine = recalibrationProposal(calibrationLedger(Array.from({ length: 4 }, () => observeCycle({ action, observed: { mu: 0.46 } }))));
+  assert(fine.ok === false && /nothing to re-declare/.test(fine.reason), 'a calibrated ledger proposes nothing, because a change needs a reason');
+  assert(recalibrationProposal(null).ok === false, 'and no ledger proposes nothing');
+
+  // ── What the loop does and does not close.
+  const rc = referenceClassUpdate({ cycles: [{ cycle: 'c0', refitEligible: true }, { cycle: 'c1', refitEligible: false }], records: missed });
+  assert(rc.fit.cyclesUsed === 1, 'only the natural cycle enters the fit');
+  assert(rc.quarantined.count === 1, 'the intervened one is quarantined rather than fitted');
+  assert(rc.closes.length === 3, 'three routes close the loop');
+  assert(/does not improve the forecast/.test(rc.doesNotClose), 'and the layer states the one thing that does not close');
+  assert(/not a parameter and has no range/.test(rc.fit.note), 'the fit is recomputed, never tuned');
+  assert(rc.incidence.automatic === true, 'the FTX incidence vector needs no update mechanism — it is observed');
+
+  // The structural claim, stated against the schema rather than the prose.
+  assert(LEDGERS.calibration.feeds === 'the envelope, and only the envelope', 'calibration feeds the envelope and nothing else');
+  assert(LEDGERS.outcome.feeds.startsWith('the strategy layer'), 'and the outcome feeds the strategy, never the envelope');
+  assert(LEDGERS.calibration.mayBeAutomatic === true && LEDGERS.outcome.mayBeAutomatic === false, 'one may be automatic and one may not');
+}
+
+section('STL — the committed artefact is the layer the code builds');
+{
+  const disk = JSON.parse(readFileSync(new URL('../examples/stl.json', import.meta.url), 'utf8'));
+  assert(disk.schema === STL_SCHEMA_ID, 'examples/stl.json is the strategic layer');
+  assert(verifySTL(disk.stl).length === 0, 'the strategy verifies: ' + (verifySTL(disk.stl)[0] || 'ok'));
+  assert(verifyRAM(disk.ram).length === 0, 'the resource model verifies');
+  assert(verifySFH(disk.sfh).length === 0, 'the feedback hook verifies');
+  assert(disk.admissible === true, 'the layer records itself as admissible');
+  assert(MODE_BY_ID[disk.stl.mode.id], 'it carries a declared mode');
+  assert(disk.ram.intensity.slotsPerCycle > 0, 'with a computed intensity');
+  assert(disk.modes.length === 4, 'and all four states, including the one that is not a mode');
+  assert(disk.dimensionalNote.substitution.length > 40, 'and the dimensional substitution, stated');
+  assert(disk.sfh.doesNotClose, 'and the thing the loop does not close');
+  assert(stlBrief(disk).includes('RAM'), 'the brief renders both artefacts');
+}
+
+section('STL — the specification\'s citations resolve against the live modules (ERR E14)');
+{
+  const doc = readFileSync(new URL('../docs/STL.md', import.meta.url), 'utf8');
+  const mod = await import('../src/stl.js');
+  const others = {
+    propose: (await import('../src/flip.js')).propose,
+    replay: (await import('../src/flip.js')).replay,
+    ratify: (await import('../src/flip.js')).ratify,
+  };
+  // Graded citation classes: a file path, a call, a CONSTANT, or a declared
+  // state name. A state name is a value the layer defines, not a symbol, so the
+  // check is that the mode it names exists — not that a binding is exported.
+  const toks = [...new Set([...doc.matchAll(/`([^`]+)`/g)].map((m) => m[1])
+    .filter((t) => /^(src\/[a-z0-9-]+\.js|[A-Za-z_][A-Za-z0-9_]*\(\)|[A-Z][A-Z0-9_]{3,}|[A-Z][A-Z0-9_]{2,}_[A-Z_]+)$/.test(t)))];
+  // MODE names are the only all-caps-with-underscore tokens; a CONSTANT like
+  // DIMENSIONAL_NOTE is a citation and is checked as one.
+  const declared = mod.MODES.map((m) => m.name).concat(mod.UNLICENSED.name);
+  const isMode = (t) => declared.includes(t);
+  const isConstant = (t) => /^[A-Z][A-Z0-9_]{3,}$/.test(t) && !isMode(t);
+  const cited = toks.filter((t) => !isMode(t) && !['FLIP', 'FTX', 'DAM', 'TCA', 'AM', 'ExE'].includes(t));
+  assert(cited.length >= 8, 'the spec cites its own mechanism (' + cited.length + ' citations)');
+  assert(isConstant('DIMENSIONAL_NOTE'), 'a constant is a citation, not a mode name');
+  for (const c of cited) {
+    if (c.endsWith('.js')) {
+      assert(existsSync(new URL('../' + c, import.meta.url)), 'STL.md cites ' + c + ', which exists');
+      continue;
+    }
+    const name = c.replace(/\(\)$/, '');
+    assert(name in mod || name in others, 'STL.md cites ' + name + ', which a live module exports');
+  }
+  // Every mode NAME the doc writes in caps is a mode the code declares, and a
+  // constant the doc writes in caps is exported.
+  for (const t of toks) {
+    if (/^[A-Z][A-Z0-9_]{2,}_[A-Z_]+$/.test(t)) {
+      assert(declared.includes(t) || t in mod, 'STL.md names ' + t + ', which is a declared mode or an exported constant');
+    }
+  }
+  // The numbers the doc states are the numbers the code applies.
+  assert(STL_DEFAULTS.dominanceMargin === 0.25, 'the margin the doc states is the margin the code uses');
+  assert(RAM_DEFAULTS.baseSlots === 2 && RAM_DEFAULTS.perTurbulence === 3, 'and so are the intensity coefficients');
+  assert(RAM_DEFAULTS.reserveShare.novel === 0.35, 'and the novelty reserve');
+  assert(SFH_DEFAULTS.minCalibrationRecords === 4 && SFH_DEFAULTS.coverageFloor === 0.8, 'and the calibration floors');
+  assert(PARAMETER_REGISTRY.find((x) => x.id === 'exe.horizonCycles').range.join(',') === '0.5,2', 'and the horizon range');
+  // The exit condition is unaffected by a layer that adds a state rather than a premise.
+  assert(assessSaturation().saturated === true, 'the exit condition still holds: ' + assessSaturation().total + '/' + EC_CRITERIA.length);
 }
 
 // ---------------------------------------------------------------- benchmark

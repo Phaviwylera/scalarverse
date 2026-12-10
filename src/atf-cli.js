@@ -61,6 +61,13 @@ import {
   EXE_SCHEMA_ID, ND_SCHEMA_ID,
 } from './exe.js';
 import {
+  buildSTL, stlBrief, triangulate, allocate, strategicMode, momentum, turbulence,
+  verifySTL, verifyRAM, verifySFH, registerAction, observeCycle, calibrationLedger,
+  outcomeLedger, referenceClassUpdate, recalibrationProposal, MODES, UNLICENSED,
+  CAPABILITIES, LEDGERS, DIMENSIONAL_NOTE, STL_DEFAULTS, RAM_DEFAULTS, SFH_DEFAULTS,
+  STL_SCHEMA_ID, RAM_SCHEMA_ID, SFH_SCHEMA_ID,
+} from './stl.js';
+import {
   propose, replay, ratify, applyRevision, verifyFLIP, flipBrief,
   NON_CALIBRABLE, RATIFYING_ROLES, FLIP_SCHEMA_ID,
 } from './flip.js';
@@ -250,6 +257,27 @@ const l5History = () => {
   }
   return out;
 };
+
+if (flag('stl') && flag('write')) {
+  const history = l5History();
+  if (history.length < 2) {
+    process.stderr.write('stl: a mode needs an envelope; pass --cycles N or --series a,b,c\n');
+    process.exit(2);
+  }
+  const current = history[history.length - 1];
+  const stateMu = arg('state-mu', null);
+  const state = stateMu === null ? null : { signal: { available: true, mu: Number(stateMu) } };
+  const l5 = buildL5(history, { current, state });
+  const dam = assignAuthority(translate(loadGraph()));
+  const s = buildSTL({ exe: l5.exe, nd: l5.nd, dam });
+  const problems = [...verifySTL(s.stl), ...verifyRAM(s.ram), ...verifySFH(s.sfh)];
+  if (problems.length) {
+    process.stderr.write(problems.join('\n') + '\n');
+    process.exit(3);
+  }
+  process.stdout.write(JSON.stringify(s, null, 2) + '\n');
+  process.exit(0);
+}
 
 if (flag('l5') && flag('write')) {
   const history = l5History();
@@ -1270,6 +1298,91 @@ if (flag('am')) {
     + REQUEST_KINDS.length + ' request kinds (observation vs rule change)');
   console.log('  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
   for (const p of problems) console.log('    ! ' + p);
+}
+
+if (flag('stl')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[STL] Strategic Triangulation · Resource Allocation · Systemic Feedback');
+  const history = l5History();
+  if (history.length < 2) {
+    console.log('  No reference class, so no envelope, so no mode. Pass --cycles N or --series a,b,c.');
+  } else {
+    const current = history[history.length - 1];
+    const stateMu = arg('state-mu', null);
+    const state = stateMu === null ? null : { signal: { available: true, mu: Number(stateMu) } };
+    const l5 = buildL5(history, { current, state });
+    const graph = loadGraph();
+    const dam = assignAuthority(translate(graph));
+
+    // --gate-demo shows the fusion the layer exists for: a licensed mode under a
+    // live authority finding, which is the case where a true projection is not
+    // actionable. It is a demonstration, not a default, because the minimal
+    // instance is permanently gated and would hide every mode behind it.
+    const stl = triangulate({ exe: l5.exe, nd: l5.nd, dam: flag('gate-demo') ? dam : null });
+    const s = buildSTL({ exe: l5.exe, nd: l5.nd, dam: flag('gate-demo') ? dam : null });
+    console.log(stlBrief(s));
+
+    console.log('\n  [STL] the decision framework');
+    for (const mo of [...MODES, UNLICENSED]) {
+      const active = mo.id === stl.mode.id ? '→' : ' ';
+      console.log(`   ${active} ${mo.id}  ${mo.name.padEnd(22)} ${mo.when}`);
+    }
+    console.log('\n  dimensional note: ' + DIMENSIONAL_NOTE.substitution);
+
+    console.log('\n  [RAM] resource demand');
+    console.log(`     intensity         ${s.ram.intensity.slotsPerCycle} slots/cycle (${s.ram.intensity.multiple}× standing)`
+      + ` = ${RAM_DEFAULTS.baseSlots} base + ${s.ram.intensity.fromMomentum} momentum + ${s.ram.intensity.fromTurbulence} turbulence + ${s.ram.intensity.fromNovelty} novelty`);
+    console.log(`     diversification   ${s.ram.diversification.required.length}/${s.ram.diversification.portfolio}: `
+      + s.ram.diversification.required.map((c) => c.id).join(', '));
+    for (const c of s.ram.diversification.required) console.log(`        ${c.id.padEnd(20)} ${c.tier}  ${c.does}`);
+    console.log(`     reserve           ${Math.round(s.ram.reserve.share * 100)}% (${s.ram.reserve.slots} slots) — ${s.ram.reserve.why}`);
+
+    console.log('\n  [SFH] the two ledgers, and the one that does not close');
+    for (const [k, l] of Object.entries(LEDGERS)) {
+      console.log(`     ${k.padEnd(12)} ${l.question}`);
+      console.log(`     ${''.padEnd(12)} feeds: ${l.feeds}${l.mayBeAutomatic ? ' (automatic)' : ' (not automatic)'}`);
+    }
+    console.log('     ' + referenceClassUpdate({}).doesNotClose);
+
+    // The loop, demonstrated end to end so a reader can see it is a mechanism
+    // and not a narrative: a registered action, five checked cycles that all
+    // missed the band, and the proposal that follows.
+    if (flag('loop-demo')) {
+      // The band is the projection's OWN band, not a number typed into a demo:
+      // an action registered under a prediction the envelope did not make would
+      // be testing the demonstration rather than the mechanism.
+      const band = l5.exe.slope.band
+        ? { lower: l5.exe.slope.band[0], upper: l5.exe.slope.band[1] }
+        : { lower: 0.44, upper: 0.49 };
+      const register = registerAction({
+        actId: 'demo-1', mode: stl.mode.id === '0' ? 'A' : stl.mode.id,
+        prediction: band, intendedGoal: 'hold the window at the standing plan',
+        operator: 'ops-lead',
+      });
+      // Five observed cycles, each half a band-width above the projection: a
+      // systematic miss, which is the case the calibration ledger exists for.
+      const halfWidth = Math.max(0.001, (band.upper - band.lower) / 2);
+      const records = [];
+      for (let i = 0; i < 5; i++) records.push(observeCycle({ action: register, observed: { mu: band.upper + halfWidth * (0.5 + i * 0.1) } }));
+      const ledger = calibrationLedger(records);
+      const out = outcomeLedger(records);
+      const rc = referenceClassUpdate({ cycles: records.map((r) => ({ cycle: 'c', refitEligible: r.refitEligible })), records });
+      const prop = recalibrationProposal(ledger, { operator: 'oversight-body' });
+      console.log('\n  [SFH] the loop, closed');
+      console.log(`     action      ${register.status} — ${register.falsifier}`);
+      console.log(`     observation ${records[0].intervened ? 'INTERVENED' : 'natural'}, refit eligible: ${records[0].refitEligible}`);
+      console.log(`     calibration ${ledger.verdict} (${ledger.coverage} coverage over ${ledger.records} checks, nominal ${ledger.nominal})`);
+      console.log(`     outcome     ${out.rate} reached, feeds envelope: ${out.feedsEnvelope}`);
+      console.log(`     quarantine  ${rc.quarantined.count} cycle(s) excluded from the fit`);
+      console.log('     proposal    ' + (prop.ok
+        ? `${prop.propose.parameter} → ${prop.propose.to} (${prop.direction}); needs ratification`
+        : prop.reason));
+    }
+
+    const problems = [...verifySTL(stl), ...verifyRAM(s.ram), ...verifySFH(s.sfh)];
+    console.log('\n  verification  ' + (problems.length ? problems.length + ' PROBLEM(S)' : 'clean'));
+    for (const p of problems) console.log('    ! ' + p);
+  }
 }
 
 if (flag('l5')) {
