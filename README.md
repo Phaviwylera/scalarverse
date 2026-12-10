@@ -191,6 +191,32 @@ its reason every time.
 node src/atf-cli.js --n 5000 --mass 100 --arbiter
 ```
 
+## Executive view — DCQ and the HPA
+
+For a non-specialist, the internal state collapses into one number: the
+**Decision Confidence Quotient** ([`docs/ODAL.md`](docs/ODAL.md)).
+
+```
+DCQ = min( (modeWeight · powerFactor · precisionFactor · integrityFactor)^(1/4), caps )
+```
+
+The geometric mean keeps "a weak factor cannot be rescued by a strong one"
+without collapsing to zero; hard caps stop a disqualifying condition (C2 brief
+0.35, null verdict 0.30, LOCKED arbiter 0.45, underpowered 0.55) from being
+diluted below the noise floor. Bands are **Well supported / Directional only /
+Fragile / Not supported** — deliberately not the internal action states.
+
+The **Heuristic Proxy Agent** reads only its own optimistic score and produces a
+Target Priority List above 0.8. Measured, that score is **0.98–0.995 on every
+run** (it is CI-dominated) while the faithful DCQ is 0.10–0.20 — so the override
+is computed, shown, and **declined** when the rigorous reading disagrees. The gap
+between the two is promoted to the headline, because it is exactly the difference
+between "I measured precisely" and "I found something".
+
+```bash
+node src/atf-cli.js --n 4000 --mass 100 --odal
+```
+
 ## The deliverable: proof structure, not dashboard
 
 **Export proof structure (Ω + SIH)** writes `Scalarverse_Proof_Structure.json`
@@ -295,6 +321,7 @@ src/atf.js              Action Trigger Function, thresholds, state machine
 src/atf-cli.js          runnable Decision Engine (Theory → Execution trace)
 src/iroi.js             Pareto selector + minimal perturbation hypotheses
 src/arbiter.js          Mode Arbiter Unit + cascading falsification
+src/odal.js             DCQ executive metric + Heuristic Proxy Agent
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
 src/audit.js            defensive weak-key audit (local-only)
@@ -318,6 +345,7 @@ docs/MSE.md             Ω, Locality Index, SIH, stress test, proof schema
 docs/ATF.md             ATF thresholds, corrections, state transition table
 docs/IROI.md            Pareto selector, power-law gate, IROI cost model
 docs/ARBITER.md         mode decision matrix, damping, cascade, risk brief
+docs/ODAL.md            DCQ aggregation, caps, HPA flowchart, target list
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
 docs/DEFENSIVE_HARDENING.md  weak-key risk classes + mitigations
@@ -358,7 +386,10 @@ every prescription, and the `iroi` worker message), the **arbiter** (damped
 switching, per-cycle alternation never committing, sustained regime changes
 committing, the oscillation lock, HWI requiring both bars, the C1 deviation test
 with its null control, and every C0→C2 cascade path including the refusal
-record), and a derivation-throughput benchmark.
+record), the **ODAL** layer (DCQ monotonicity, the single-weak-factor property,
+every cap binding, the optimistic-vs-rigorous divergence, HPA declining an
+override, and scope exclusions surviving serialization), and a
+derivation-throughput benchmark.
 
 `tests/smoke.mjs` boots the real `src/main.js` against a stub DOM/THREE and
 an in-process worker, then drives the full user flow — load, **Generate

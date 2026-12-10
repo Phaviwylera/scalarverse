@@ -23,6 +23,7 @@ import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS } from './
 import { evaluateATF, ATF_SCHEMA_ID, ATF_THRESHOLDS, assertTransition, commitSequence } from './atf.js';
 import { selectParetoCandidates, generatePerturbations } from './iroi.js';
 import { arbitrate, findHWI, cascade, deviationTest } from './arbiter.js';
+import { executiveSummary, runHPA } from './odal.js';
 
 const argv = process.argv.slice(2);
 const arg = (name, dflt) => {
@@ -181,6 +182,36 @@ if (flag('arbiter')) {
     }
     console.log(`   refused: ${cas.brief.refused.request}`);
     console.log(`   because: ${cas.brief.refused.reason}`);
+  }
+}
+
+if (flag('odal')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[ODAL] Executive view');
+  const sel = selectParetoCandidates({ omega, positions, model, count: 12 });
+  const pert = generatePerturbations({ positions, luminosity, bits, model, n, baseMass: mass, seed });
+  const sih = stressTestSIH({ positions, luminosity, bits, model, n, count: mass, seed, maxPoints: 20000 });
+  const ciLevel = ci ? ci.confidence : 0;
+  const decision = arbitrate({ measurement: { powerLaw: pert.powerLaw, ciLevel, verdict: sih.verdict } });
+  const A = Float32Array.from(sel.candidates.map((c) => c.objectives.A_infoYield));
+  const B = Float32Array.from(sel.candidates.map((c) => c.objectives.B_coverage));
+  const hwi = findHWI({ selection: sel, fieldInfoYield: A, fieldCoverage: B });
+  const cas = cascade({ mode: decision.mode, hwi, ciLevel, deviation: null });
+  const ex = executiveSummary({ omega, sih, decision, cascade: cas });
+  const hpa = runHPA({ executive: ex, hpa: ex.hpa, omega, decision });
+
+  console.log(`  ${ex.headline}`);
+  console.log(`  DCQ ${ex.dcqPercent}/100 — ${ex.label}`);
+  for (const l of ex.plainLanguage) console.log('   · ' + l);
+  if (ex.capped) for (const c of ex.caps) console.log(`   cap ${c.cap}: ${c.reason}`);
+  console.log('  WHAT THIS DOES NOT MEAN');
+  for (const l of ex.whatThisDoesNotMean) console.log('   ✕ ' + l);
+  console.log(`\n  HPA score ${hpa.steps[0].detail.replace('HPA score = ', '')} · gate 0.8 · fired=${hpa.fired} · override=${hpa.override}`);
+  if (hpa.fired && !hpa.override) console.log('   ' + hpa.declineReason);
+  if (hpa.targetList) {
+    console.log(`   Target Priority List (${hpa.targetList.ranking}):`);
+    for (const p of hpa.targetList.points) console.log(`     #${p.rank} idx ${p.index} LI ${p.locality.toFixed(3)}`);
+    console.log('   ' + hpa.targetList.caveat);
   }
 }
 

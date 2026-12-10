@@ -487,6 +487,12 @@ const ui = initUI({
   onExportAll: exportAll,
   onExportReadiness: exportReadiness,
   onExportState: exportProofStructure,
+  onOdal: async () => {
+    if (!scalarWords) { ui.toast('Generate a manifold first'); return null; }
+    const res = await callWorker({ type: 'odal', baseMass: 100, count: 12 });
+    ui.toast('Executive view · DCQ ' + res.executive.dcqPercent + '/100 (' + res.executive.label + ')');
+    return res;
+  },
   onArbiter: async () => {
     if (!scalarWords) { ui.toast('Generate a manifold first'); return null; }
     const res = await callWorker({ type: 'arbiter', baseMass: 100, count: 12 });

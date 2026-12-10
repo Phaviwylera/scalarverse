@@ -19,6 +19,7 @@ import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS } from './
 import { evaluateATF } from './atf.js';
 import { selectParetoCandidates, generatePerturbations, IROI_DEFAULTS } from './iroi.js';
 import { arbitrate, findHWI, cascade, deviationTest, ARBITER_DEFAULTS } from './arbiter.js';
+import { executiveSummary, runHPA, decisionConfidenceQuotient, hpaScore } from './odal.js';
 import { signEip1559, signP2pkh, base58checkDecode } from './txsign.js';
 import { isWithinKeyRange, publicKeyPoint, getPublicKey } from './secp256k1.js';
 import {
@@ -561,6 +562,71 @@ export async function handleMessage(msg, post) {
       const cascadeResult = cascade({ mode: decision.mode, hwi, ciLevel, deviation });
 
       post({ type: 'result', id, decision, hwi, deviation, cascade: cascadeResult, perturbations, selection, ciLevel });
+      return;
+    }
+
+    if (msg.type === 'odal') {
+      // Operational Dashboard Abstraction Layer: collapse the internal state
+      // into one plain-language reading, plus the (declined) optimistic override.
+      if (!state.arrays || !state.n) throw new Error('odal: no generated population — generate a manifold first');
+      const n = state.n;
+      if (!state.omega) {
+        const scalars = new Array(n);
+        for (let i = 0; i < n; i++) scalars[i] = scalarFromWords(state.words, i * state.wordCount, state.wordCount);
+        state.omega = computeOmegaState(state.arrays, scalars, state.bits, model);
+      }
+      const lum = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const sc = scalarFromWords(state.words, i * state.wordCount, state.wordCount);
+        lum[i] = pointFromScalar(sc, state.bits, model).wealth;
+      }
+      const baseMass = Math.max(1, Math.min(2000, msg.baseMass | 0 || 100));
+      const seed = msg.seed !== undefined ? msg.seed : 20261210;
+
+      const selection = selectParetoCandidates({
+        omega: state.omega, positions: state.arrays.positions, model,
+        count: Math.max(1, Math.min(64, msg.count | 0 || 12)),
+      });
+      const perturbations = generatePerturbations({
+        positions: state.arrays.positions, luminosity: lum, bits: state.bits, model, n, baseMass, seed,
+      });
+      const sih = stressTestSIH({
+        positions: state.arrays.positions, luminosity: lum, bits: state.bits, model, n,
+        count: baseMass, seed,
+      });
+
+      const fieldInfoYield = Float32Array.from(selection.candidates.map((c) => c.objectives.A_infoYield));
+      const fieldCoverage = Float32Array.from(selection.candidates.map((c) => c.objectives.B_coverage));
+      const ciLevel = state.omega.scalar.confidenceInterval
+        ? state.omega.scalar.confidenceInterval.confidence : 0;
+
+      const decision = arbitrate({
+        measurement: { powerLaw: perturbations.powerLaw, ciLevel, verdict: sih.verdict },
+        history: state.arbiterHistory || [],
+      });
+      state.arbiterHistory = decision.history;
+
+      const hwi = findHWI({ selection, fieldInfoYield, fieldCoverage });
+      let deviation = null;
+      if (decision.mode === 'IROI' && hwi.count === 0 && ciLevel >= ARBITER_DEFAULTS.briefCICeiling) {
+        deviation = deviationTest({ positions: state.arrays.positions, luminosity: lum, model, seed });
+      }
+      const cascadeResult = cascade({ mode: decision.mode, hwi, ciLevel, deviation });
+
+      const executive = executiveSummary({ omega: state.omega, sih, decision, cascade: cascadeResult });
+      const hpa = runHPA({
+        executive, hpa: executive.hpa, omega: state.omega, decision,
+      });
+
+      post({
+        type: 'result', id,
+        executive, hpa,
+        decision: {
+          mode: decision.mode, proposed: decision.proposed, turnover: decision.turnover,
+          oscillating: decision.oscillating, log: decision.log,
+        },
+        cascade: { level: cascadeResult.level, escalated: cascadeResult.escalated },
+      });
       return;
     }
 
