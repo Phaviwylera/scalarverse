@@ -118,6 +118,22 @@ export function initUI(handlers) {
     if (row) handlers.onShowProbe(row.dataset.scalar);
   });
 
+  // --- SVD: informational-pressure diagnostic (simulation-internal) -----
+  $('svdBtn').onclick = async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = '⟳ Correlating…';
+    try {
+      const res = await handlers.onLocateSVD();
+      if (res) api.showSVDResult(res);
+    } catch (err) {
+      console.error(err);
+      $('svdResult').innerHTML = '<span style="color:#ff6b5e">SVD failed: ' + String(err && err.message || err).replace(/</g, '&lt;') + '</span>';
+    }
+    btn.disabled = false;
+    btn.textContent = 'Locate structural-friction star · SVD';
+  };
+
   // --- data export -----------------------------------------------------
   $('exportAll').onclick = async (e) => {
     const scope = $('exportScope').value;
@@ -753,6 +769,19 @@ export function initUI(handlers) {
     setLookupProgress(done, total) {
       const pct = Math.round((done / Math.max(1, total)) * 100);
       $('lookupBtn').textContent = '⟳ Scanning… ' + pct + '%';
+    },
+    showSVDResult(res) {
+      $('svdResult').innerHTML =
+        '<div class="value" style="color:#7ee7ff">★ star #' + formatGrouped(BigInt(res.index + 1)) + '</div>' +
+        '<div class="coord">r = ' + res.correlation.toFixed(3)
+          + ' (field stress × entropy deviation · 27-cell neighbourhood)'
+          + ' · |∇ℳ| ' + Number(res.stress).toExponential(2)
+          + ' · ΔH ' + (res.entropyDeviation >= 0 ? '+' : '') + Number(res.entropyDeviation).toFixed(3) + '</div>' +
+        '<div class="coord">runner-up correlations: '
+          + (res.top || []).slice(1, 4).map((t) => '#' + formatGrouped(BigInt(t.index + 1)) + ' (' + t.correlation.toFixed(2) + ')').join(', ')
+          + '</div>' +
+        '<div class="coord">camera moved, inspector updated, marker placed</div>' +
+        '<div class="coord" style="color:#ffb86b">synthetic diagnostic of this simulation’s own field — it ranks this sample’s equally-random scalars and says nothing about any real key, address, or system</div>';
     },
     setIndexStatus(stats) {
       const el = $('indexStatus');
