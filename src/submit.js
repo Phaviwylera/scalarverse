@@ -29,6 +29,29 @@
  * staged HFPS manifest rows (docs/HFPS.md) — the manifest's simulation
  * notice applies to them and travels with the data, not with this code.
  *
+ * ProcessTargetSet(manifestArray, processingStrategy, options) is the
+ * higher-order orchestrator over SubmitTarget — how fast it runs and how
+ * robustly it fails, never what the rows mean. Three strategies:
+ *
+ *   StreamMode   — lazy async generator; yields each ScannerAgentPayload
+ *                  the moment it is built (consumable by
+ *                  stream.Readable.from), skips bad rows without halting,
+ *                  returns a summary { yielded, failed, failures }.
+ *   BatchMode    — chunked (B ∈ [10, 100], default 10) with an event-loop
+ *                  tick between chunks; returns one aggregate
+ *                  { payloads, failures, chunks, … } for bulk ingestion.
+ *   AdaptiveMode — initial pass, then an injected async aggregator
+ *                  reading (ΔAgg). When ΔAgg > τ (default 5%), an injected
+ *                  rescore re-ranks the whole array against the new
+ *                  baseline and the shifted top set is re-submitted
+ *                  (fresh payloads under `refreshed`).
+ *
+ * I/O seams are injected, never implemented here: `options.queryAggregates`
+ * and `options.rescore` are caller-supplied functions; this module opens
+ * no sockets and performs no signing. Failures are typed SubmitTargetError
+ * with stable codes: E_INPUT, E_RANGE, E_PAIR, E_STRATEGY, E_ADAPTIVE,
+ * E_AGGREGATOR, E_RESCORE.
+ *
  * @typedef {object} HFPSManifestRow
  * @property {string} scalarHex - The scalar identifier (from HFPS analysis); snake_case alias: scalar_hex.
  * @property {string} addressHex - The derived public address (EIP-55 format); snake_case alias: public_address_hex.
@@ -117,4 +140,215 @@ export function SubmitTarget(manifestRow) {
     target: public_address_hex,
     confidence: snr_max,
   };
+}
+
+// --- ProcessTargetSet: the orchestrator over SubmitTarget -------------------
+
+export const PROCESS_STRATEGIES = Object.freeze(['StreamMode', 'BatchMode', 'AdaptiveMode']);
+export const PROCESS_DEFAULTS = Object.freeze({ chunkSize: 10, driftThreshold: 0.05 });
+
+/** Hand one event loop turn back between chunks so large sets never block. */
+const yieldTick = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+/** Uniform failure record: typed code + row index + phase, pushed + notified. */
+function makeRecorder(onError, failures) {
+  return (err, index, phase) => {
+    const failure = {
+      index,
+      phase,
+      code: (err && err.code) || 'E_UNKNOWN',
+      message: String((err && err.message) || err),
+    };
+    failures.push(failure);
+    if (typeof onError === 'function') onError(failure);
+  };
+}
+
+function assertChunkSize(chunkSize) {
+  if (!Number.isInteger(chunkSize) || chunkSize < 10 || chunkSize > 100) {
+    throw new SubmitTargetError('E_INPUT', 'chunkSize must be an integer in [10, 100], got ' + chunkSize);
+  }
+}
+
+/** StreamMode — lazy: nothing is derived until the consumer asks for it. */
+async function* streamMode(rows, { onError }) {
+  const t0 = Date.now();
+  const failures = [];
+  const note = makeRecorder(onError, failures);
+  let yielded = 0;
+  for (let i = 0; i < rows.length; i++) {
+    try {
+      yield SubmitTarget(rows[i]);   // one payload, the moment it exists
+      yielded++;
+    } catch (err) {
+      note(err, i, 'initial');       // a bad row skips; the stream survives
+    }
+  }
+  return { strategy: 'StreamMode', yielded, failed: failures.length, failures, elapsedMs: Date.now() - t0 };
+}
+
+/** BatchMode — chunked pass (B ∈ [10, 100]), one aggregate out. */
+async function batchPass(rows, { chunkSize, onError }, failures) {
+  const note = makeRecorder(onError, failures);
+  const payloads = [];
+  for (let i = 0; i < rows.length; i++) {
+    try {
+      payloads.push(SubmitTarget(rows[i]));
+    } catch (err) {
+      note(err, i, 'initial');
+    }
+    if ((i + 1) % chunkSize === 0 && i + 1 < rows.length) await yieldTick();
+  }
+  return payloads;
+}
+
+async function batchMode(rows, { chunkSize, onError }) {
+  const t0 = Date.now();
+  const failures = [];
+  const payloads = await batchPass(rows, { chunkSize, onError }, failures);
+  return {
+    strategy: 'BatchMode',
+    payloads,
+    failures,
+    chunkSize,
+    chunks: Math.ceil(rows.length / chunkSize),
+    total: rows.length,
+    elapsedMs: Date.now() - t0,
+  };
+}
+
+/** AdaptiveMode — initial pass, drift check, conditional re-rank + re-submit. */
+async function adaptiveMode(rows, { chunkSize, driftThreshold, topCount, queryAggregates, rescore, onError }) {
+  const t0 = Date.now();
+  const failures = [];
+  const payloads = await batchPass(rows, { chunkSize, onError }, failures);
+
+  // The live_aggregator seam: injected, awaited, validated — never fetched here.
+  let reading;
+  try {
+    reading = await queryAggregates();
+  } catch (err) {
+    throw new SubmitTargetError('E_AGGREGATOR', 'queryAggregates failed: ' + String((err && err.message) || err));
+  }
+  if (!reading || typeof reading.deltaAgg !== 'number' || !Number.isFinite(reading.deltaAgg) || reading.deltaAgg < 0) {
+    throw new SubmitTargetError('E_AGGREGATOR', 'reading must carry a finite deltaAgg >= 0');
+  }
+
+  const drift = {
+    deltaAgg: reading.deltaAgg,
+    threshold: driftThreshold,
+    exceeded: reading.deltaAgg > driftThreshold,
+    orderChanged: false,
+    resubmitted: false,
+  };
+  let refreshed;
+  if (drift.exceeded) {
+    // Re-rank the ENTIRE array against the new baseline: rescore is the
+    // injected baseline math (this module performs no SNR calculation).
+    const top = Math.min(topCount, rows.length);
+    const scored = rows.map((row, i) => {
+      const score = rescore(row, reading);
+      if (typeof score !== 'number' || !Number.isFinite(score)) {
+        throw new SubmitTargetError('E_RESCORE', 'rescore must return a finite number (row ' + i + ' → ' + score + ')');
+      }
+      return { i, score };
+    });
+    scored.sort((a, b) => (b.score - a.score) || (a.i - b.i));   // desc, ties: original order
+
+    // Did the top set actually move? Identity = the row's scalar.
+    const idOf = (row) => String(row.scalar_hex !== undefined ? row.scalar_hex : row.scalarHex).toLowerCase();
+    const oldTop = rows.slice(0, top).map(idOf);
+    const newTop = scored.slice(0, top).map((s) => idOf(rows[s.i]));
+    drift.orderChanged = newTop.length !== oldTop.length || newTop.some((id, k) => id !== oldTop[k]);
+
+    if (drift.orderChanged) {
+      // Re-submit the shifted top set: fresh packets, fresh UUIDs.
+      refreshed = [];
+      const note = makeRecorder(onError, failures);
+      for (const s of scored.slice(0, top)) {
+        try {
+          refreshed.push(SubmitTarget(rows[s.i]));
+        } catch (err) {
+          note(err, s.i, 'refresh');
+        }
+      }
+      drift.resubmitted = refreshed.length > 0;
+    }
+  }
+
+  return {
+    strategy: 'AdaptiveMode',
+    payloads,
+    failures,
+    drift,
+    ...(refreshed ? { refreshed } : {}),
+    chunkSize,
+    chunks: Math.ceil(rows.length / chunkSize),
+    topCount: Math.min(topCount, rows.length),
+    elapsedMs: Date.now() - t0,
+  };
+}
+
+/**
+ * Process the manifest array under the named strategy.
+ *
+ * @param {HFPSManifestRow[]} manifestArray - ranked rows (input order = the
+ *   original ranking; either field spelling).
+ * @param {'StreamMode'|'BatchMode'|'AdaptiveMode'} processingStrategy
+ * @param {object} [options] - chunkSize (10..100, Batch/Adaptive),
+ *   driftThreshold (τ, default 0.05), topCount (Adaptive),
+ *   queryAggregates + rescore (required for AdaptiveMode — the injected
+ *   I/O and baseline-math seams), onError (failure callback, all modes).
+ * @returns {AsyncGenerator<ScannerAgentPayload, object>} StreamMode, or a
+ *   Promise of the mode's aggregate for BatchMode / AdaptiveMode.
+ * @throws {SubmitTargetError} synchronously on configuration errors
+ *   (E_INPUT / E_STRATEGY / E_ADAPTIVE); per-row data errors never throw —
+ *   they are recorded as failures and the pass continues.
+ */
+export function ProcessTargetSet(manifestArray, processingStrategy, options = {}) {
+  if (!Array.isArray(manifestArray)) {
+    throw new SubmitTargetError('E_INPUT', 'manifestArray must be an array');
+  }
+  if (!PROCESS_STRATEGIES.includes(processingStrategy)) {
+    throw new SubmitTargetError('E_STRATEGY', 'unknown strategy ' + processingStrategy + ' (expected ' + PROCESS_STRATEGIES.join(' | ') + ')');
+  }
+  const {
+    chunkSize = PROCESS_DEFAULTS.chunkSize,
+    driftThreshold = PROCESS_DEFAULTS.driftThreshold,
+    topCount = manifestArray.length,
+    queryAggregates,
+    rescore,
+    onError,
+  } = options;
+  if (onError !== undefined && typeof onError !== 'function') {
+    throw new SubmitTargetError('E_INPUT', 'onError must be a function');
+  }
+
+  switch (processingStrategy) {
+    case 'StreamMode':
+      return streamMode(manifestArray, { onError });
+
+    case 'BatchMode':
+      assertChunkSize(chunkSize);
+      return batchMode(manifestArray, { chunkSize, onError });
+
+    case 'AdaptiveMode': {
+      assertChunkSize(chunkSize);
+      if (typeof driftThreshold !== 'number' || !Number.isFinite(driftThreshold) || driftThreshold < 0) {
+        throw new SubmitTargetError('E_INPUT', 'driftThreshold must be a finite number >= 0');
+      }
+      if (!Number.isInteger(topCount) || topCount < 1) {
+        throw new SubmitTargetError('E_INPUT', 'topCount must be a positive integer');
+      }
+      // AdaptiveMode declares its dependencies up front: a missing seam is a
+      // configuration error now, never a surprise halfway through live data.
+      if (typeof queryAggregates !== 'function' || typeof rescore !== 'function') {
+        throw new SubmitTargetError('E_ADAPTIVE', 'AdaptiveMode requires options.queryAggregates and options.rescore functions');
+      }
+      return adaptiveMode(manifestArray, { chunkSize, driftThreshold, topCount, queryAggregates, rescore, onError });
+    }
+
+    default:
+      throw new SubmitTargetError('E_STRATEGY', 'unreachable strategy');
+  }
 }

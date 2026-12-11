@@ -17,7 +17,7 @@ import {
   weightedGeometricMean, computeVim, VIM_DEFAULTS,
 } from '../src/metrics.js';
 import { buildReadinessManifest, READINESS_SCHEMA_ID } from '../src/export.js';
-import { SubmitTarget, SubmitTargetError, SUBMIT_PACKET_FIELDS } from '../src/submit.js';
+import { SubmitTarget, SubmitTargetError, SUBMIT_PACKET_FIELDS, ProcessTargetSet, PROCESS_STRATEGIES } from '../src/submit.js';
 import { auditScalar, derivePhraseKeys, scorePhrase, PUZZLE_RANGE } from '../src/audit.js';
 import { makeScalarStream, nearestDistance, populationSpacing, generateProbes } from '../src/probes.js';
 import { hmacSha256 } from '../src/hashes.js';
@@ -180,6 +180,15 @@ const assertThrows = (fn, re, msg) => {
     return assert(re.test(String(err && err.message)), msg + ' (threw: ' + (err && err.message) + ')');
   }
   return assert(false, msg + ' — it did not throw');
+};
+// For functions whose failures happen after an await: catches both a
+// synchronous throw and a rejected promise, and always awaits the result so
+// no rejection escapes as an unhandled crash.
+const assertRejects = async (fn, re, msg) => {
+  try { await fn(); } catch (err) {
+    return assert(re.test(String(err && err.message)), msg + ' (threw: ' + (err && err.message) + ')');
+  }
+  return assert(false, msg + ' — it did not reject');
 };
 const section = (name) => console.log('\n== ' + name);
 
@@ -1119,6 +1128,125 @@ section('SubmitTarget (HFPS row → external packet, marshalling only)');
   } catch (err) {
     assert(err instanceof SubmitTargetError && err.code === 'E_PAIR', 'failures are typed SubmitTargetError with a stable code');
   }
+}
+
+// ------------------------------------- ProcessTargetSet orchestration
+section('ProcessTargetSet (stream / batch / adaptive orchestration)');
+{
+  const man = JSON.parse(readFileSync(new URL('../examples/hfps-target-manifest.json', import.meta.url), 'utf8'));
+  const rows10 = man.targets;   // ranked desc by snr_max, as packaged
+  const mkRow = (i, snr) => {
+    const w = deriveWallet(BigInt(i + 1));
+    return { scalar_hex: w.scalar_hex, public_address_hex: w.public_ethereum_address, private_key_hex: w.private_key_hex, snr_max: snr };
+  };
+  const rows25 = Array.from({ length: 25 }, (_, i) => mkRow(100 + i, 1000 - i));
+  const mixed = [
+    mkRow(1, 9),
+    { ...mkRow(2, 8), public_address_hex: '0x000000000000000000000000000000000000dEaD' },
+    mkRow(3, 7),
+  ];
+
+  // --- strategy surface + configuration failures (synchronous, fail-fast) -
+  assert(PROCESS_STRATEGIES.join(',') === 'StreamMode,BatchMode,AdaptiveMode', 'the three mandated strategies');
+  assertThrows(() => ProcessTargetSet('nope', 'BatchMode'), /E_INPUT/, 'non-array input refused');
+  assertThrows(() => ProcessTargetSet(rows10, 'SweepMode'), /E_STRATEGY/, 'unknown strategy refused');
+  assertThrows(() => ProcessTargetSet(rows10, 'BatchMode', { chunkSize: 9 }), /E_INPUT/, 'chunk B < 10 refused');
+  assertThrows(() => ProcessTargetSet(rows10, 'BatchMode', { chunkSize: 101 }), /E_INPUT/, 'chunk B > 100 refused');
+  assertThrows(() => ProcessTargetSet(rows10, 'AdaptiveMode'), /E_ADAPTIVE/, 'AdaptiveMode without its seams refused up front, not mid-flight');
+  assertThrows(
+    () => ProcessTargetSet(rows10, 'AdaptiveMode', { queryAggregates: async () => ({ deltaAgg: 0 }), rescore: 42 }),
+    /E_ADAPTIVE/,
+    'AdaptiveMode requires both seams to be functions',
+  );
+
+  // --- StreamMode: lazy, in order, failure-tolerant -----------------------
+  const gen = ProcessTargetSet(rows10, 'StreamMode');
+  const first = await gen.next();
+  assert(first.done === false && first.value.key === rows10[0].private_key_hex, 'stream yields on demand — nothing derived before the consumer asks');
+  const streamed = [first.value];
+  let step = await gen.next();
+  while (!step.done) { streamed.push(step.value); step = await gen.next(); }
+  const summary = step.value;
+  assert(streamed.length === 10 && summary.yielded === 10 && summary.failed === 0, 'stream yields every payload and returns a clean summary');
+  assert(streamed.every((p) => Object.keys(p).join(',') === 'id,key,target,confidence'), 'streamed items are canonical packets');
+
+  const seen = [];
+  const gen2 = ProcessTargetSet(mixed, 'StreamMode', { onError: (f) => seen.push(f) });
+  const out2 = [];
+  let s2 = await gen2.next();
+  while (!s2.done) { out2.push(s2.value); s2 = await gen2.next(); }
+  assert(out2.length === 2 && s2.value.failed === 1, 'a bad row does not kill the stream — good rows still flow');
+  assert(s2.value.failures[0].index === 1 && s2.value.failures[0].code === 'E_PAIR', 'the failure is recorded with its row index and typed code');
+  assert(seen.length === 1 && seen[0].phase === 'initial', 'onError observes each failure as it happens');
+
+  // --- BatchMode: chunks in [10, 100], one aggregate out ------------------
+  const b10 = await ProcessTargetSet(rows25, 'BatchMode');
+  assert(b10.payloads.length === 25 && b10.chunks === 3 && b10.chunkSize === 10, 'default B=10 over 25 rows → 3 chunks, all payloads collected');
+  assert(b10.payloads[0].confidence === rows25[0].snr_max && b10.payloads[24].key === rows25[24].private_key_hex, 'aggregate preserves input order end to end');
+  assert(Number.isFinite(b10.elapsedMs) && b10.elapsedMs >= 0, 'the pass reports its elapsed time');
+  const b100 = await ProcessTargetSet(rows25, 'BatchMode', { chunkSize: 100 });
+  assert(b100.chunks === 1 && b100.payloads.length === 25, 'B=100 → single chunk');
+  const bBad = await ProcessTargetSet(mixed, 'BatchMode');
+  assert(bBad.payloads.length === 2 && bBad.failures.length === 1 && bBad.failures[0].index === 1, 'batch keeps the successes and records the failure');
+  assert(JSON.parse(JSON.stringify(bBad)).payloads.length === 2, 'the aggregate survives JSON round-trip (array-buffer ready)');
+  const bEmpty = await ProcessTargetSet([], 'BatchMode');
+  assert(bEmpty.payloads.length === 0 && bEmpty.chunks === 0, 'an empty set is a clean empty aggregate, not an error');
+
+  // --- AdaptiveMode: drift gate → re-rank → conditional re-submit ---------
+  const quiet = await ProcessTargetSet(rows10, 'AdaptiveMode', {
+    queryAggregates: async () => ({ deltaAgg: 0.01 }),   // below τ = 5%
+    rescore: (r) => -r.snr_max,                            // would reverse, but never consulted
+  });
+  assert(quiet.drift.exceeded === false && quiet.drift.deltaAgg === 0.01, 'drift below τ opens no re-rank');
+  assert(!('refreshed' in quiet) && quiet.payloads.length === 10, 'no shift → no re-submit; initial aggregate stands');
+
+  const shifted = await ProcessTargetSet(rows10, 'AdaptiveMode', {
+    queryAggregates: async () => ({ deltaAgg: 0.2 }),      // 20% > τ
+    rescore: (r) => -r.snr_max,                            // new baseline inverts the ranking
+  });
+  assert(shifted.drift.exceeded === true && shifted.drift.orderChanged === true && shifted.drift.resubmitted === true, 'drift over τ re-ranks and detects the shifted top set');
+  assert(shifted.refreshed.length === 10, 'the shifted top set is re-submitted in full');
+  assert(shifted.refreshed[0].key === rows10[9].private_key_hex, 're-submitted order follows the NEW ranking (old last → first)');
+  assert(shifted.refreshed[0].id !== shifted.payloads[9].id, 're-submission carries fresh UUIDs, not stale ids');
+  assert(shifted.refreshed.every((p) => Object.keys(p).join(',') === 'id,key,target,confidence'), 'refreshed payloads are the same canonical packet shape');
+
+  const sameOrder = await ProcessTargetSet(rows10, 'AdaptiveMode', {
+    queryAggregates: async () => ({ deltaAgg: 0.2 }),
+    rescore: (r) => r.snr_max,                             // baseline moved, ranking did not
+  });
+  assert(sameOrder.drift.exceeded === true && sameOrder.drift.orderChanged === false && !('refreshed' in sameOrder),
+    'drift over τ with an unchanged top set re-ranks but does not re-submit');
+
+  const top5 = await ProcessTargetSet(rows25, 'AdaptiveMode', {
+    chunkSize: 50,
+    driftThreshold: 0.01,
+    topCount: 5,
+    queryAggregates: async () => ({ deltaAgg: 0.02 }),
+    rescore: (r) => -r.snr_max,
+  });
+  assert(top5.refreshed.length === 5 && top5.topCount === 5, 'topCount bounds the re-submitted set');
+  assert(top5.payloads.length === 25 && top5.chunks === 1 && top5.chunkSize === 50, 'adaptive still runs the chunked initial pass (B=50 → 1 chunk over 25 rows)');
+
+  assertThrows(
+    () => ProcessTargetSet(rows10, 'AdaptiveMode', { chunkSize: 5, queryAggregates: async () => ({ deltaAgg: 0 }), rescore: (r) => r.snr_max }),
+    /E_INPUT/,
+    'AdaptiveMode honours the same B ∈ [10, 100] bound',
+  );
+  await assertRejects(
+    () => ProcessTargetSet(rows10, 'AdaptiveMode', { queryAggregates: async () => ({}), rescore: (r) => r.snr_max }),
+    /E_AGGREGATOR/,
+    'an aggregator reading without deltaAgg is refused',
+  );
+  await assertRejects(
+    () => ProcessTargetSet(rows10, 'AdaptiveMode', { queryAggregates: async () => { throw new Error('upstream down'); }, rescore: (r) => r.snr_max }),
+    /E_AGGREGATOR.*upstream down/,
+    'an aggregator that throws fails typed, with the cause attached',
+  );
+  await assertRejects(
+    () => ProcessTargetSet(rows10, 'AdaptiveMode', { queryAggregates: async () => ({ deltaAgg: 0.9 }), rescore: () => NaN }),
+    /E_RESCORE/,
+    'a rescore that returns a non-finite score is refused, never sorted on',
+  );
 }
 
 // ------------------------------------- gap-filling probes + audit patterns
