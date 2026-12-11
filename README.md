@@ -1516,6 +1516,7 @@ docs/STL.md             three modes, the resource model, and the feedback hook
 docs/UVG.md             the one sentence, the refusal it is built on, and the safe failure
 docs/PCI.md            Possession Confidence Index: the refused inference, the measured bridge
 docs/PCI_THESIS.md     the final narrative: what we know, and what we are claiming
+docs/PCI_MANIFESTO.md  the final product: three pillars, one imperative
 docs/LOOKUP.md          the injection protocol, the output schema, the enforced fallback
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema

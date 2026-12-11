@@ -7282,6 +7282,20 @@ section('PCI — the Possession Confidence Index (bounded by what is known)');
   assert(!/replacement for .{0,20}[Bb]alance/i.test(thesis), 'the thesis does not relabel PCI as a balance replacement');
   assert(/not a balance|never a balance|is a confidence/i.test(thesis), 'it states what PCI is');
   assert(thesis.includes('1') && /0\.1|0\.95/.test(thesis), 'and both bounds');
+
+  // --- the manifesto quotes the same numbers, and invents no lineage ------
+  const manifest = readFileSync(new URL('../docs/PCI_MANIFESTO.md', import.meta.url), 'utf8');
+  assert(manifest.includes('0.9549') && manifest.includes('0.95'), 'the manifesto quotes the working ceiling');
+  assert(manifest.includes('−0.26'), 'and the measured inversion');
+  assert(manifest.includes('E15'), 'and cites the register entry that records it');
+  assert(manifest.includes(String(ERR_ENTRIES.length)), 'and the live register size (fifteen)');
+  // M12: the manifesto may not relabel PCI as a wealth estimate or a
+  // confidence-to-structure ratio over a bridge we measured as inverted.
+  assert(!/PCI is a wealth estimate/i.test(manifest), 'the manifesto refuses the wealth-estimate relabel');
+  assert(!/Confidence-to-Structure Ratio/i.test(manifest), 'and refuses the inverted-bridge framing');
+  assert(/not a wealth estimate/i.test(manifest), 'and says so explicitly');
+  // the PWD origin story is not in this repository; the manifesto must not cite it
+  assert(!/\bPWD\b/.test(manifest), 'the manifesto invents no PWD lineage');
 }
 
 // ---------------------------------------------------------------- benchmark
