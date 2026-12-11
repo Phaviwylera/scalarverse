@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scalarverse — Research</title>
+<meta name="description" content="Scalarverse Research: the hardness mathematics of secp256k1, the real vulnerability classes that lose keys, and a defensive nonce-reuse self-audit for your own signatures.">
+<style>
+  :root{color-scheme:dark;--bg:#050914;--panel:rgba(9,17,34,.78);--line:rgba(122,177,255,.18);--cyan:#66e5ff;--blue:#5794ff;--muted:#8292b2;--white:#eef6ff;--warn:#ffd58a;--bad:#ff8a7a;--good:#7ee7a0}
+  *{box-sizing:border-box}html,body{margin:0;width:100%;min-height:100%;background:var(--bg);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--white)}
+  body{background:radial-gradient(ellipse at 74% 8%,rgba(100,62,160,.22),transparent 40%),radial-gradient(ellipse at 20% 60%,rgba(17,90,145,.18),transparent 46%),#050914;padding-bottom:80px}
+  a{color:var(--cyan);text-decoration:none}a:hover{text-decoration:underline}
+  .topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:16px 26px;background:linear-gradient(#050914ee,#050914bb);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+  .brand{display:flex;gap:13px;align-items:center}.mark{width:40px;height:40px;border:1px solid #55cfff66;border-radius:12px;display:grid;place-items:center;background:linear-gradient(145deg,#11304caa,#111b37aa);color:var(--cyan);font-size:20px}
+  .brand h1{font-size:16px;letter-spacing:.18em;margin:0;font-weight:720}.brand p{margin:3px 0 0;color:var(--muted);font-size:10px;letter-spacing:.11em;text-transform:uppercase}
+  .tabs{display:flex;gap:8px}.tab{border:1px solid var(--line);background:#09142aaf;color:#cfe5ff;border-radius:10px;padding:9px 15px;cursor:pointer;font-size:12px;transition:.18s}.tab:hover{border-color:#72dfff88;background:#112444;color:#fff}.tab.active{background:linear-gradient(110deg,#12538c,#234da3);border-color:#67dfff66;color:#fff}
+  .wrap{max-width:980px;margin:0 auto;padding:30px 24px 0}
+  .lead{font-size:13px;line-height:1.7;color:#b9c8e2;max-width:780px}
+  .card{border:1px solid var(--line);border-radius:16px;background:var(--panel);backdrop-filter:blur(16px);padding:22px 24px;margin:22px 0;box-shadow:0 14px 44px #0006}
+  .card h2{font-size:18px;margin:0 0 4px;letter-spacing:.01em}
+  .eyebrow{font-size:10px;text-transform:uppercase;letter-spacing:.18em;color:#7fa4cb;margin-bottom:10px}
+  .card p{font-size:12.5px;line-height:1.7;color:#aebdd8}
+  table{width:100%;border-collapse:collapse;margin-top:12px;font-size:12px}
+  th,td{text-align:left;padding:9px 11px;border-bottom:1px solid #152b47;vertical-align:top}
+  th{color:#8fb0d6;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+  td{color:#c6d5ee}td.num{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:#e7f4ff;white-space:nowrap}
+  .tagwall{color:var(--bad);font-weight:600}.tagok{color:var(--good);font-weight:600}
+  .formula{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;line-height:1.8;color:#9fc4e6;background:#071122;border:1px solid #152b47;border-radius:9px;padding:11px 13px;margin-top:12px;overflow-x:auto}
+  .note{font-size:11.5px;line-height:1.7;color:#8fa4c2;border-left:2px solid #2a4a6e;padding:4px 0 4px 13px;margin-top:12px}
+  .vuln{border:1px solid #1a3251;border-radius:12px;padding:14px 16px;margin-top:14px;background:#0a1526}
+  .vuln h3{margin:0 0 3px;font-size:14px;color:#dff2ff}.vuln .year{font-size:11px;color:#7fa4cb;letter-spacing:.05em}
+  .vuln dl{display:grid;grid-template-columns:130px 1fr;gap:5px 14px;margin:10px 0 0;font-size:11.5px}
+  .vuln dt{color:#8fb0d6}.vuln dd{margin:0;color:#c6d5ee;line-height:1.6}
+  .input,.select,textarea.input{width:100%;border:1px solid #28405e;background:#081326;color:#eaf6ff;border-radius:9px;padding:11px;font:12px ui-monospace,SFMono-Regular,Consolas,monospace;outline:none}
+  .input:focus,textarea.input:focus{border-color:#61dfff}
+  .btn{border:1px solid var(--line);background:#09142aaf;color:#cfe5ff;border-radius:10px;padding:11px 15px;cursor:pointer;font-size:12px;transition:.18s}.btn:hover{border-color:#72dfff88;background:#112444;color:#fff}
+  .btn.primary{background:linear-gradient(110deg,#12538c,#234da3);border-color:#67dfff66;color:#fff}
+  .controlrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+  .out{margin-top:14px;border-top:1px solid var(--line);padding-top:14px;font-size:12px;line-height:1.7;color:#c6d5ee;display:none}
+  .out.show{display:block}
+  .verdict{padding:11px 13px;border-radius:9px;font-size:12.5px;line-height:1.6;margin-top:6px}
+  .verdict.good{background:#0c2417;border:1px solid #1f5a39;color:var(--good)}
+  .verdict.bad{background:#2a1008;border:1px solid #7a3a22;color:var(--bad)}
+  .verdict.warn{background:#1b1508;border:1px solid #7a5c22;color:var(--warn)}
+  .kv{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #11233c}
+  .kv{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #11233c;font-size:12px}
+  .kv span{color:#8fa4c2}.kv strong{color:#e7f4ff;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+  .pill{display:inline-block;font-size:10px;padding:2px 8px;border-radius:99px;border:1px solid #2a4a6e;color:#9fc4e6;margin-left:6px}
+  .disc{font-size:11px;line-height:1.6;color:#7e90b2;border:1px dashed #24405f;border-radius:10px;padding:12px 14px;margin:26px 0}
+  select.select{appearance:none}
+  @media(max-width:640px){.wrap{padding:20px 14px 0}.vuln dl{grid-template-columns:1fr}.brand p{display:none}.tab{padding:8px 11px}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><div class="mark">✦</div><div><h1>SCALARVERSE</h1><p>Research</p></div></div>
+  <nav class="tabs">
+    <a class="tab" href="./index.html">◉ Observatory</a>
+    <a class="tab active" href="./research.html">▤ Research</a>
+  </nav>
+</header>
+
+<div class="wrap">
+  <p class="lead">
+    This page is the honest companion to the observatory. It answers the only
+    questions about the 2<sup>256</sup> scalar space that have real answers:
+    how hard it actually is to attack secp256k1, where real keys have actually
+    been lost, and whether <b>your own</b> signer is leaking. It performs no
+    keyspace search and targets no address — those cannot work and are not here.
+  </p>
+
+  <!-- 1. HARDNESS -->
+  <section class="card" id="hardness">
+    <div class="eyebrow">1 · The hardness mathematics</div>
+    <h2>Why the space is not searchable</h2>
+    <p>
+      Finding a private key from an address is the elliptic-curve discrete log
+      problem. Every known method lands on the same 2<sup>128</sup> wall — and
+      that wall is below a thermodynamic floor, not just a hardware limit.
+    </p>
+    <table id="attackTable">
+      <thead><tr><th>Attack</th><th>What you need</th><th>Cost</th><th>Feasible?</th></tr></thead>
+      <tbody></tbody>
+    </table>
+
+    <div class="eyebrow" style="margin-top:22px">Exhaustive enumeration — time by range</div>
+    <table id="enumTable">
+      <thead><tr><th>Range</th><th>Keys</th><th>1,000 GPUs (10¹³/s)</th><th>Planetary rig (10¹⁸/s)</th></tr></thead>
+      <tbody></tbody>
+    </table>
+
+    <div class="eyebrow" style="margin-top:22px">Pollard's kangaroo — when the key is known to lie in an interval</div>
+    <p style="margin-top:4px">
+      This is the one tractable case, and it is why the Bitcoin "puzzle"
+      transactions get solved: the puzzle <i>declares</i> the interval. Remove
+      the interval and the cost returns to the wall.
+    </p>
+    <table id="kangTable">
+      <thead><tr><th>Key known within</th><th>Kangaroo cost (≈2√L)</th><th>Scale</th></tr></thead>
+      <tbody></tbody>
+    </table>
+
+    <div class="eyebrow" style="margin-top:22px">Information value of deleting a range</div>
+    <p style="margin-top:4px">
+      Finding a key needs 256 bits of information. Excluding the low ranges —
+      even far past what anyone has swept — supplies essentially none of it,
+      because a uniform space has no exploitable complement.
+    </p>
+    <table id="infoTable">
+      <thead><tr><th>Exclusion</th><th>Information gained</th><th>Fraction of the 256 bits needed</th></tr></thead>
+      <tbody></tbody>
+    </table>
+
+    <div class="formula" id="landauer"></div>
+  </section>
+
+  <!-- 2. VULNERABILITY CLASSES -->
+  <section class="card" id="vulns">
+    <div class="eyebrow">2 · Where keys are actually lost</div>
+    <h2>Vulnerability classes</h2>
+    <p>
+      Not one key compromise in the record came from attacking the curve.
+      Every one came from the generation or signing path. The curve is sound;
+      implementations are where the keyspace quietly collapses.
+    </p>
+    <div id="vulnList"></div>
+  </section>
+
+  <!-- 3. NONCE SELF-AUDIT -->
+  <section class="card" id="audit">
+    <div class="eyebrow">3 · Nonce self-audit <span class="pill">your own signatures</span></div>
+    <h2>Is your signer leaking?</h2>
+    <p>
+      Paste <b>your own</b> ECDSA signatures — one per line as
+      <code>r, s, z</code> (hex or decimal; <code>z</code> is the message hash
+      mod n). The tool checks whether any two share a nonce (the same
+      <code>r</code>), which makes the signing key recoverable by algebra. It
+      runs entirely in your browser and <b>does not print the recovered key</b>
+      — only whether recovery is possible, so you know to rotate and fix the
+      signer. Optionally paste your own key (hex scalar) to confirm the match.
+    </p>
+    <textarea id="sigInput" class="input" rows="5" placeholder="# r, s, z   (one signature per line)
+0x…r1, 0x…s1, 0x…z1
+0x…r2, 0x…s2, 0x…z2"></textarea>
+    <div class="controlrow">
+      <input id="pubInput" class="input" style="flex:1;min-width:200px" placeholder="(optional) your own key as hex scalar, to verify the match">
+      <button id="auditBtn" class="btn primary">Audit signatures</button>
+    </div>
+    <div class="out" id="auditOut"></div>
+    <div class="note">
+      Reading signatures off a public chain for an address is legitimate for an
+      address <b>you control</b>. This tool stays deliberately offline: it audits
+      what you paste. The fix for any finding is RFC 6979 (deterministic nonces)
+      or BIP-340 synthetic nonces — never a device RNG in the signing path.
+    </div>
+  </section>
+
+  <!-- 4. SAME-NONCE DEMO -->
+  <section class="card" id="demo">
+    <div class="eyebrow">4 · Same-nonce demonstration <span class="pill">throwaway keys</span></div>
+    <h2>Why reuse is fatal, start to finish</h2>
+    <p>
+      This runs the textbook attack on a key generated in this page and
+      discarded immediately. It signs two different messages with the
+      <i>same</i> nonce, shows the two signatures share an <code>r</code>, then
+      recovers the key by algebra and checks it against the original. Nothing
+      is stored or transmitted; the key never existed outside this function.
+    </p>
+    <div class="controlrow"><button id="demoBtn" class="btn primary">Run the demonstration</button></div>
+    <div class="out" id="demoOut"></div>
+  </section>
+
+  <!-- 5. DESIGN NOTES -->
+  <section class="card" id="design">
+    <div class="eyebrow">5 · If you are designing your own system</div>
+    <h2>What the record says to build</h2>
+    <ol style="font-size:12.5px;line-height:1.8;color:#c6d5ee;padding-left:20px">
+      <li><b>Key placement is not a design variable.</b> Uniform draw from a
+        CSPRNG is correct and is the only correct answer. Structure in <i>where</i>
+        keys live adds attack surface and buys nothing.</li>
+      <li><b>Entropy sourcing is the whole game.</b> Every real compromise came
+        from the RNG, never the curve. Threat-model "what happens when the RNG
+        is broken," not "what happens when someone searches."</li>
+      <li><b>Nonces must be deterministic.</b> RFC 6979 or BIP-340 synthetic
+        nonces. Never let a device RNG into the signing path — that is the live
+        Ledger lesson.</li>
+      <li><b>Decide the xpub trade-off explicitly.</b> Under BIP32
+        non-hardened derivation, one leaked child key plus the xpub unrolls the
+        whole wallet by subtraction. Use hardened derivation, or document the
+        exposure.</li>
+    </ol>
+  </section>
+
+  <div class="disc">
+    Scalarverse Research is defensive and educational. It performs no keyspace
+    search, scans no chain, and derives key material only for signatures you
+    already hold or for throwaway keys generated in-page for the demonstration.
+    Nothing here recovers a key from an address — that is the discrete-log
+    problem, and it is not solvable.
+  </div>
+</div>
+
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<script type="module" src="./src/research-ui.js"></script>
+</body>
+</html>
