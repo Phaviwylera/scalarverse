@@ -10,7 +10,7 @@ being audited), [`ERR.md`](ERR.md) (the ledger), [`DCL.md`](DCL.md) (the gate).
 ## 1. The question this answers
 
 An investor, an auditor or a regulator will not read `keccak256`, a Bayesian
-credible interval, or fourteen register entries. They should not have to. But
+credible interval, or fifteen register entries. They should not have to. But
 they must be able to answer **one** question with evidence rather than trust:
 
 > *Is this thing still the thing you told me it was?*

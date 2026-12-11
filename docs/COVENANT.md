@@ -283,7 +283,7 @@ must remain true for it to remain honest.
 > **[2 · Why it is better]** It beats a confidence score by refusing to let any
 > strong factor rescue a weak one — every composite is a geometric mean beneath
 > explicit caps, so the number can fall and cannot be talked up, and each of
-> fourteen failure modes ships with the control that bounds it and the residual
+> fifteen failure modes ships with the control that bounds it and the residual
 > the control leaves.
 >
 > **[3 · What the operator gains]** The operator gains a triage order and a

@@ -41,7 +41,7 @@ Three design rules, enforced by `validateEntry()`:
 |---|---|---|
 | `hard-gate` | refuses to produce output | 6 |
 | `cap` | bounds a number | 2 |
-| `disclosure` | labels output but does not stop it | 3 |
+| `disclosure` | labels output but does not stop it | 4 |
 | `structural` | the design removes the failure | 3 |
 
 **Disclosure-only controls are the ones to watch.** They are live limitations
@@ -205,14 +205,40 @@ Ranked by severity, then id.
 - **Impact** — the playbook cannot silently rot at the file level; semantics
   still need a human.
 
+### E15 · Proxy inversion (SNR ranks against modelled wealth) — **high**
+
+- **Manifestation** — the brief behind the Possession Confidence Index assumes
+  SNR_Max rises with wealth. Measured on the shipped model it **falls**:
+  ρ(SNR_Max, modelled wealth) = **−0.26** over the full sample (three seeds).
+  SNR divides by Var ℳ and ℳ is monotone in modelled wealth, so the metric
+  selects the *quietest* cells while the wealth law rewards the *densest* ones —
+  the canonical top-100 is 100% retail foam. The inversion is carried entirely
+  by `N` (ρ(N, wealth) = +0.26) while the hash-structure signal is orthogonal to
+  wealth (ρ(S, wealth) = −0.01), and every top-100 row sits on the noise floor,
+  so the ranking there is a monotone transform of `S`. A monotone increasing
+  function of SNR_Max would be a decreasing function of the only wealth axis the
+  model owns ([`PCI.md`](PCI.md) §2).
+- **Control** (`disclosure`) — PCI **measures** the bridge and lets the measured
+  sign change the formula: a positive sign admits the rank as a factor; a
+  non-positive sign holds it **inert**, so PCI varies only with the population
+  shape and the spatial mode. The inversion is named on every result (M07).
+- **Residual** — making a metric honest about an inverted proxy does not repair
+  the proxy. SNR_Max still ranks density quietness, not accumulation; any
+  revision of its noise term is a separate, measured, ratified change
+  ([`FLIP.md`](FLIP.md)).
+- **Impact** — the index reports **one** PCI value for a cohort the ranking
+  cannot discriminate (the canonical top-100 collapses to a single value)
+  instead of manufacturing a spurious spread. It reads as a weak result and is
+  a true one.
+
 ---
 
 ## 3. Summary
 
 ```
-14 known limitations: 3 critical, 5 high, 5 medium, 1 low.
+15 known limitations: 3 critical, 6 high, 5 medium, 1 low.
 6 are hard gates that refuse to produce output;
-3 are disclosures that label it without stopping it.
+4 are disclosures that label it without stopping it.
 ```
 
 Standing note: **every entry carries a residual. Where a residual is
@@ -231,4 +257,5 @@ disclosure-only, the limitation is still live and the operator is the control.**
 | limitation without a control rejected | `tests/run.mjs` |
 | summary counts controls, not just risks | `tests/run.mjs` |
 | frozen topology, DCQ ceiling, aggregate boundary all present | `tests/run.mjs` |
+| proxy inversion measured, named, and gated (E15) | `--pci`; `tests/run.mjs` |
 | full register renders from the CLI with citation check | `--err` |

@@ -156,6 +156,20 @@ export function initUI(handlers) {
     if (!lastSNR) { toast('Run SNR_Max first'); return; }
     handlers.onDownloadSNR(lastSNR);
   };
+  $('pciBtn').onclick = async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = '⟳ Measuring…';
+    try {
+      const res = await handlers.onRunPCI();
+      if (res) api.showPCIResult(res);
+    } catch (err) {
+      console.error(err);
+      $('pciResult').innerHTML = '<span style="color:#ff6b5e">PCI failed: ' + String(err && err.message || err).replace(/</g, '&lt;') + '</span>';
+    }
+    btn.disabled = false;
+    btn.textContent = 'Measure PCI · possession confidence';
+  };
   $('hfpsBtn').onclick = async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
@@ -828,6 +842,26 @@ export function initUI(handlers) {
         + (res.params && res.params.nullSize) + ') · N = Var ℳ over 27-cell neighbourhood</div>'
         + '<div class="coord">ordered strictly by SNR_Max · top-100 JSON ready via the download button</div>'
         + '<div class="coord" style="color:#ffb86b">ranks this sample’s own generated scalars by a statistic of its own field — it says nothing about any real key, address, or system</div>';
+    },
+    showPCIResult(res) {
+      const fmt = (v) => Number(v).toPrecision(4);
+      const b = res.bridge || {};
+      const s = res.summary || {};
+      const pct = (v) => (100 * Number(v)).toFixed(1) + '%';
+      $('pciResult').innerHTML =
+        '<div class="value" style="color:' + (b.sign > 0 ? '#7ee7ff' : '#ffb86b') + '">'
+        + 'bridge ρ(SNR, modelled wealth) = ' + (b.rho == null ? '—' : fmt(b.rho))
+        + ' · sign ' + (b.sign > 0 ? '+' : '') + b.sign + '</div>'
+        + '<div class="coord">' + (b.sign > 0
+          ? 'the ranking orders stars WITH modelled wealth — the rank is admitted as a factor'
+          : 'the ranking orders stars AGAINST modelled wealth — the rank is INERT, never a lift (M07)') + '</div>'
+        + '<div class="coord">PCI ' + pct(s.pciMin) + ' … ' + pct(s.pciMax)
+        + ' over ' + s.count + ' ranked stars · ' + s.distinctPciValues + ' distinct value(s)'
+        + (s.capped ? ' · ' + s.capped + ' at the PUL ceiling' : '') + '</div>'
+        + (s.top ? '<div class="coord">rank #1 → PCI ' + pct(s.top.pci) + ' (' + s.top.band + ')</div>' : '')
+        + '<div class="coord">PUL ' + (s.pulStatus || 'unknown') + ' · floor ' + pct(res.summary && 0.1)
+        + ' · ceiling ' + pct(0.95) + ' · α ' + s.wealthAlpha + '</div>'
+        + '<div class="coord" style="color:#ffb86b">PCI is a confidence in a model claim — not a balance, not a holding, not a probability that any address is funded. The model has no Balance column.</div>';
     },
     showHFPSResult(res) {
       const t = res.targets && res.targets[0];

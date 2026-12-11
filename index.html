@@ -151,6 +151,8 @@
   <button id="snrBtn" class="btn" style="width:100%;margin-top:8px">Rank top-100 by SNR_Max · SNR</button>
   <button id="snrDownloadBtn" class="btn" style="width:100%;margin-top:6px">Download top-100 JSON</button>
   <div class="sub" id="snrResult" style="margin-top:6px"></div>
+  <button id="pciBtn" class="btn" style="width:100%;margin-top:8px">Measure PCI · possession confidence</button>
+  <div class="sub" id="pciResult" style="margin-top:6px">PCI measures the system's <b>confidence in a model claim</b> that a star accumulates value inside the model — never a balance, a holding, or a probability that an address is funded. It also reports the measured SNR&harr;wealth bridge: on this model SNR ranks <i>against</i> modelled wealth, so the rank is held inert rather than trusted (M07). Spec: <b>docs/PCI.md</b>.</div>
   <button id="hfpsBtn" class="btn" style="width:100%;margin-top:8px">Prove &amp; package top-10 · HFPS</button>
   <div class="sub" id="hfpsResult" style="margin-top:6px">HFPS: end-to-end derivation proof of the ranked tuples, then a Target Manifest (top M = 10) with scalar, address, derived private key, and SNR_Max per row. Staging only — signing stays behind the gated <code>signTransfer</code> path. Spec: <b>docs/HFPS.md</b>.</div>
   <div class="divider"></div>

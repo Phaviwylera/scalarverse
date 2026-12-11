@@ -75,6 +75,13 @@ import {
   summarizeRegister, rankedRegister,
 } from '../src/err.js';
 import {
+  PCI_SCHEMA_ID, PCI_FLOOR, PCI_CEILING, ALPHA_RANGE, PCI_WEIGHTS, PCI_GATE_OPEN, PCI_GATE_CLOSED,
+  PCI_BANDS, PCI_LIMITATIONS, PCI_NOT_A_MEASURE_OF, FAMILY_AUTHORITY,
+  harmonic, topShare, distributionScale, accumulationAuthority, snrTerm,
+  spearmanRank, measureBridge, measurePopulationBridge, healthGate,
+  possessionConfidence, pciForRanking, pciBand,
+} from '../src/pci.js';
+import {
   DCL_SCHEMA_ID, DCL_ITEMS, DCL_PHASES, runReadiness, evaluateChecklist,
   assembleEvidence, auditTemplate, shadowTemplate,
 } from '../src/dcl.js';
@@ -7020,6 +7027,247 @@ assertThrows(() => buildDiagnosticManifestView([1, 2, 3, 4, 5], { MES: 0.2 }), /
 assertThrows(() => buildDiagnosticManifestView([10, 9, 8, 7, 6, 6, 5], { MES: 0.2 }), /exit gap/,
   'tied ranks 5/6 -> positive-gap guard throws');
 assertThrows(() => buildDiagnosticManifestView(CALIB_SNRS, { MES: 2 }), /MES/, 'view validates MES too');
+
+// ------------------------------------------------- possession confidence index
+section('PCI — the Possession Confidence Index (bounded by what is known)');
+{
+  // --- published contract ------------------------------------------------
+  assert(PCI_SCHEMA_ID === 'scalarverse.pci/1', 'schema id');
+  assert(PCI_FLOOR === 0.1 && PCI_CEILING === 0.95, 'floor 0.1, ceiling 0.95');
+  assert(PCI_FLOOR < PCI_CEILING, 'the floor is below the ceiling');
+  assert(ALPHA_RANGE.min === 0.05 && ALPHA_RANGE.max === 3 && ALPHA_RANGE.reference === 1.2,
+    'alpha domain (0,3] with the adapter reference at 1.2');
+
+  // --- the arithmetic primitives ----------------------------------------
+  // H(1, N) = harmonic number; H(1, 10) = 2.928968...  (published)
+  assert(Math.abs(harmonic(1, 10) - 2.9289682539682538) < 1e-12, 'H(1,10) = harmonic number');
+  assert(Math.abs(harmonic(3, 1) - 1) < 1e-12, 'H(α,1) = 1');
+
+  // topShare is monotone increasing in alpha (steeper tail = more concentration)
+  let prev = -1;
+  for (const a of [0.5, 0.75, 1.2, 1.9, 2.4, 3]) {
+    const s = topShare(a, 200000, 0.001);
+    assert(s > prev, 'top-share rises with alpha at α = ' + a);
+    prev = s;
+  }
+
+  // S_alpha is normalized to 1 at the declared maximum and lies in (0,1]
+  assert(Math.abs(distributionScale(3, 200000) - 1) < 1e-6, 'S_3 = 1 (normalized to the declared max)');
+  assert(distributionScale(1.2, 200000) > 0.74 && distributionScale(1.2, 200000) < 0.75,
+    'S_1.2 ≈ 0.7485 at N = 200k');
+  for (const a of [0.05, 0.5, 1.2, 2.4, 3]) {
+    const s = distributionScale(a, 200000);
+    assert(s > 0 && s <= 1, 'S_alpha ∈ (0,1] at α = ' + a);
+  }
+  // finite-N honesty: at N = 1000 the same alpha is a flatter population
+  assert(distributionScale(1.2, 1000) < distributionScale(1.2, 200000),
+    'S_alpha depends on N (a finite population, not the infinite-limit zeta)');
+
+  // --- G: the Zipf mass ratio -------------------------------------------
+  assert(snrTerm(1, 1.2) === 1, 'G(1) = 1 by construction');
+  assert(snrTerm(10, 1.2) < snrTerm(2, 1.2) && snrTerm(2, 1.2) < 1, 'G decreases with rank');
+  assert(Math.abs(snrTerm(2, 1.2) - Math.pow(2, -1.2)) < 1e-15, 'G(r) = r^(-α) exactly');
+
+  // --- A: accumulation authority ----------------------------------------
+  assert(FAMILY_AUTHORITY['hub core'] > FAMILY_AUTHORITY['cluster member']
+    && FAMILY_AUTHORITY['cluster member'] > FAMILY_AUTHORITY['retail foam'],
+    'family authority is ordered hub > member > foam');
+  const aHub = accumulationAuthority({ family: 'hub core', clusterWeight: 0.15, modeCount: 9 });
+  const aFoam = accumulationAuthority({ family: 'retail foam', clusterWeight: 0.35, modeCount: 9 });
+  assert(aHub > aFoam, 'a hub core outranks foam even at a smaller share');
+  assert(aHub > 0 && aHub <= 1 && aFoam > 0 && aFoam <= 1, 'A ∈ (0,1]');
+  // the share term is weak next to the family term (docs/PCI.md §3.1)
+  const shareSpan = accumulationAuthority({ family: 'retail foam', clusterWeight: 0.35, modeCount: 9 })
+    / accumulationAuthority({ family: 'retail foam', clusterWeight: 0.04, modeCount: 9 });
+  const familySpan = FAMILY_AUTHORITY['hub core'] / FAMILY_AUTHORITY['retail foam'];
+  assert(shareSpan < 1.35 && familySpan === 2, 'share nudges (1.30x), family dominates (2x)');
+
+  // --- health gate: a CEILING, not a multiplier (M03) -------------------
+  for (const s of PCI_GATE_CLOSED) {
+    const g = healthGate(s);
+    assert(g.open === false && g.ceiling === PCI_FLOOR && g.reason === s && g.accepted === true,
+      s + ' closes the gate at the floor');
+  }
+  for (const s of PCI_GATE_OPEN) {
+    const g = healthGate(s);
+    assert(g.open === true && g.ceiling === PCI_CEILING && g.reason === null,
+      s + ' opens the gate at the ceiling');
+  }
+  // M05: missing is not healthy
+  const gNull = healthGate(null);
+  assert(gNull.open === false && gNull.accepted === false && gNull.reason === 'missing_pul_status',
+    'a missing status is refused, not read as healthy');
+  // M09: unknown is refused, never guessed
+  const gBogus = healthGate('SOMETHING_NEW');
+  assert(gBogus.open === false && gBogus.accepted === false && gBogus.reason === 'unrecognized_pul_status',
+    'an unrecognized status is refused');
+
+  // --- the composite: the brief's two limits ----------------------------
+  const base = {
+    snrMax: 6.6e12, cohortK: 100, populationN: 200000, modeCount: 9,
+    family: 'hub core', clusterWeight: 0.15,
+  };
+  // PCI -> 1 is impossible: the ceiling is 0.95 even at the maximum of every term
+  const top = possessionConfidence({
+    ...base, snrRank: 1, wealthAlpha: 3, pulStatus: 'OK', bridgeSign: 1, bridgeRho: 0.2,
+  });
+  assert(top.pci === PCI_CEILING, 'the composite is clipped at the ceiling, never 1');
+  assert(top.cappedBy === 'PCI_CEILING', 'and the ceiling is named');
+  assert(top.evidence > PCI_CEILING, 'the raw evidence exceeded the ceiling (the cap is load-bearing)');
+
+  // PCI -> floor whenever system health is unknown or failing
+  for (const s of PCI_GATE_CLOSED) {
+    const rec = possessionConfidence({ ...base, snrRank: 1, wealthAlpha: 3, pulStatus: s, bridgeSign: 1 });
+    assert(rec.pci === PCI_FLOOR, s + ' pins PCI to the floor even at maximum evidence');
+    assert(rec.cappedBy === s, 'and names the condition');
+    assert(rec.evidence > PCI_FLOOR, 'the evidence is retained for diagnosis');
+    assert(rec.ok === true, 'a closed gate is a reading, not a refusal');
+  }
+  for (const s of [null, 'BOGUS']) {
+    const rec = possessionConfidence({ ...base, snrRank: 1, wealthAlpha: 3, pulStatus: s });
+    assert(rec.pci === PCI_FLOOR && rec.ok === false && rec.refused === true,
+      'a ' + String(s) + ' status is a refusal at the floor');
+  }
+
+  // --- M02: geometric mean, never a sum ---------------------------------
+  // Evidence is the geomean of the terms; a weak term drags it below the arithmetic mean.
+  const rec = possessionConfidence({
+    ...base, snrRank: 100, wealthAlpha: 1.2, pulStatus: 'OK', bridgeSign: 1,
+  });
+  const f = rec.factors;
+  const arith = (f.distribution.value + f.rank.value + f.accumulation.value) / 3;
+  assert(rec.evidence < arith + 1e-12, 'the composite is a geometric mean (never above the arithmetic mean)');
+  assert(rec.pci >= PCI_FLOOR, 'and it is floored, never zero');
+  // the M02 arithmetic from the doc: 0.10/0.95/0.90 -> geomean 0.4405, sum/3 0.65
+  const gmean = Math.cbrt(0.10 * 0.95 * 0.90);
+  assert(Math.abs(gmean - 0.4405) < 0.0001 && Math.abs((0.10 + 0.95 + 0.90) / 3 - 0.65) < 1e-12,
+    'the doc’s arithmetic check reproduces (geomean 0.4405 vs mean 0.65)');
+
+  // --- M07: the measured bridge sign decides the formula -----------------
+  const negRank1 = possessionConfidence({ ...base, family: 'retail foam', clusterWeight: 0.35, snrRank: 1, wealthAlpha: 1.2, pulStatus: 'OK', bridgeSign: -1 });
+  const negRank100 = possessionConfidence({ ...base, family: 'retail foam', clusterWeight: 0.35, snrRank: 100, wealthAlpha: 1.2, pulStatus: 'OK', bridgeSign: -1 });
+  assert(negRank1.pci === negRank100.pci,
+    'under a negative bridge the rank is INERT: rank 1 and rank 100 read identically');
+  assert(negRank1.rankAdmitted === false && negRank1.factors.rank.role === 'inert',
+    'the rank factor is reported as inert');
+  assert(negRank1.bridge.sign === -1 && /NEGATIVE/.test(negRank1.bridge.note),
+    'the inversion is named on the result (M07)');
+  // under a positive bridge the rank DOES discriminate — the brief's intent
+  const posRank1 = possessionConfidence({ ...base, family: 'retail foam', clusterWeight: 0.35, snrRank: 1, wealthAlpha: 1.2, pulStatus: 'OK', bridgeSign: 1 });
+  const posRank100 = possessionConfidence({ ...base, family: 'retail foam', clusterWeight: 0.35, snrRank: 100, wealthAlpha: 1.2, pulStatus: 'OK', bridgeSign: 1 });
+  assert(posRank1.pci > posRank100.pci, 'under a positive bridge the rank discriminates');
+  assert(posRank1.rankAdmitted === true && posRank1.factors.rank.role === 'factor',
+    'and the rank is admitted as a factor');
+  // the conservative default: sign 0 behaves like negative
+  const unk = possessionConfidence({ ...base, family: 'retail foam', clusterWeight: 0.35, snrRank: 1, wealthAlpha: 1.2, pulStatus: 'OK' });
+  assert(unk.pci === negRank1.pci && unk.rankAdmitted === false,
+    'an unmeasured bridge is treated conservatively (rank inert)');
+
+  // --- the measured bridge, on a real sample ----------------------------
+  const N = 2000, BITS = 256, SEED = 20261211;
+  const pciModel = defaultModel();
+  const pciScalars = drawScalars(N, BITS, SEED);
+  const pciPositions = new Float32Array(N * 3);
+  const pciWealth = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    const p = pointFromScalar(pciScalars[i], BITS, pciModel);
+    pciPositions[i * 3] = p.x;
+    pciPositions[i * 3 + 1] = p.y;
+    pciPositions[i * 3 + 2] = p.z;
+    pciWealth[i] = p.wealth;
+  }
+  const pciSnr = await computeSnrMax({ scalars: pciScalars, positions: pciPositions, model: pciModel, K: 100, bits: BITS, nullSize: 1024 });
+  const bridge = measurePopulationBridge(pciSnr.snr, pciWealth);
+  // The published finding (docs/PCI.md §2): the bridge is NEGATIVE in the shipped model.
+  assert(bridge.sign === -1, 'the measured SNR↔wealth bridge is negative in the shipped model (ρ = ' + bridge.rho.toFixed(4) + ')');
+  assert(bridge.rho < -0.1 && bridge.rho > -0.5, 'and its magnitude is in the published band');
+  assert(/AGAINST modelled wealth/.test(bridge.verdict), 'the verdict names the inversion');
+
+  // spurious positive control: SNR rising with wealth must give sign +1
+  const fakeWealth = Array.from(pciSnr.snr, (v) => v * 1e-12);
+  const fake = measurePopulationBridge(pciSnr.snr, fakeWealth);
+  assert(fake.sign === 1 && fake.rho > 0.99, 'a monotone positive bridge measures positive');
+
+  // --- §2.1: the signal is orthogonal to wealth; the inverse comes from N --
+  // This is the decomposition the spec records: SNR's negative correlation with
+  // wealth is carried by N (density variance), not by S (hash structure).
+  const rhoS = spearmanRank(Array.from(pciSnr.signal), Array.from(pciWealth));
+  const rhoN = spearmanRank(Array.from(pciSnr.noise), Array.from(pciWealth));
+  assert(Math.abs(rhoS) < 0.08, 'the hash-structure signal S is ~orthogonal to modelled wealth (ρ = ' + rhoS.toFixed(4) + ')');
+  assert(rhoN > 0.15, 'density variance N rises with modelled wealth (ρ = ' + rhoN.toFixed(4) + ')');
+  assert(bridge.rho < 0, 'so SNR = S/N inherits the negative sign from the division');
+
+  // --- the canonical artifact's top-100 is degenerate in N ---------------
+  const snrDiskPci = JSON.parse(readFileSync(new URL('../examples/snr-top100.json', import.meta.url), 'utf8'));
+  assert(new Set(snrDiskPci.ranked.map((t) => t.noise)).size === 1,
+    'every canonical top-100 row shares one noise value (the floor) — the ranking there is pure S');
+  assert(snrDiskPci.ranked.every((t) => t.noise === 1e-12), 'and that value is the noise floor');
+
+  // --- the ranking assembly ---------------------------------------------
+  const rep = pciForRanking(
+    { top: pciSnr.top, n: N },
+    {
+      model: pciModel,
+      familyOf: (i) => {
+        const p = pointFromScalar(pciScalars[i], BITS, pciModel);
+        return { family: p.family, cluster: p.cluster };
+      },
+      pulStatus: 'OK',
+      bridgeSign: bridge.sign,
+      bridgeRho: bridge.rho,
+    },
+  );
+  assert(rep.schema === PCI_SCHEMA_ID && rep.rows.length === 100, 'the report carries 100 rows');
+  assert(rep.rows.every((r) => r.pci >= PCI_FLOOR && r.pci <= PCI_CEILING), 'every PCI lies in [floor, ceiling]');
+  assert(rep.rows.every((r, i, a) => i === 0 || a[i - 1].rank === r.rank - 1), 'rows keep the SNR rank order');
+  assert(rep.summary.distinctPciValues < 100, 'under the measured negative bridge, PCI does NOT vary with rank one-for-one');
+  assert(rep.summary.discrimination && /SINGLE PCI|varies/.test(rep.summary.discrimination), 'the summary names its own discrimination');
+
+  // M08: every output carries its residual
+  assert(Array.isArray(rep.limitations) && rep.limitations.length >= 4, 'the report carries its limitations');
+  assert(rep.notAMeasureOf.includes('a wallet balance, a holding, or a UTXO set'),
+    'and the explicit not-a-measure-of list');
+  const anyRec = possessionConfidence({ ...base, snrRank: 1, wealthAlpha: 1.2, pulStatus: 'OK' });
+  assert(anyRec.limitations === PCI_LIMITATIONS && anyRec.notAMeasureOf === PCI_NOT_A_MEASURE_OF,
+    'the constants are frozen and shared, not re-created per call');
+
+  // --- M10: determinism -------------------------------------------------
+  const again = possessionConfidence({ ...base, snrRank: 1, wealthAlpha: 1.2, pulStatus: 'OK', bridgeSign: -1 });
+  const first = possessionConfidence({ ...base, snrRank: 1, wealthAlpha: 1.2, pulStatus: 'OK', bridgeSign: -1 });
+  assert(JSON.stringify({ ...again, pul: null }) === JSON.stringify({ ...first, pul: null }),
+    'the composite is deterministic for identical inputs');
+
+  // --- structural errors throw -----------------------------------------
+  assertThrows(() => possessionConfidence({ ...base, snrRank: 0, wealthAlpha: 1.2, pulStatus: 'OK' }), /snrRank/, 'rank 0 throws');
+  assertThrows(() => possessionConfidence({ ...base, snrRank: 5, cohortK: 3, wealthAlpha: 1.2, pulStatus: 'OK' }), /cohort/, 'rank > cohort throws');
+  assertThrows(() => possessionConfidence({ ...base, snrRank: 1, wealthAlpha: 4, pulStatus: 'OK' }), /wealthAlpha/, 'alpha > 3 throws');
+  assertThrows(() => possessionConfidence({ ...base, snrRank: 1, wealthAlpha: 0, pulStatus: 'OK' }), /wealthAlpha/, 'alpha ≤ 0 throws');
+  assertThrows(() => possessionConfidence({ ...base, family: 'plasma', snrRank: 1, wealthAlpha: 1.2, pulStatus: 'OK' }), /family/, 'unknown family throws');
+  assertThrows(() => possessionConfidence({ ...base, snrRank: 1, wealthAlpha: 1.2, pulStatus: 'OK', bridgeSign: 2 }), /bridgeSign/, 'bad bridge sign throws');
+  assertThrows(() => measureBridge({ indices: [1, 2], snrOf: () => 1, wealthOf: () => 1 }), /3/, 'bridge needs ≥ 3 points');
+
+  // --- the on-disk artifact matches the schema --------------------------
+  const pciDisk = JSON.parse(readFileSync(new URL('../examples/pci-snr-top100.json', import.meta.url), 'utf8'));
+  assert(pciDisk.schema === PCI_SCHEMA_ID && pciDisk.metric === 'PCI', 'the artifact carries the schema and metric');
+  assert(pciDisk.count === 100 && pciDisk.rows.length === 100, 'the artifact holds the top-100');
+  assert(pciDisk.bridge.sign === -1 && pciDisk.bridge.rho < 0, 'the artifact records the MEASURED negative bridge');
+  assert(pciDisk.rows.every((r) => r.pci === PCI_FLOOR), 'and the canonical session’s PCI is the floor on every row (PUL closed)');
+  assert(pciDisk.summary.distinctPciValues === 1, 'the artifact reports the single-value collapse honestly');
+  assert(/SIMULATED SAMPLE ONLY/.test(pciDisk.simulation_notice), 'the simulation notice travels with the artifact');
+  assert(pciDisk.notAMeasureOf.length >= 4 && pciDisk.limitations.length >= 4, 'artifact carries residual + non-goals');
+  assert(pciDisk.formula.includes('INERT') || pciDisk.formula.includes('inert'), 'and states the rank-inert branch');
+
+  // --- the doc cites live symbols (ERR E14 discipline) ------------------
+  const pciDoc = readFileSync(new URL('../docs/PCI.md', import.meta.url), 'utf8');
+  for (const sym of ['possessionConfidence', 'measurePopulationBridge', 'distributionScale',
+    'accumulationAuthority', 'snrTerm', 'PCI_FLOOR', 'PCI_CEILING']) {
+    assert(pciDoc.includes(sym), 'docs/PCI.md cites ' + sym);
+  }
+  for (const v of [String(PCI_FLOOR), String(PCI_CEILING)]) {
+    assert(pciDoc.includes(v), 'docs/PCI.md prints the code value ' + v);
+  }
+  assert(/−0\.2556/.test(pciDoc), 'the doc prints the measured canonical rho');
+}
 
 // ---------------------------------------------------------------- benchmark
 section('derivation benchmark');

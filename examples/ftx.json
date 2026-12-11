@@ -1,6 +1,6 @@
 {
   "schema": "scalarverse.ftx/1",
-  "register": 14,
+  "register": 15,
   "classes": [
     {
       "id": "D1",
@@ -164,13 +164,24 @@
           "evidence": "docs/ARBITER.md; src/arbiter.js:ARBITER_DEFAULTS",
           "isCritical": false,
           "isHardGate": false
+        },
+        {
+          "id": "E15",
+          "limitation": "Proxy inversion (SNR ranks against modelled wealth)",
+          "severity": "high",
+          "controlKind": "disclosure",
+          "residual": "Making a metric honest about an inverted proxy does not repair the proxy. SNR_Max remains an instrument that ranks density quietness, not accumulation; any revision of its noise term is a separate, measured, ratified change.",
+          "evidence": "docs/PCI.md §2; src/pci.js:measurePopulationBridge; scripts/export-pci-snr-top100.mjs",
+          "isCritical": false,
+          "isHardGate": false
         }
       ],
       "memberIds": [
         "E03",
         "E05",
         "E09",
-        "E10"
+        "E10",
+        "E15"
       ],
       "criticalCount": 0,
       "hardGateCount": 2
@@ -263,8 +274,8 @@
     }
   ],
   "coverage": {
-    "classified": 14,
-    "total": 14,
+    "classified": 15,
+    "total": 15,
     "unclassified": [],
     "phantom": [],
     "complete": true

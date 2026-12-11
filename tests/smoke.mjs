@@ -259,6 +259,26 @@ $('auditPhraseBtn').onclick();
 assert($('auditResults').innerHTML.includes('keccak256'), 'phrase inspection derives keys');
 
 // 10) offline sign transfer (session-sample provenance)
+console.log('\n== DOM smoke: PCI · possession confidence');
+{
+  // The button must be wired, cross the real worker round-trip, and render the
+  // measured bridge sign. The population here is small, so this exercises the
+  // plumbing, not the canonical number (docs/PCI.md §6).
+  const btn = $('pciBtn');
+  assert(!!btn && typeof btn.onclick === 'function', 'the PCI button is wired');
+  // PCI consumes the stored SNR ranking, so the SNR pass must run first —
+  // exactly the order the panel enforces.
+  await $('snrBtn').onclick({ currentTarget: $('snrBtn') });
+  await btn.onclick({ currentTarget: btn });
+  const html = $('pciResult').innerHTML;
+  assert(/bridge ρ/.test(html), 'the panel reports the measured bridge');
+  assert(/sign -1/.test(html), 'and the measured sign is negative on the shipped model');
+  assert(/INERT/.test(html), 'the rank is named inert rather than trusted (M07)');
+  assert(/not a balance, not a holding/.test(html), 'the panel carries its non-goals');
+  assert(/distinct value/.test(html), 'and its discrimination count');
+  assert(btn.textContent === 'Measure PCI · possession confidence', 'the button label resets');
+}
+
 console.log('\n== DOM smoke: offline signing');
 $('signChain').value = 'ethereum';
 $('signDest').value = '0x000000000000000000000000000000000000dEaD';

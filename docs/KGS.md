@@ -57,7 +57,7 @@ consumer querying `tsf:mu` will not read a spec.
 
 ### 3.2 Governing constraints → `err:Limitation` and `mc:Article`
 
-All fourteen register entries become nodes carrying their severity, control kind,
+All fifteen register entries become nodes carrying their severity, control kind,
 residual, and — the load-bearing field — **`constrains`**: which output types
 this limitation bounds. The table lives in `OUTPUT_CONSTRAINTS`:
 
