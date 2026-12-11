@@ -18,7 +18,7 @@ As of this report, the app boots correctly in browsers for the first time this s
 |---|---|
 | Source files (`src/`) | 58 modules, ~23,374 LOC |
 | Docs (`docs/`) | 37 normative specs, ~9,700 lines |
-| Tests | `tests/run.mjs` — 6,269 lines, **3,527 assertions**, all passing |
+| Tests | `tests/run.mjs` — 6,269 lines, **3,535 assertions**, all passing |
 | DOM smoke | `tests/smoke.mjs` — boots real `main.js` + in-process worker, passes |
 | Browser module graph | 60 modules (everything except CLI/HTTP endpoints — see §14) |
 | Vendor | 2.3 MB — three.js r187, @noble/hashes 2.5.0 |
@@ -51,6 +51,7 @@ src/
   metrics.js                grid k-NN (r_k), quantiles, residual VIM
   mse.js                    Ω field: entropy·variance·locality, bootstrap CI, SIH
   probes.js                 boundary-probe generator (SIH injection engine)
+  density.js                 shared analytic density field ℳ (renderer + SVD diagnostic)
   field.js                  environment: nebula (camera-anchored FBM raymarch),
                             quantum foam (ball), spherical cage lattice
   shaders.js                GLSL: star Points (additive sprite), nebula
@@ -83,7 +84,7 @@ vendor/three.core.js        three.js r187 core
 vendor/noble/hashes/*       @noble/hashes 2.5.0 (sha2, sha3, legacy ripemd160)
 docs/                       37 normative specs (MSE, ATF, ODAL, …)
 examples/                   16 fixture JSON/JSON-LD reference documents
-tests/run.mjs               6,269-line suite (3,527 assertions) + derivation benchmark
+tests/run.mjs               6,269-line suite (3,535 assertions) + derivation benchmark
 tests/smoke.mjs             DOM smoke (stub DOM/THREE, in-process worker)
 tests/cah-endpoint.mjs      HTTP contract test for the /audit endpoint
 tests/stubs/                smoke stubs (DOM, THREE, module hooks)
@@ -105,7 +106,7 @@ The site shipped broken and was fixed in layers. Timeline on `main` during this 
 | `f5c0f22` | #39 | Watchdog v2: banner now reports the exact failed file (capture-phase listener + `fetch()` + dynamic `import()`), pointing at the real culprit |
 | `3b3d8f3` | #40 | **Root cause fixed**: `src/flip.js` imported `node:crypto`, unreachable in browsers → whole module graph failed to instantiate. Now uses vendored pure-JS SHA-256 (`src/hashes.js`, UTF-8 `TextEncoder`) |
 
-**Why it took this long:** browsers fail ES module *graphs* atomically — one unresolvable nested import kills everything, and `<script type="module" src="main.js">` only reports the *entry* error. `node:crypto` (via `main.js → lookup.js → stl.js → am.js → flip.js`) worked in Node (tests green, 3,527 assertions) while every browser was 100% dead. Evidence gathered en route: chrome://gpu dump (WebGL2 hardware-accelerated — GPU was never the problem), public Vercel alias (app serves anonymously, `main.js` HTTP 200 with correct MIME), the smoke suite (passes under a Node stub THREE) — only the browser was unverifiable until the watchdog made the failure legible, and esbuild's bundle failure named the exact specifier.
+**Why it took this long:** browsers fail ES module *graphs* atomically — one unresolvable nested import kills everything, and `<script type="module" src="main.js">` only reports the *entry* error. `node:crypto` (via `main.js → lookup.js → stl.js → am.js → flip.js`) worked in Node (tests green, 3,535 assertions) while every browser was 100% dead. Evidence gathered en route: chrome://gpu dump (WebGL2 hardware-accelerated — GPU was never the problem), public Vercel alias (app serves anonymously, `main.js` HTTP 200 with correct MIME), the smoke suite (passes under a Node stub THREE) — only the browser was unverifiable until the watchdog made the failure legible, and esbuild's bundle failure named the exact specifier.
 
 **Lesson now enforced by repo state:** the browser graph must contain no `node:*` imports. `esbuild --bundle` of the entry is the fast pre-flight check (it failed with `Could not resolve "node:crypto"` before the fix; builds cleanly now, ~1.5 MB).
 
@@ -195,6 +196,7 @@ Everything here is pure and isomorphic (runs in worker and Node tests), which is
 | `findAddress` | lookup over the sampled manifold (chunked, yields); doubles as an incremental index build | index / found:false |
 | `indexSample` | one-pass inverse index build (both key families per point); resumable | coverage, distinct counts, collisions, throughput |
 | `indexStatus` | inverse-index coverage/health report | built flag, covered/n, distinct ETH/BTC, collisions |
+| `svd` | informational-pressure diagnostic: field stress \|∇ℳ\| × Ω entropy deviation, 27-cell neighbourhood Pearson; argmax r | index, correlation, top-5 (no key material) |
 | `signTransfer` | EIP-1559 / P2PKH signing (provenance-gated to session sample) | signed tx (not broadcast) |
 
 Generation is deliberately **chunked with yields** so `deriveOne`/`vimDetail` don't queue behind a multi-second build.
@@ -274,7 +276,7 @@ Everything else — all three.js rendering, all analytics, the full governance s
 ## 15. Verification
 
 ```
-node tests/run.mjs                                # ~45 s · 3,527 assertions · includes derivation benchmark
+node tests/run.mjs                                # ~45 s · 3,535 assertions · includes derivation benchmark
 node --import ./tests/stubs/register.mjs tests/smoke.mjs   # ~60 s · boots real main.js with stub DOM/THREE
 node tests/cah-endpoint.mjs                       # /audit HTTP contract
 ```
@@ -339,4 +341,4 @@ Useful pre-flight (not committed): `esbuild --bundle src/main.js --alias:three=v
 
 ---
 
-*Report generated 2026-12-10, branched from `main` at `3b3d8f3`; includes the inverse-index enhancement (message catalog entries, collision audit) added on `arena/1d96fc06-scalarverse`. All numbers verified in-session: file/LOC counts from `wc`/`find`, assertions from the test run (3,527), deployment state from the Vercel API, browser-bundle size from esbuild, and the module-graph closure by transitive scan.*
+*Report generated 2026-12-10, branched from `main` at `3b3d8f3`; includes the inverse-index enhancement (message catalog entries, collision audit) added on `arena/1d96fc06-scalarverse`. All numbers verified in-session: file/LOC counts from `wc`/`find`, assertions from the test run (3,535), deployment state from the Vercel API, browser-bundle size from esbuild, and the module-graph closure by transitive scan.*

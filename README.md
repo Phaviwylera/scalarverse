@@ -1308,6 +1308,13 @@ fly-to distance is also tightened from the generic 1.15 to a locate distance
 (0.62–0.94, scaled by the star's size) so the matched star actually fills the
 frame on arrival.
 
+**SVD · informational pressure diagnostic** — correlates each star's field
+stress (|∇ℳ|, the density-gradient magnitude) with its Ω entropy deviation
+inside its 27-cell neighbourhood and locates the maximum (simulation-internal;
+ranks the sample's equally-random scalars, nothing about real keys or
+balances). Flies to the star; wired to nothing but the inspector. Full spec:
+[`docs/SVD.md`](docs/SVD.md).
+
 **Boundary probes of 𝓜** — deterministic synthetic probe scalars projected into
 the sparsest regions of the manifold (sub-median-density band and void shells;
 void interiors are unreachable by the projection's push-out). These are the

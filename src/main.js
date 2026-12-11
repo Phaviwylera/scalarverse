@@ -960,6 +960,20 @@ const ui = initUI({
     // computed from the contract alone.
     return { ...res, ...missFallback(a, isEth ? 'ethereum' : 'bitcoin') };
   },
+  onLocateSVD: async () => {
+    if (!scalarWords) { ui.toast('Generate a universe first'); return null; }
+    const res = await callWorker({ type: 'svd' });
+    // fly to the diagnostic star exactly like a lookup hit — inspector only,
+    // never the signing path: an SVD pick is not a mandate and stages nothing
+    const idx = res.index;
+    const reveal = revealStar(idx);
+    const p = pointFromScalar(scalarAt(idx), bits, model);
+    controls.flyTo(new THREE.Vector3(p.x, p.y, p.z), locateDistance(idx, { sampled, size: p.size }));
+    selectIndex(idx, false);
+    placeMarker(p.x, p.y, p.z);
+    ui.toast('SVD diagnostic · star #' + formatGrouped(BigInt(idx + 1)) + ' · r = ' + res.correlation.toFixed(3));
+    return { ...res, reveal };
+  },
   onBuildAddressIndex: async (onProgress) => {
     if (!scalarWords) { ui.toast('Generate a universe first'); return null; }
     // one chunked pass over the sampled manifold; resumable via the worker cache

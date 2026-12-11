@@ -9,22 +9,10 @@
  */
 import * as THREE from 'three';
 import { nebulaVertex, nebulaFragment } from './shaders.js';
-
-/** Analytic density of the modeled wallet population at a point. */
-export function densityAt(x, y, z, model) {
-  let d = 0.055;
-  for (const c of model.clusters) {
-    const dx = x - c.center[0], dy = y - c.center[1], dz = z - c.center[2];
-    const s2 = 2 * c.sigma * c.sigma;
-    d += c.weight * 1.9 * Math.exp(-(dx * dx + dy * dy + dz * dz) / s2);
-  }
-  for (const v of model.voids) {
-    const dx = x - v.center[0], dy = y - v.center[1], dz = z - v.center[2];
-    const q = (dx * dx + dy * dy + dz * dz) / (v.radius * v.radius);
-    d *= 1 - 0.8 * Math.exp(-q * 2.2);
-  }
-  return d;
-}
+// ℳ is shared with the engine worker (SVD diagnostic) via density.js —
+// keep the renderer and the worker computing the same field, or they drift.
+import { densityAt } from './density.js';
+export { densityAt };
 
 export function buildNebula(model) {
   const geo = new THREE.SphereGeometry(30, 48, 32);

@@ -803,6 +803,30 @@ section('inverse index (sample-wide address → star)');
   assert(posts[0].distinctEth === 200 && posts[0].collisions === 0 && posts[0].indexedCoverage === 1, 'miss carries the same coverage metric as a hit');
 }
 
+// ------------------------------------- SVD diagnostic (simulation-internal)
+section('SVD diagnostic (simulation-internal)');
+{
+  const posts = [];
+  const post = (m) => posts.push(m);
+  const { handleMessage } = await import('../src/worker-core.js');
+  await handleMessage({ type: 'generate', n: 1200, bits: 256, seed: 5150, id: 970 }, post);
+  posts.length = 0;
+  await handleMessage({ type: 'svd', id: 971 }, post);
+  const sv = posts.find((m) => m.type === 'result');
+  assert(sv && Number.isInteger(sv.index) && sv.index >= 0 && sv.index < 1200, 'SVD returns a sample index in range');
+  assert(typeof sv.correlation === 'number' && sv.correlation <= 1 && sv.correlation >= -1, 'SVD correlation within [-1, 1]');
+  assert(Number.isFinite(sv.stress) && Number.isFinite(sv.entropyDeviation) && Number.isFinite(sv.entropy), 'SVD reports finite stress, entropy, and deviation');
+  assert(Array.isArray(sv.top) && sv.top.length === 5 && sv.top[0].index === sv.index, 'SVD top-5 places the argmax first');
+  assert(sv.top.every((t, i, a) => i === 0 || a[i - 1].correlation >= t.correlation), 'SVD top-5 sorted by correlation');
+  assert(!('private_key_hex' in sv) && !('bitcoin_address' in sv) && !('scalar_hex' in sv), 'SVD result carries no key material (inspector derives on selection)');
+  assert(sv.neighbourhoodMin === 12 && sv.gridBins === 16, 'SVD reports its estimator parameters');
+  const corr = sv.correlation, idx = sv.index;
+  posts.length = 0;
+  await handleMessage({ type: 'svd', id: 972 }, post);
+  const sv2 = posts.find((m) => m.type === 'result');
+  assert(sv2.index === idx && sv2.correlation === corr, 'SVD is deterministic for the same sample');
+}
+
 // ------------------------------------- gap-filling probes + audit patterns
 section('gap-filling probes (deterministic, fidelity-only)');
 {
