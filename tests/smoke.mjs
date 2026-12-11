@@ -311,6 +311,24 @@ assert(/AUTOMATE_REMEDY/.test($('lookupResult').innerHTML), 'and the ActionType 
 assert(!/you will receive|payment date/i.test($('lookupResult').innerHTML), 'and no funds promise in the panel');
 assert($('lookupBtn').disabled === false, 'lookup button re-enabled');
 
+// 11a) jump to star number — the top-of-inspector field
+console.log('\n== DOM smoke: jump to star number');
+$('starNoInput').value = '1';
+await $('starNoBtn').onclick();
+assert($('starTitle').textContent === 'Star #1', 'jump to star #1 loads its record (' + $('starTitle').textContent + ')');
+await waitFor(() => $('selected').innerHTML.includes('Public Ethereum address'), 20000, 'jumped star record load');
+assert($('selected').innerHTML.includes('Public Ethereum address'), 'record rendered (addresses visible) for the jump target');
+$('starNoInput').value = '1,000';   // grouped input is accepted
+await $('starNoBtn').onclick();
+assert($('starTitle').textContent === 'Star #1,000', 'grouped star number accepted (' + $('starTitle').textContent + ')');
+await waitFor(() => $('selected').innerHTML.includes('Public Ethereum address') && $('starTitle').textContent === 'Star #1,000', 20000, 'star #1,000 record load');
+$('starNoInput').value = 'not-a-number';
+await $('starNoBtn').onclick();
+assert($('starTitle').textContent === 'Star #1,000', 'invalid input refused, inspector unchanged');
+$('starNoInput').value = '999999999999';
+await $('starNoBtn').onclick();
+assert($('starTitle').textContent === 'Star #1,000', 'out-of-range refused, inspector unchanged');
+
 // 11b) EIP-55 casing is checked, not ignored
 console.log('\n== DOM smoke: EIP-55 checksum');
 // lowercase form of a real match still works (no checksum asserted)
