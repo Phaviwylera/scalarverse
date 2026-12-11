@@ -205,6 +205,15 @@ The 2^160 rung is the narrowest offered. The 2^96 and 2^128 rungs were
 withdrawn when the floor moved, because their whole space lies at or below it —
 offering them would have meant offering a setting that can produce nothing.
 
+**The floor binds input, not only generation.** The locate box and the
+`deriveOne` message both refuse a scalar below 2^128. This was a real gap: the
+generator and the sweep enforced the floor, but `locateScalar` had no lower
+check — it clamped only *above* `2^bits` — so typing `454166748` mapped a
+29-bit value onto a star and reported "Scalar located in the keyspace". That
+answer was about a point that does not exist in this space. The guard lives in
+[`../src/population.js`](../src/population.js), alongside the floor constant;
+the upper bound is the curve order, for the same reason the draw caps there.
+
 A warning suffices only for an operator who reads warnings. The failure here is
 silent: the output file looks like any other, and nothing in it says "these are
 already found." The only safe default for a range that cannot hold a safe key

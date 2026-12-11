@@ -158,7 +158,24 @@ assert($('latencyReadout').textContent !== '—', 'selection latency recorded: '
 
 // 4) locate a scalar
 console.log('\n== DOM smoke: Locate any scalar');
+// A scalar below the 2^128 floor has no point in this space and must be
+// REFUSED, not located. This used to locate '454166748' (a 29-bit key) and
+// report "Scalar located in the keyspace" — the reported bug.
 $('findInput').value = '454166748';
+$('findBtn').onclick();
+await sleep(60);
+// The inspector is left UNCHANGED by a refused locate — it still shows the
+// previously selected star, which is the correct behaviour (a refusal must not
+// clear the panel). So assert on what the locate would have written, not on
+// whether the panel is populated.
+assert($('starTitle').textContent !== 'Located scalar',
+  'a sub-2^128 scalar does NOT become the located star (title is ' + JSON.stringify($('starTitle').textContent) + ')');
+assert(/below the 2\^128 floor/.test($('toast').textContent),
+  'and the refusal names the floor: ' + $('toast').textContent);
+
+// ...while a scalar inside the space still locates normally.
+const IN_SPACE = ((1n << 128n) + 454166748n).toString(10);
+$('findInput').value = IN_SPACE;
 $('findBtn').onclick();
 await waitFor(() => $('selected').innerHTML.includes('Bitcoin address'), 20000, 'located scalar inspector');
 assert($('starTitle').textContent === 'Located scalar', 'located scalar announced');

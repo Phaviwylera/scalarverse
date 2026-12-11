@@ -325,10 +325,20 @@ const wmsg = (data) => self.onmessage({ data });
 await wmsg({ type: 'generate', id: 101, n: 40, bits: 256 });
 let wr = msgs.find((m) => m.id === 101 && m.type === 'result');
 assert(wr && wr.n === 40 && wr.positions.length === 120 && wr.words.length === 320, 'worker generate (40 × 8 words at 256 bits)');
+// The floor binds deriveOne too: a sub-2^128 scalar is not part of this space,
+// so the worker must refuse it rather than derive a record for a point that
+// does not exist. This used to derive happily from '0x1c56f8a' (a 25-bit key).
+const FLOOR_HEX = '0x' + (1n << 128n).toString(16);
+const PROBE = ((1n << 128n) + 0x1c56f8an).toString(16);
 await wmsg({ type: 'deriveOne', id: 102, scalarHex: '0x1c56f8a', bits: 256 });
+const refused = msgs.find((m) => m.id === 102 && m.type === 'error');
+assert(refused && /below the 2\^128 floor/.test(refused.error), 'deriveOne REFUSES a sub-2^128 scalar');
+await wmsg({ type: 'deriveOne', id: 1021, scalarHex: FLOOR_HEX, bits: 256 });
+assert(msgs.some((m) => m.id === 1021 && m.type === 'result'), 'and accepts the floor itself');
+await wmsg({ type: 'deriveOne', id: 102, scalarHex: '0x' + PROBE, bits: 256 });
 wr = msgs.find((m) => m.id === 102 && m.type === 'result');
 assert(wr && /^Wallet_[0-9a-f]{16}\.txt$/.test(wr.filename), 'worker deriveOne filename: ' + wr.filename);
-assert(wr.txt.includes('ScalarValue=' + BigInt('0x1c56f8a').toString(10)) && wr.txt.includes('PrivateKey_Hex=0x' + '1c56f8a'.padStart(64, '0')), 'worker txt content');
+assert(wr.txt.includes('ScalarValue=' + BigInt('0x' + PROBE).toString(10)) && wr.txt.includes('PrivateKey_Hex=0x' + PROBE.padStart(64, '0')), 'worker txt content');
 const gen = msgs.find((m) => m.id === 101 && m.type === 'result');
 await wmsg({
   type: 'deriveBatch', id: 103, words: gen.words, wordCount: 8, bits: 256,
@@ -347,10 +357,13 @@ assert(msgs.some((m) => m.id === 104 && m.type === 'error'), 'worker error contr
 // idempotent and range-clamped, and a fresh population must clear the cache
 // (stale records from a previous universe must never be served).
 await wmsg({ type: 'generate', id: 110, n: 40, bits: 256 });
-await wmsg({ type: 'deriveOne', id: 111, scalarHex: '0xdeadbee', bits: 256 });
+// A cache probe must sit inside the space; '0xdeadbee' is a 28-bit key and is
+// refused by the floor before it can reach the cache at all.
+const CACHE_PROBE = '0x' + ((1n << 128n) + 0xdeadbeen).toString(16);
+await wmsg({ type: 'deriveOne', id: 111, scalarHex: CACHE_PROBE, bits: 256 });
 const d1 = msgs.find((m) => m.id === 111 && m.type === 'result');
 assert(d1 && !d1.cached, 'first derivation of a scalar computes');
-await wmsg({ type: 'deriveOne', id: 112, scalarHex: '0xdeadbee', bits: 256 });
+await wmsg({ type: 'deriveOne', id: 112, scalarHex: CACHE_PROBE, bits: 256 });
 const d2 = msgs.find((m) => m.id === 112 && m.type === 'result');
 assert(d2 && d2.cached, 'second derivation served from the record cache');
 assert(d2.txt === d1.txt && d2.filename === d1.filename
@@ -623,6 +636,37 @@ section('readiness manifest (own generated wallets) + key audit');
 
     // shape guards
     assertThrows(() => scanWeakKeys('nope'), /array/, 'a non-array input is refused');
+  }
+  // ---- the floor binds INPUT, not just generation ----------------------
+  // Reported bug: typing a scalar below 2^128 into "find a scalar" located it
+  // anyway, because locateScalar only clamped above 2^bits. The floor held in
+  // the generator and the sweep but not at the front door.
+  {
+    const { checkScalarInSpace, MIN_SCALAR } = await import('../src/population.js');
+    const { N: ORDER } = await import('../src/secp256k1.js');
+    assert(MIN_SCALAR === (1n << 128n), 'the floor constant is 2^128');
+    const cases = [
+      [0n, 'zero'],
+      [1n, 'one'],
+      [12345n, 'a typed 14-bit scalar'],
+      [(1n << 64n), 'the OLD 2^64 floor'],
+      [(1n << 127n), 'one bit below the floor'],
+      [(1n << 128n) - 1n, 'one value below the floor'],
+    ];
+    for (const [v, label] of cases) {
+      const r = checkScalarInSpace(v);
+      assert(!r.ok && r.reason === 'below-floor', label + ' is refused as below-floor');
+    }
+    // ...and what IS in the space is accepted, at both boundaries
+    assert(checkScalarInSpace(1n << 128n).ok, 'the floor itself is inside the space');
+    assert(checkScalarInSpace((1n << 255n) + 7n).ok, 'a mid-space scalar is inside');
+    assert(checkScalarInSpace(ORDER - 1n).ok, 'N − 1, the largest key, is inside');
+    // the upper bound is the curve order, same as drawRange
+    assert(!checkScalarInSpace(ORDER).ok && checkScalarInSpace(ORDER).reason === 'at-or-above-curve-order',
+      'N is refused (no point on the curve)');
+    // non-scalars are refused rather than coerced
+    assert(!checkScalarInSpace('12345').ok, 'a string is not a scalar');
+    assert(!checkScalarInSpace(null).ok, 'null is not a scalar');
   }
   const aPat = auditScalar('0x' + '11'.repeat(32));
   assert(aPat.findings.some((f) => f.code === 'PATTERNED_NIBBLES'), 'repeated nibbles flagged');
@@ -1925,7 +1969,9 @@ section('worker responsiveness — generate must yield (regression: stuck "Deriv
   try {
     const genRun = handleMessage({ type: 'generate', n: 4000, bits: 256, id: 992 },
       (m) => { if (m.type === 'result') order.push('generate'); });
-    const derRun = handleMessage({ type: 'deriveOne', scalarHex: '0x1b1208dc', bits: 256, id: 993 },
+    // in-space probe: a sub-floor scalar would be refused at the gate and the
+    // interleaving this test is about would never be exercised.
+    const derRun = handleMessage({ type: 'deriveOne', scalarHex: '0x' + ((1n << 128n) + 0x1b1208dcn).toString(16), bits: 256, id: 993 },
       (m) => { if (m.type === 'result') order.push('deriveOne'); });
     // drain the patched macrotask queue
     for (let i = 0; i < 20000 && (fifo.length || order.length < 2); i++) {

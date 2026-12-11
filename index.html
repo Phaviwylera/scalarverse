@@ -194,8 +194,8 @@
   <div class="eyebrow">Star inspector</div><h2 id="starTitle">Nothing selected</h2>
   <div class="selected" id="selected"><div class="hint">Click a star in the universe, choose “Pick a star”, or locate an exact scalar.<br>Arrow keys step to the next star in that on-screen direction and load its record here.</div></div>
   <div class="divider"></div>
-  <div class="eyebrow">Locate a scalar</div><p class="sub" style="margin-top:6px">Any decimal or 0x-hex scalar in the space resolves to its exact star.</p>
-  <div class="findrow"><input id="findInput" class="input" type="text" autocomplete="off" placeholder="e.g. 454166748 or 0x1f…"><button id="findBtn" class="btn primary">Locate</button></div>
+  <div class="eyebrow">Locate a scalar</div><p class="sub" style="margin-top:6px">Any decimal or 0x-hex scalar <b>inside the space</b> resolves to its exact star. The space starts at 2<sup>128</sup> — a smaller value is refused, not rounded up, because no such point exists here.</p>
+  <div class="findrow"><input id="findInput" class="input" type="text" autocomplete="off" placeholder="e.g. 340282366920938463463374607431768211456"><button id="findBtn" class="btn primary">Locate</button></div>
   <div class="divider"></div>
   <div class="eyebrow">Sign transfer · offline</div>
   <p class="sub" id="signHint" style="margin-top:6px">Signs a transfer <b>from a session-generated star</b> to a destination you enter. The key never leaves the engine worker and is never an input — signing is limited to the sample this session generated. Not broadcast; funding details (nonce/prevouts) are supplied by you.</p>
