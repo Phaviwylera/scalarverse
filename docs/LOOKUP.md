@@ -168,9 +168,10 @@ which *is* the private key).
 **The floor is 2^64 and it is a refusal, not a warning.** `--from` must be
 ≥ 2^64 — the constant is defined in `scripts/sweep-range.mjs`; a range that
 begins below it is rejected before a single key is derived, exits 1, and writes
-no file. The generator enforces the same floor from the other side: a
-population narrower than 2^96 bits is refused by `src/population.js`, because a
-2^64 space is entirely below the boundary. The reason the floor is
+no file. The generator enforces the same floor from the other side: it draws
+from `[2^64, 2^bits)`, never `[0, 2^bits)`, so no scalar below 2^64 can be
+produced at all — the floor is a property of the distribution, not a filter
+applied to its output. The reason the floor is
 enforced rather than merely printed:
 
 | Range | Status | Why |
@@ -178,6 +179,14 @@ enforced rather than merely printed:
 | `< 2^32` | **refused** | published puzzle ranges, swept continuously by third parties |
 | `< 2^64` | **refused** | brute-forceable; a key someone else can find is not a key |
 | `2^64 … N-1` | allowed | the valid secp256k1 key space |
+
+**The space selector names the TOP, not the bottom.** Choosing `2^128` draws
+from `[2^64, 2^128)`, not `[0, 2^128)`; choosing `2^256` draws from
+`[2^64, 2^256)`. The bottom is always 2^64. So the maximum scalar any setting
+can produce is `2^bits − 1` — at 2^256 that is 2^256 − 1, the largest value a
+256-bit scalar can hold (2^256 itself needs 257 bits and is not a key). The
+smallest is 2^64. The 2^96 rung is the narrowest offered, because a selector
+at or below 2^64 would describe a space that lies entirely below the floor.
 
 A warning suffices only for an operator who reads warnings. The failure here is
 silent: the output file looks like any other, and nothing in it says "these are
