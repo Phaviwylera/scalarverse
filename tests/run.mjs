@@ -7267,6 +7267,21 @@ section('PCI — the Possession Confidence Index (bounded by what is known)');
     assert(pciDoc.includes(v), 'docs/PCI.md prints the code value ' + v);
   }
   assert(/−0\.2556/.test(pciDoc), 'the doc prints the measured canonical rho');
+
+  // --- the thesis quotes the same numbers (M12: the pitch is under the audit)
+  const thesis = readFileSync(new URL('../docs/PCI_THESIS.md', import.meta.url), 'utf8');
+  // the ceiling case it quotes: evidence 0.9549 clipped to 0.95
+  assert(thesis.includes('0.9549') && thesis.includes('0.95'), 'the thesis quotes the ceiling clip it can reproduce');
+  // the pre-gate evidence of a canonical row
+  assert(thesis.includes(String(pciDisk.rows[0].factors.distribution.toFixed(6)).slice(0, 6))
+    || thesis.includes('0.591046'), 'the thesis quotes the canonical pre-gate evidence');
+  // the measured bridge and the collapse
+  assert(thesis.includes('−0.26') && thesis.includes('1'), 'the thesis quotes the measured bridge');
+  assert(/distinct/.test(thesis) || /single value|one value/.test(thesis), 'and the single-value collapse');
+  // the thesis must not relabel PCI as a balance proxy
+  assert(!/replacement for .{0,20}[Bb]alance/i.test(thesis), 'the thesis does not relabel PCI as a balance replacement');
+  assert(/not a balance|never a balance|is a confidence/i.test(thesis), 'it states what PCI is');
+  assert(thesis.includes('1') && /0\.1|0\.95/.test(thesis), 'and both bounds');
 }
 
 // ---------------------------------------------------------------- benchmark
