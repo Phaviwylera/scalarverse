@@ -146,10 +146,11 @@
   <div class="sub" id="probeSummary" style="margin-top:7px"></div>
   <div id="probeList"></div>
   <div class="divider"></div>
-  <div class="eyebrow">SVD · informational pressure diagnostic</div>
-  <p class="sub" style="margin-top:6px">Correlates each star's field stress (|∇ℳ|, the gradient of the modeled density) with its Ω entropy deviation inside its 27-cell neighbourhood, and locates the maximum. Simulation-internal: it ranks this sample's equally-random scalars — it is not a vulnerability of, or evidence about, any real key, address, or system.</p>
-  <button id="svdBtn" class="btn" style="width:100%;margin-top:8px">Locate structural-friction star · SVD</button>
-  <div class="sub" id="svdResult" style="margin-top:6px"></div>
+  <div class="eyebrow">SNR_Max · signal-to-noise maximization</div>
+  <p class="sub" style="margin-top:6px">The primary selection criterion. Each star's <b>signal</b> S is the deviation of its hash/key structure from the expectation of <code>hashes.js</code> output randomized against the Aggregate Chain Statistics (16 structural features, beyond simple entropy); its <b>noise</b> N is the density uncertainty of the geometric field across its 27-cell neighbourhood. SNR_Max = S/N, ranked strictly descending — the top 100 (scalar, address) tuples are the deliverable. Simulation-internal: it ranks this sample's own equally-random scalars and says nothing about any real key, address, or system. Spec: <b>docs/SNR.md</b>.</p>
+  <button id="snrBtn" class="btn" style="width:100%;margin-top:8px">Rank top-100 by SNR_Max · SNR</button>
+  <button id="snrDownloadBtn" class="btn" style="width:100%;margin-top:6px">Download top-100 JSON</button>
+  <div class="sub" id="snrResult" style="margin-top:6px"></div>
   <div class="divider"></div>
   <div class="eyebrow">Resolving informational debt</div>
   <p class="sub" style="margin-top:6px">The export pipeline resolves informational debt: it materializes the deterministic identity records of the sample this system generated so the discrepancy between model and observation can be audited offline. Nothing is broadcast, nothing is queried.</p>

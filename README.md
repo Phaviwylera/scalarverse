@@ -1308,12 +1308,18 @@ fly-to distance is also tightened from the generic 1.15 to a locate distance
 (0.62–0.94, scaled by the star's size) so the matched star actually fills the
 frame on arrival.
 
-**SVD · informational pressure diagnostic** — correlates each star's field
-stress (|∇ℳ|, the density-gradient magnitude) with its Ω entropy deviation
-inside its 27-cell neighbourhood and locates the maximum (simulation-internal;
-ranks the sample's equally-random scalars, nothing about real keys or
-balances). Flies to the star; wired to nothing but the inspector. Full spec:
-[`docs/SVD.md`](docs/SVD.md).
+**SNR_Max · signal-to-noise maximization** — the primary selection
+criterion (it replaces the decommissioned SVD diagnostic). Each star's
+signal `S` is the deviation of its 16-feature `hashes.js` fingerprint
+from the expectation of hashes output randomized against the Aggregate
+Chain Statistics (positional bit densities, diffusion profiles, nibble
+alternation, cross-primitive agreements — beyond simple entropy); its
+noise `N` is the variance of the modeled density field ℳ across its
+27-cell neighbourhood. `SNR_Max = S/N`, ranked strictly descending, with
+the top 100 `(scalar_hex, public_address_hex)` tuples exported as
+`examples/snr-top100.json` (simulation-internal; ranks the sample's
+equally-random scalars, nothing about real keys or balances — wired to
+nothing but the inspector). Full spec: [`docs/SNR.md`](docs/SNR.md).
 
 **Boundary probes of 𝓜** — deterministic synthetic probe scalars projected into
 the sparsest regions of the manifold (sub-median-density band and void shells;

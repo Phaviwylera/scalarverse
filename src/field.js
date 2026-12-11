@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 import { nebulaVertex, nebulaFragment } from './shaders.js';
-// ℳ is shared with the engine worker (SVD diagnostic) via density.js —
+// ℳ is shared with the engine worker (SNR_Max noise term) via density.js —
 // keep the renderer and the worker computing the same field, or they drift.
 import { densityAt } from './density.js';
 export { densityAt };

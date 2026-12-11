@@ -13,10 +13,10 @@ import { pointFromScalar, defaultModel } from './keyspace.js';
 import { randomScalars, fillRange } from './population.js';
 import { deriveWallet } from './derivation.js';
 import { buildWalletTxt, buildDumpJson, buildReadinessManifest, walletFilename } from './export.js';
-import { computeVim, VIM_DEFAULTS, kthNeighborDistancesAsync, median } from './metrics.js';
+import { computeVim, VIM_DEFAULTS, kthNeighborDistancesAsync } from './metrics.js';
 import { generateProbes } from './probes.js';
-import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS, buildGrid } from './mse.js';
-import { densityAt, densityGradientMagnitude } from './density.js';
+import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS } from './mse.js';
+import { computeSnrMax, SNR_DEFAULTS } from './snr.js';
 import { evaluateATF } from './atf.js';
 import { selectParetoCandidates, generatePerturbations, IROI_DEFAULTS } from './iroi.js';
 import { arbitrate, findHWI, cascade, deviationTest, ARBITER_DEFAULTS } from './arbiter.js';
@@ -484,114 +484,69 @@ export async function handleMessage(msg, post) {
       return;
     }
 
-    if (msg.type === 'svd') {
-      // SVD — informational-pressure diagnostic (simulation-internal). NOT a
-      // vulnerability assessment of anything real: every sampled scalar is an
-      // equally-random 256-bit key, and the quantities correlated here exist
-      // only inside the model's own math.
-      //   field stress       := |∇ℳ| at the star — central differences on the
-      //                         analytic population density the nebula, foam
-      //                         and cage visualize (quantum foam is decorative
-      //                         and carries no per-star data, so it cannot be
-      //                         the stress term; the analytic field can)
-      //   entropy deviation  := per-point Ω entropy − median(Ω entropy)
-      //   local coupling r_i := Pearson correlation of the two over the star's
-      //                         27-cell Ω-grid neighbourhood (cells with fewer
-      //                         than MIN_NEIGHBOURS stars get r := 0)
-      // The argmax r_i is the "structural friction" point the panel locates.
-      // Pure analysis — no key material, no balance, no signing.
-      if (!state.words || !state.n) throw new Error('svd: no generated population — generate a universe first');
-      if (!state.omega) throw new Error('svd: Ω field not computed yet — generate first');
-      const { n, arrays } = state;
+    if (msg.type === 'snrMax') {
+      // SNR_Max — signal-to-noise maximization, the PRIMARY SELECTION
+      // CRITERION (replaces the decommissioned SVD diagnostic; docs/SNR.md).
+      // Simulation-internal: every scalar ranked here was drawn by this
+      // session's generator, and the quantities divided here exist only
+      // inside the model's own math.
+      //   signal S_i := ‖(f(s_i) − μ)/σ‖₂ — deviation of the star's
+      //                 hashes.js fingerprint from the aggregate-conditioned
+      //                 null expectation (16 structural features, NOT plain
+      //                 entropy; the null is HMAC-randomized against the
+      //                 Aggregate Chain Statistics mapped into the model)
+      //   noise  N_i := Var ℳ over the 27-cell neighbourhood of the star —
+      //                 density uncertainty of the geometric field field.js
+      //                 renders (sampled at cell centers, occupancy-free)
+      //   SNR_Max    := S_i / N_i, ranked strictly descending (ties: index
+      //                 ascending); the top K tuples (scalar_hex,
+      //                 public_address_hex) are the deliverable.
+      // Sample-scoped provenance: only session-generated scalars are ever
+      // derived here — the same boundary as deriveOne/readiness export.
+      // Pure analysis — no balances, no signing, no foreign keys.
+      if (!state.words || !state.n) throw new Error('snrMax: no generated population — generate a universe first');
+      const { n, bits, arrays, words, wordCount: wc } = state;
       const t0 = Date.now();
-      const pos = arrays.positions;
-      const MIN_NEIGHBOURS = 12;
-      const BINS = 16;
-
-      const stress = new Float32Array(n);
-      const density = new Float32Array(n);
-      for (let i = 0; i < n; i++) {
-        const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
-        stress[i] = densityGradientMagnitude(x, y, z, model);
-        density[i] = densityAt(x, y, z, model);
-        if ((i & 16383) === 16383) await yieldToLoop();
-      }
-      const medEntropy = median(state.omega.components.entropy);
-      const dev = new Float32Array(n);
-      for (let i = 0; i < n; i++) dev[i] = state.omega.components.entropy[i] - medEntropy;
-
-      const grid = buildGrid(pos, n, BINS);
-      const { B, cellOf } = grid;
-      const cells = B * B * B;
-      const cnt = new Float64Array(cells);
-      const sx = new Float64Array(cells), sy = new Float64Array(cells);
-      const sxx = new Float64Array(cells), syy = new Float64Array(cells), sxy = new Float64Array(cells);
-      const cellIdx = new Uint32Array(n);
-      for (let i = 0; i < n; i++) {
-        const c = cellOf(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
-        cellIdx[i] = c;
-        const xs = stress[i], ys = dev[i];
-        cnt[c]++; sx[c] += xs; sy[c] += ys; sxx[c] += xs * xs; syy[c] += ys * ys; sxy[c] += xs * ys;
-      }
-      const rField = new Float32Array(n);
-      for (let i = 0; i < n; i++) {
-        const c = cellIdx[i];
-        const iz = c % B;
-        const iy = ((c - iz) / B) % B;
-        const ix = Math.floor((c - iz - iy * B) / (B * B));
-        let N = 0, Sx = 0, Sy = 0, Sxx = 0, Syy = 0, Sxy = 0;
-        for (let dx = -1; dx <= 1; dx++) {
-          const jx = ix + dx;
-          if (jx < 0 || jx >= B) continue;
-          for (let dy = -1; dy <= 1; dy++) {
-            const jy = iy + dy;
-            if (jy < 0 || jy >= B) continue;
-            for (let dz = -1; dz <= 1; dz++) {
-              const jz = iz + dz;
-              if (jz < 0 || jz >= B) continue;
-              const cc = (jx * B + jy) * B + jz;
-              const m = cnt[cc];
-              if (m === 0) continue;
-              N += m; Sx += sx[cc]; Sy += sy[cc]; Sxx += sxx[cc]; Syy += syy[cc]; Sxy += sxy[cc];
-            }
-          }
-        }
-        if (N < MIN_NEIGHBOURS) { rField[i] = 0; continue; }
-        const vx = N * Sxx - Sx * Sx;
-        const vy = N * Syy - Sy * Sy;
-        const cov = N * Sxy - Sx * Sy;
-        rField[i] = (vx > 0 && vy > 0) ? Math.max(-1, Math.min(1, cov / Math.sqrt(vx * vy))) : 0;
-        if ((i & 32767) === 32767) await yieldToLoop();
-      }
-      let bestI = 0, bestR = -Infinity, bestAbsI = 0, bestAbsR = 0;
+      const K = Math.max(1, Math.min(1000, (msg.K | 0) || SNR_DEFAULTS.K));
+      const scalars = new Array(n);
+      for (let i = 0; i < n; i++) scalars[i] = scalarFromWords(words, i * wc, wc);
+      const res = await computeSnrMax({
+        scalars,
+        positions: arrays.positions,
+        model,
+        K,
+        bits,
+        nullSize: Math.max(2, (msg.nullSize | 0) || SNR_DEFAULTS.nullSize),
+        yieldFn: yieldToLoop,
+      });
+      await yieldToLoop();
+      // Public addresses for the ranked tuples only: one derivation per
+      // top-K entry (never a full-sample key pass).
       const top = [];
-      for (let i = 0; i < n; i++) {
-        const r = rField[i];
-        if (r > bestR) { bestR = r; bestI = i; }
-        const a = Math.abs(r);
-        if (a > bestAbsR) { bestAbsR = a; bestAbsI = i; }
-        if (top.length < 5) {
-          top.push({ index: i, correlation: r });
-          top.sort((a, b) => b.correlation - a.correlation);
-        } else if (r > top[4].correlation) {
-          top[4] = { index: i, correlation: r };
-          top.sort((a, b) => b.correlation - a.correlation);
-        }
+      for (const t of res.top) {
+        const rec = deriveWallet(scalars[t.index]);
+        if (!rec.valid) continue; // astronomically rare: out-of-range draw
+        top.push({
+          rank: top.length + 1,
+          index: t.index,
+          scalar_hex: rec.scalar_hex,
+          public_address_hex: rec.public_ethereum_address,
+          snr_max: t.snr_max,
+          signal: t.signal,
+          noise: t.noise,
+        });
+        if (top.length >= K) break;
       }
       post({
         type: 'result', id,
-        index: bestI,
-        correlation: bestR,
-        maxAbsIndex: bestAbsI,
-        maxAbsCorrelation: bestAbsR,
-        stress: stress[bestI],
-        entropyDeviation: dev[bestI],
-        entropy: state.omega.components.entropy[bestI],
-        density: density[bestI],
-        neighbourhoodMin: MIN_NEIGHBOURS,
-        gridBins: B,
-        medianEntropy: medEntropy,
+        metric: 'SNR_Max',
+        K: top.length,
+        n, bits,
         top,
+        params: res.params,
+        nullCondition: res.nullDist.condition,
+        signal: { mean: res.stats.signalMean, max: res.stats.signalMax },
+        noise: { mean: res.stats.noiseMean, min: res.stats.noiseMin, atFloor: res.stats.noiseAtFloor },
         elapsedMs: Date.now() - t0,
       });
       return;

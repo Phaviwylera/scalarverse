@@ -3,10 +3,14 @@
  *
  * Pure module (no three.js, no DOM) shared by the renderer
  * (field.js: nebula/foam/cage luminance) and the engine worker
- * (worker-core.js: the SVD diagnostic's field-stress gradient).
+ * (worker-core.js: the SNR_Max diagnostic's noise term via snr.js).
  *
  * ℳ is the same weighted Gaussian-hub/void mixture the sampler draws from —
  * it is the *model's own* field, not a measurement of anything real.
+ *
+ * Shared with the engine worker (worker-core.js: the SNR_Max diagnostic's
+ * noise term, src/snr.js noiseField) — keep the renderer and the worker
+ * computing the same field, or they drift.
  */
 
 /** Analytic density of the modeled wallet population at a point. */
@@ -27,9 +31,10 @@ export function densityAt(x, y, z, model) {
 
 /**
  * |∇ℳ| at a point, by central differences on the analytic field.
- * This is the "field stress" magnitude used by the SVD diagnostic:
- * the local pressure the population model exerts across space — i.e.
+ * The local pressure the population model exerts across space — i.e.
  * where the deterministic structure of the model is changing fastest.
+ * Formerly the SVD diagnostic's stress term; retained as a general
+ * field utility (the SNR_Max noise term uses Var ℳ, not |∇ℳ|).
  * Units and scale are arbitrary; only relative ranking is meaningful.
  */
 export function densityGradientMagnitude(x, y, z, model, h = 1e-3) {

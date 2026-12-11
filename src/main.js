@@ -11,6 +11,7 @@ import { downloadFile } from './export.js';
 import { OrbitControls } from './controls.js';
 import { screenBasis, keyToDirection, stepFrom, neighbourWindow } from './navigate.js';
 import { initUI } from './ui.js';
+import { buildSnrDocument } from './snr.js';
 import { starVertex, starFragment } from './shaders.js';
 import { createSyncListener, loadEndpointConfig, saveEndpointConfig, SYNC_STATES } from './sync/listener.js';
 import { EthRpcCollector, BtcRpcCollector } from './sync/collectors.js';
@@ -980,19 +981,31 @@ const ui = initUI({
     ui.toast('Star #' + formatGrouped(BigInt(idx + 1)) + ' located');
     return { found: true, index: idx, reveal };
   },
-  onLocateSVD: async () => {
+  onRunSNRMax: async () => {
     if (!scalarWords) { ui.toast('Generate a universe first'); return null; }
-    const res = await callWorker({ type: 'svd' });
-    // fly to the diagnostic star exactly like a lookup hit — inspector only,
-    // never the signing path: an SVD pick is not a mandate and stages nothing
-    const idx = res.index;
+    const res = await callWorker({ type: 'snrMax', K: 100 });
+    // fly to the rank-1 star exactly like a lookup hit — inspector only,
+    // never the signing path: an SNR pick is not a mandate and stages nothing
+    const idx = res.top[0].index;
     const reveal = revealStar(idx);
     const p = pointFromScalar(scalarAt(idx), bits, model);
     controls.flyTo(new THREE.Vector3(p.x, p.y, p.z), locateDistance(idx, { sampled, size: p.size }));
     selectIndex(idx, false);
     placeMarker(p.x, p.y, p.z);
-    ui.toast('SVD diagnostic · star #' + formatGrouped(BigInt(idx + 1)) + ' · r = ' + res.correlation.toFixed(3));
+    ui.toast('SNR_Max · rank #1 · star #' + formatGrouped(BigInt(idx + 1)) + ' · SNR = ' + Number(res.top[0].snr_max).toPrecision(4));
     return { ...res, reveal };
+  },
+  onDownloadSNR: (res) => {
+    // the documentation artifact: schema'd top-K tuples with SNR_Max values
+    const doc = buildSnrDocument({
+      top: res.top,
+      params: res.params,
+      condition: res.nullCondition,
+      population: { n: res.n, bits: res.bits },
+      stats: { signal: res.signal, noise: res.noise },
+    });
+    downloadFile('Scalarverse_SNR_Top100.json', JSON.stringify(doc, null, 2), 'application/json');
+    ui.toast('Downloaded Scalarverse_SNR_Top100.json');
   },
   onBuildAddressIndex: async (onProgress) => {
     if (!scalarWords) { ui.toast('Generate a universe first'); return null; }
