@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { pointFromScalar, formatGrouped, defaultModel } from './keyspace.js';
-import { MAX_RENDER, DEFAULT_SAMPLE } from './population.js';
+import { MAX_RENDER, DEFAULT_SAMPLE, checkScalarInSpace } from './population.js';
 import { downloadFile, buildWeakKeyTxt, buildWeakKeyReport } from './export.js';
 import { OrbitControls } from './controls.js';
 import { screenBasis, keyToDirection, stepFrom, neighbourWindow } from './navigate.js';
@@ -663,15 +663,39 @@ function pickAt(cx, cy) {
 }
 
 function locateScalar(s) {
+  // The floor applies to INPUT, not only to the generator. Before this check,
+  // `locateScalar(12345n)` mapped a 14-bit scalar onto a star and reported
+  // "Scalar located in the keyspace" — an answer about a point that does not
+  // exist in this space. No scalar below 2^128 is part of the universe, so
+  // there is nothing there to fly to.
+  const verdict = checkScalarInSpace(s);
+  if (!verdict.ok) {
+    if (verdict.reason === 'below-floor') {
+      ui.toast('Scalar is below the 2^128 floor — no such point exists in this space. '
+        + 'The smallest scalar is 2^128 = ' + (1n << 128n).toString());
+    } else if (verdict.reason === 'at-or-above-curve-order') {
+      ui.toast('Scalar is at or above the secp256k1 curve order — not a valid key, so not a star');
+    } else {
+      ui.toast('Enter a decimal or 0x-hex scalar');
+    }
+    return null;
+  }
   const max = (1n << BigInt(bits)) - 1n;
   if (s > max) {
     ui.toast('Scalar exceeds 2^' + bits + ' — clamped to the space');
     s &= max;
+    // Clamping can only move a value DOWN, so re-check the floor: a scalar
+    // marginally above 2^bits can mask to something below 2^128.
+    if (!checkScalarInSpace(s).ok) {
+      ui.toast('After clamping to 2^' + bits + ' the scalar falls below the 2^128 floor');
+      return null;
+    }
   }
   const p = pointFromScalar(s, bits, model);
   controls.flyTo(new THREE.Vector3(p.x, p.y, p.z), 1.15);
   describeStar('Located scalar', s);
   ui.toast('Scalar located in the keyspace');
+  return s;
 }
 
 // --- bulk export (worker) ------------------------------------------------

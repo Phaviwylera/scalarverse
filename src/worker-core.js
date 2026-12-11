@@ -13,6 +13,7 @@ import { pointFromScalar, defaultModel } from './keyspace.js';
 import { randomScalars, fillRange } from './population.js';
 import { deriveWallet, ethereumAddressOf, scalarHex } from './derivation.js';
 import { scanWeakKeys } from './audit.js';
+import { checkScalarInSpace, MIN_SCALAR } from './population.js';
 import { buildWalletTxt, buildDumpJson, buildReadinessManifest, buildAddressTxt, addressTxtCount, walletFilename } from './export.js';
 import { computeVim, VIM_DEFAULTS, kthNeighborDistancesAsync } from './metrics.js';
 import { generateProbes } from './probes.js';
@@ -288,6 +289,20 @@ export async function handleMessage(msg, post) {
 
     if (msg.type === 'deriveOne') {
       const scalar = BigInt(msg.scalarHex);
+      // The floor binds every entry point, not just the generator. A scalar
+      // below 2^128 is not part of this space, so there is no record to return
+      // for it — and deriving one would be answering a question the space
+      // cannot pose. Same refusal the locate box gives, at the worker's layer.
+      const verdict = checkScalarInSpace(scalar);
+      if (!verdict.ok) {
+        post({
+          type: 'error', id,
+          error: verdict.reason === 'below-floor'
+            ? 'deriveOne: scalar is below the 2^128 floor (minimum ' + MIN_SCALAR + ') — not part of this space'
+            : 'deriveOne: scalar is at or above the secp256k1 curve order — not a valid key',
+        });
+        return;
+      }
       const key = ('0x' + scalar.toString(16)).toLowerCase();
       let entry = state.recordCache ? state.recordCache.get(key) : null;
       const wasCached = !!entry;

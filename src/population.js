@@ -107,6 +107,29 @@ export function drawRange(bits) {
 }
 
 /**
+ * THE FLOOR, AS A CHECK ON INPUT. Is `s` a scalar this system is allowed to
+ * place in the universe?
+ *
+ * The floor is not only a property of the draw. `drawRange` keeps the
+ * GENERATOR above 2^128, but a scalar typed into the locate box, or sent to
+ * deriveOne by any caller, is not produced by the generator — and it used to
+ * be accepted and mapped to a star regardless. So a user could type `12345`
+ * and be told it had been "located", which is a nonsense answer: no scalar
+ * below the floor belongs to this space at all.
+ *
+ * Returns { ok, reason } rather than throwing, because the two callers treat a
+ * rejection differently: the UI toasts it, the worker returns an error. The
+ * upper bound is the curve order, for the same reason drawRange caps there —
+ * at or above N there is no key.
+ */
+export function checkScalarInSpace(s) {
+  if (typeof s !== 'bigint') return { ok: false, reason: 'not-a-scalar' };
+  if (s < MIN_SCALAR) return { ok: false, reason: 'below-floor' };
+  if (s >= N) return { ok: false, reason: 'at-or-above-curve-order' };
+  return { ok: true, reason: null };
+}
+
+/**
  * Rejection-sample a uniform BigInt in [lo, hi), consuming from `next32`.
  *
  * A candidate `d` is drawn uniformly on [0, hi) — exactly the words the old
