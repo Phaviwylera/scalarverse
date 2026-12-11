@@ -3,7 +3,7 @@
  * Covers: hash vectors, secp256k1 derivation vectors, keyspace mapping,
  * export schemas, adapter mapping, and a derivation benchmark.
  */
-import { sha256, keccak_256, ripemd160, toHex, fromHex } from '../src/hashes.js';
+import { sha256, keccak_256, ripemd160, toHex, fromHex, scalarToBytes32 } from '../src/hashes.js';
 import { getPublicKey, publicKeyPoint, isOnCurve, GX, GY, N, isWithinKeyRange } from '../src/secp256k1.js';
 import { deriveWallet, scalarHash16, scalarHex, toChecksumAddress, parseEthAddress } from '../src/derivation.js';
 import { pointFromScalar, defaultModel, aggregatePerDot, weightSum } from '../src/keyspace.js';
@@ -24,6 +24,11 @@ import {
   computeOmega, omegaConfidence, stressTestSIH, shannon, buildGrid, lcg,
   OMEGA_DEFAULTS, describeState,
 } from '../src/mse.js';
+import {
+  SNR_DEFAULTS, SNR_FEATURE_COUNT, SNR_SCHEMA_ID, SNR_CONDITION_SCHEMA,
+  aggregateCondition, aggregateKey, maskToBits, hashStructureFeatures,
+  buildNullDistribution, noiseField, computeSnrMax, buildSnrDocument,
+} from '../src/snr.js';
 import { buildProofStructure, PROOF_SCHEMA_ID } from '../src/proof.js';
 import {
   evaluateATF, rankCandidates, assertTransition, commitSequence,
@@ -803,28 +808,99 @@ section('inverse index (sample-wide address → star)');
   assert(posts[0].distinctEth === 200 && posts[0].collisions === 0 && posts[0].indexedCoverage === 1, 'miss carries the same coverage metric as a hit');
 }
 
-// ------------------------------------- SVD diagnostic (simulation-internal)
-section('SVD diagnostic (simulation-internal)');
+// ------------------------------------- SNR_Max (primary selection criterion)
+section('SNR_Max — signal-to-noise maximization (simulation-internal)');
 {
+  // --- S: aggregate-conditioned hash-structure fingerprint -------------
+  const model = defaultModel();
+  const condA = aggregateCondition(model);
+  const condB = aggregateCondition({ ...model, wealthAlpha: 1.9 });
+  assert(typeof condA === 'string' && condA.includes('scalarverse.snr-null/1'), 'aggregate condition carries its schema id');
+  assert(condA !== condB, 'aggregate condition changes with the Aggregate Chain Statistics');
+  const key = aggregateKey(model);
+  assert(key.length === 32, 'K_agg = sha256(condition) is 32 bytes');
+
+  const bytes = scalarToBytes32(0x1234567890abcdefn);
+  const f1 = hashStructureFeatures(bytes, key);
+  const f2 = hashStructureFeatures(bytes, key);
+  assert(f1.length === 16 && Array.from(f1).every(Number.isFinite), 'fingerprint has 16 finite features');
+  assert(Array.from(f1).every((v, i) => v === f2[i]), 'fingerprint is deterministic');
+  assert(f1[0] >= 0 && f1[0] <= 1 && f1[11] >= 0 && f1[11] <= 1 && f1[12] >= -1 && f1[12] <= 1, 'feature ranges: densities and autocorrelation are bounded');
+
+  // bit-width masking: a 128-bit draw must not keep 256-bit structure
+  const wide = new Uint8Array(32).fill(0xff);
+  maskToBits(wide, 128);
+  assert(wide.slice(0, 16).every((b) => b === 0) && wide[16] === 0xff, 'maskToBits zeroes the bits above the sample width');
+
+  // --- the null: hashes.js output randomized against the aggregates -----
+  const ndA1 = buildNullDistribution({ model, size: 512 });
+  const ndA2 = buildNullDistribution({ model, size: 512 });
+  const ndB = buildNullDistribution({ model: { ...model, wealthAlpha: 1.9 }, size: 512 });
+  assert(ndA1.size === 512 && ndA1.mu.length === 16 && ndA1.sigma.length === 16, 'null reports μ/σ per feature');
+  assert(Array.from(ndA1.mu).every(Number.isFinite) && Array.from(ndA1.sigma).every((s) => s >= 1e-6), 'null μ finite, σ floored at sigmaFloor');
+  assert(Array.from(ndA1.mu).every((v, i) => v === ndA2.mu[i] && ndA1.sigma[i] === ndA2.sigma[i]), 'null is deterministic for the same aggregates');
+  assert(Array.from(ndA1.mu).some((v, i) => v !== ndB.mu[i]), 'null expectation moves when the aggregates move');
+
+  // --- N: density uncertainty of the geometric distribution -------------
+  const pos = new Float32Array([0, 0, 0, 0.4, -0.1, 0.3, -0.5, 0.2, -0.2]);
+  const noise = noiseField(pos, 3, { model, bins: 8 });
+  assert(noise.length === 3 && Array.from(noise).every((v) => Number.isFinite(v) && v >= 1e-12), 'noise is finite and floored per star');
+
+  // --- the worker message: the ranked top-K tuples ----------------------
   const posts = [];
   const post = (m) => posts.push(m);
   const { handleMessage } = await import('../src/worker-core.js');
   await handleMessage({ type: 'generate', n: 1200, bits: 256, seed: 5150, id: 970 }, post);
   posts.length = 0;
-  await handleMessage({ type: 'svd', id: 971 }, post);
-  const sv = posts.find((m) => m.type === 'result');
-  assert(sv && Number.isInteger(sv.index) && sv.index >= 0 && sv.index < 1200, 'SVD returns a sample index in range');
-  assert(typeof sv.correlation === 'number' && sv.correlation <= 1 && sv.correlation >= -1, 'SVD correlation within [-1, 1]');
-  assert(Number.isFinite(sv.stress) && Number.isFinite(sv.entropyDeviation) && Number.isFinite(sv.entropy), 'SVD reports finite stress, entropy, and deviation');
-  assert(Array.isArray(sv.top) && sv.top.length === 5 && sv.top[0].index === sv.index, 'SVD top-5 places the argmax first');
-  assert(sv.top.every((t, i, a) => i === 0 || a[i - 1].correlation >= t.correlation), 'SVD top-5 sorted by correlation');
-  assert(!('private_key_hex' in sv) && !('bitcoin_address' in sv) && !('scalar_hex' in sv), 'SVD result carries no key material (inspector derives on selection)');
-  assert(sv.neighbourhoodMin === 12 && sv.gridBins === 16, 'SVD reports its estimator parameters');
-  const corr = sv.correlation, idx = sv.index;
+  await handleMessage({ type: 'snrMax', id: 971 }, post);
+  const snr = posts.find((m) => m.type === 'result');
+  assert(snr && snr.metric === 'SNR_Max', 'snrMax replies with the SNR_Max metric');
+  assert(snr.n === 1200 && snr.bits === 256, 'snrMax reports the population it ranked');
+  assert(Array.isArray(snr.top) && snr.top.length === 100, 'output mandate: top K = 100 tuples');
+  assert(snr.params.K === 100 && snr.params.featureCount === 16 && snr.params.nullSize === 8192, 'params carry K, feature count, and null size');
+  assert(snr.top.every((t, i, a) => i === 0 || a[i - 1].snr_max > t.snr_max || (a[i - 1].snr_max === t.snr_max && a[i - 1].index < t.index)), 'ranked strictly by SNR_Max (ties: index ascending)');
+  assert(snr.top.every((t, i) => t.rank === i + 1), 'ranks are 1..K');
+  assert(new Set(snr.top.map((t) => t.index)).size === 100, 'ranked indices are unique');
+  assert(snr.top.every((t) => t.index >= 0 && t.index < 1200), 'ranked indices are inside the sample');
+  assert(snr.top.every((t) => /^0x[0-9a-f]{64}$/.test(t.scalar_hex)), 'each tuple carries a 64-hex scalar');
+  assert(snr.top.every((t) => /^0x[0-9a-fA-F]{40}$/.test(t.public_address_hex)), 'each tuple carries a 40-hex public address');
+  assert(snr.top.every((t) => !('private_key_hex' in t) && !('bitcoin_address' in t)), 'tuples carry exactly the mandated pair — no extra key material');
+  assert(snr.top.every((t) => Math.abs(t.snr_max - t.signal / t.noise) <= 1e-9 * Math.max(1, t.snr_max)), 'SNR_Max = S / N on every row');
+  assert(snr.top.every((t) => Number.isFinite(t.snr_max) && t.snr_max > 0 && t.signal > 0 && t.noise > 0), 'S, N, and SNR_Max are finite and positive');
+  // sample-scoped provenance: each tuple re-derives from its own scalar
+  for (const t of snr.top.slice(0, 5)) {
+    const rec = deriveWallet(BigInt(t.scalar_hex));
+    assert(rec.valid && rec.public_ethereum_address === t.public_address_hex, 'tuple address re-derives from the tuple scalar (session sample)');
+  }
+  assert(typeof snr.nullCondition === 'string' && snr.nullCondition.includes('scalarverse.snr-null/1'), 'result carries the aggregate conditioning it used');
+  assert(Number.isFinite(snr.signal.mean) && Number.isFinite(snr.noise.min), 'result reports signal/noise summary statistics');
+  assert(Number.isInteger(snr.noise.atFloor) && snr.noise.atFloor >= 0 && snr.noise.atFloor < snr.n, 'result reports how many stars sit on the noise floor');
+
+  // deterministic: same sample + same aggregates → same ranked list
+  const snapshot = JSON.stringify(snr.top.map((t) => [t.rank, t.index, t.snr_max]));
   posts.length = 0;
-  await handleMessage({ type: 'svd', id: 972 }, post);
-  const sv2 = posts.find((m) => m.type === 'result');
-  assert(sv2.index === idx && sv2.correlation === corr, 'SVD is deterministic for the same sample');
+  await handleMessage({ type: 'snrMax', id: 972 }, post);
+  const snr2 = posts.find((m) => m.type === 'result');
+  assert(JSON.stringify(snr2.top.map((t) => [t.rank, t.index, t.snr_max])) === snapshot, 'SNR_Max ranking is deterministic for the same sample');
+
+  // the documentation artifact schema
+  const doc = buildSnrDocument({
+    top: snr.top, params: snr.params, condition: snr.nullCondition,
+    population: { n: snr.n, bits: snr.bits },
+    stats: { signal: snr.signal, noise: snr.noise },
+  });
+  assert(doc.schema === 'scalarverse.snr-top100/1' && doc.metric === 'SNR_Max', 'document carries the schema id and metric');
+  assert(doc.count === 100 && doc.ranked.length === 100 && doc.ranked[0].snr_max >= doc.ranked[99].snr_max, 'document holds the ordered top-100 with SNR_Max values');
+  assert(typeof doc.simulation_notice === 'string' && doc.simulation_notice.includes('SIMULATED SAMPLE ONLY'), 'document carries the simulation notice');
+  assert(typeof doc.ordering === 'string' && doc.ordering.includes('descending SNR_Max'), 'document states the ordering');
+
+  // the on-disk deliverable matches the schema it documents
+  const snrDisk = JSON.parse(readFileSync(new URL('../examples/snr-top100.json', import.meta.url), 'utf8'));
+  assert(snrDisk.schema === SNR_SCHEMA_ID && snrDisk.metric === 'SNR_Max', 'examples/snr-top100.json carries the SNR schema and metric');
+  assert(snrDisk.count === 100 && snrDisk.ranked.length === 100, 'on-disk artifact holds the top-100 tuples');
+  assert(snrDisk.ranked.every((t, i, a) => i === 0 || a[i - 1].snr_max > t.snr_max), 'on-disk artifact is strictly ordered by SNR_Max');
+  assert(snrDisk.ranked.every((t) => /^0x[0-9a-f]{64}$/.test(t.scalar_hex) && /^0x[0-9a-fA-F]{40}$/.test(t.public_address_hex) && Number.isFinite(t.snr_max) && t.snr_max > 0), 'on-disk tuples are (scalar, address) pairs with finite positive SNR_Max');
+  assert(snrDisk.stats && snrDisk.stats.signal && snrDisk.stats.noise && Number.isInteger(snrDisk.stats.noise.atFloor), 'on-disk stats carry signal/noise summaries incl. floor share');
 }
 
 // ------------------------------------- gap-filling probes + audit patterns

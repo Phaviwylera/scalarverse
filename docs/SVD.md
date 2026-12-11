@@ -1,5 +1,14 @@
 # SVD — the informational-pressure diagnostic (simulation-internal)
 
+> **Decommissioned (2026-12-11).** Superseded as the system's primary
+> selection criterion by **[`SNR.md`](SNR.md)** (SNR_Max, engine message
+> `snrMax`) — SVD was judged too structurally conservative: it correlated
+> two derived fields inside the model but never measured a star against
+> the aggregate-conditioned expectation of its own hash structure. The
+> `svd` engine message has been removed; this document is retained for
+> provenance. Its **non-goals (§3) remain binding** on the successor —
+> see `docs/SNR.md` §6.
+
 **Status:** implemented. Engine worker message `svd` (`src/worker-core.js`),
 renderer-visible as "Locate structural-friction star · SVD". Shared field:
 [`../src/density.js`](../src/density.js). Composes with [`MSE`](MSE.md)

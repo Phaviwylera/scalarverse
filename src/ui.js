@@ -136,20 +136,25 @@ export function initUI(handlers) {
     if (row) handlers.onShowProbe(row.dataset.scalar);
   });
 
-  // --- SVD: informational-pressure diagnostic (simulation-internal) -----
-  $('svdBtn').onclick = async (e) => {
+  // --- SNR_Max: signal-to-noise maximization (primary selection criterion) --
+  let lastSNR = null;
+  $('snrBtn').onclick = async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
-    btn.textContent = '⟳ Correlating…';
+    btn.textContent = '⟳ Maximizing…';
     try {
-      const res = await handlers.onLocateSVD();
-      if (res) api.showSVDResult(res);
+      const res = await handlers.onRunSNRMax();
+      if (res) { lastSNR = res; api.showSNRResult(res); }
     } catch (err) {
       console.error(err);
-      $('svdResult').innerHTML = '<span style="color:#ff6b5e">SVD failed: ' + String(err && err.message || err).replace(/</g, '&lt;') + '</span>';
+      $('snrResult').innerHTML = '<span style="color:#ff6b5e">SNR_Max failed: ' + String(err && err.message || err).replace(/</g, '&lt;') + '</span>';
     }
     btn.disabled = false;
-    btn.textContent = 'Locate structural-friction star · SVD';
+    btn.textContent = 'Rank top-100 by SNR_Max · SNR';
+  };
+  $('snrDownloadBtn').onclick = () => {
+    if (!lastSNR) { toast('Run SNR_Max first'); return; }
+    handlers.onDownloadSNR(lastSNR);
   };
 
   // --- data export -----------------------------------------------------
@@ -788,18 +793,26 @@ export function initUI(handlers) {
       const pct = Math.round((done / Math.max(1, total)) * 100);
       $('lookupBtn').textContent = '⟳ Scanning… ' + pct + '%';
     },
-    showSVDResult(res) {
-      $('svdResult').innerHTML =
-        '<div class="value" style="color:#7ee7ff">★ star #' + formatGrouped(BigInt(res.index + 1)) + '</div>' +
-        '<div class="coord">r = ' + res.correlation.toFixed(3)
-          + ' (field stress × entropy deviation · 27-cell neighbourhood)'
-          + ' · |∇ℳ| ' + Number(res.stress).toExponential(2)
-          + ' · ΔH ' + (res.entropyDeviation >= 0 ? '+' : '') + Number(res.entropyDeviation).toFixed(3) + '</div>' +
-        '<div class="coord">runner-up correlations: '
-          + (res.top || []).slice(1, 4).map((t) => '#' + formatGrouped(BigInt(t.index + 1)) + ' (' + t.correlation.toFixed(2) + ')').join(', ')
-          + '</div>' +
-        '<div class="coord">camera moved, inspector updated, marker placed</div>' +
-        '<div class="coord" style="color:#ffb86b">synthetic diagnostic of this simulation’s own field — it ranks this sample’s equally-random scalars and says nothing about any real key, address, or system</div>';
+    showSNRResult(res) {
+      const fmt = (v) => Number(v).toPrecision(4);
+      const top = res.top || [];
+      const head = top[0];
+      const rows = top.slice(1, 8).map((t) =>
+        `<div class="sigrow" title="SNR_Max ${fmt(t.snr_max)} · S ${fmt(t.signal)} · N ${Number(t.noise).toExponential(2)}">`
+        + `<span class="sigrank">#${t.rank}</span>`
+        + `<span class="sigidx">star ${formatGrouped(BigInt(t.index + 1))}</span>`
+        + `<span class="sigscore">${fmt(t.snr_max)}</span></div>`).join('');
+      $('snrResult').innerHTML =
+        (head ? '<div class="value" style="color:#7ee7ff">★ rank #1 · star #' + formatGrouped(BigInt(head.index + 1)) + '</div>'
+          + '<div class="coord">SNR_Max = ' + fmt(head.snr_max)
+          + ' · S = ' + fmt(head.signal) + ' · N = ' + Number(head.noise).toExponential(2) + '</div>'
+          : '')
+        + rows
+        + '<div class="coord">K = ' + res.K + ' of n = ' + formatGrouped(BigInt(res.n))
+        + ' · S = ‖Δ hash structure‖ over ' + (res.params && res.params.featureCount) + ' features (null R = '
+        + (res.params && res.params.nullSize) + ') · N = Var ℳ over 27-cell neighbourhood</div>'
+        + '<div class="coord">ordered strictly by SNR_Max · top-100 JSON ready via the download button</div>'
+        + '<div class="coord" style="color:#ffb86b">ranks this sample’s own generated scalars by a statistic of its own field — it says nothing about any real key, address, or system</div>';
     },
     setIndexStatus(stats) {
       const el = $('indexStatus');

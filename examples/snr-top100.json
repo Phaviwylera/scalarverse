@@ -1,0 +1,938 @@
+{
+  "schema": "scalarverse.snr-top100/1",
+  "generated_at": "2026-12-11T03:25:36.785Z",
+  "metric": "SNR_Max",
+  "simulation_notice": "SIMULATED SAMPLE ONLY — every tuple is a scalar this simulation generated, ranked by a statistic of its own hash structure and its own modeled density field. No real wallet was scanned, no balance was queried, nothing was signed. Never fund these keys.",
+  "ordering": "strictly descending SNR_Max (ties: sample index ascending)",
+  "params": {
+    "K": 100,
+    "featureCount": 16,
+    "nullSize": 8192,
+    "bins": 24,
+    "sigmaFloor": 0.000001,
+    "noiseFloor": 1e-12,
+    "bitWidth": 256,
+    "ordering": "snr_max desc, index asc"
+  },
+  "aggregate_conditioning": "{\"schema\":\"scalarverse.snr-null/1\",\"wealthAlpha\":1.2,\"clusters\":[{\"weight\":0.15,\"sigma\":0.16,\"hub\":0.75},{\"weight\":0.11,\"sigma\":0.15,\"hub\":0.6},{\"weight\":0.09,\"sigma\":0.18,\"hub\":0.3},{\"weight\":0.08,\"sigma\":0.18,\"hub\":0.25},{\"weight\":0.07,\"sigma\":0.14,\"hub\":0.2},{\"weight\":0.06,\"sigma\":0.14,\"hub\":0.15},{\"weight\":0.05,\"sigma\":0.12,\"hub\":0.1},{\"weight\":0.04,\"sigma\":0.11,\"hub\":0.1}],\"voids\":[{\"radius\":0.34},{\"radius\":0.2}]}",
+  "population": {
+    "n": 200000,
+    "bits": 256,
+    "seed": 20261211,
+    "generator": "randomScalars(n, bits, seed) — session sample"
+  },
+  "stats": {
+    "signal": {
+      "mean": 3.9251868662197746,
+      "max": 8.100490642069317
+    },
+    "noise": {
+      "mean": 0.0008014934483670515,
+      "min": 1e-12,
+      "atFloor": 500
+    }
+  },
+  "count": 100,
+  "ranked": [
+    {
+      "rank": 1,
+      "index": 188733,
+      "scalar_hex": "0x196aece9da0a3cd22f96715ad61571047e8c6ede99ad39d5ec67555edf5e5138",
+      "public_address_hex": "0x85993E61843BeECb558004a05443d2B02D1ff4E1",
+      "snr_max": 6603039088622.21,
+      "signal": 6.60303908862221,
+      "noise": 1e-12
+    },
+    {
+      "rank": 2,
+      "index": 54972,
+      "scalar_hex": "0x932d8dff70ddea767ffadb5fb6b40bf7ce94f2524b0ddd9de77ebd8229125945",
+      "public_address_hex": "0xB3ee682f21F01B36C52EE6257fD3B650B1699056",
+      "snr_max": 6446055835488.345,
+      "signal": 6.446055835488345,
+      "noise": 1e-12
+    },
+    {
+      "rank": 3,
+      "index": 11733,
+      "scalar_hex": "0x54a9692e481e28e82d6ea349d9f8068afc0c69de57c5b9e5ffd45ab9e4eb5ff8",
+      "public_address_hex": "0x801154Da12729C0BC5c3Ed09478cDc2c653114Ed",
+      "snr_max": 6294159416480.031,
+      "signal": 6.294159416480031,
+      "noise": 1e-12
+    },
+    {
+      "rank": 4,
+      "index": 81880,
+      "scalar_hex": "0xd99ebaf5d6c3af35c78e8a47ce0a45a4516e599bd1f3e2151b938d6d2dfd1632",
+      "public_address_hex": "0xAAfEaB781b5e9394C72463d98f213686e8D3d964",
+      "snr_max": 6246136781326.632,
+      "signal": 6.246136781326632,
+      "noise": 1e-12
+    },
+    {
+      "rank": 5,
+      "index": 186332,
+      "scalar_hex": "0xf7d2d31f1b9ddd27a714ca5bf5a91bf40c29e37f388570dc4549c9f3f2856ec8",
+      "public_address_hex": "0x5454588b0D49e451646ad03850f09C31270DF392",
+      "snr_max": 5980996274712.616,
+      "signal": 5.980996274712616,
+      "noise": 1e-12
+    },
+    {
+      "rank": 6,
+      "index": 170178,
+      "scalar_hex": "0x9c591574600e8bef9f155996b0d7f32598ddfbfcd3ef6d8df58486e2ce467d8e",
+      "public_address_hex": "0xB48a39B99C02a0A8f84Bc2F2441560823155e9bb",
+      "snr_max": 5838287555671.215,
+      "signal": 5.838287555671215,
+      "noise": 1e-12
+    },
+    {
+      "rank": 7,
+      "index": 34661,
+      "scalar_hex": "0x1cdcd55a488d1a41936cbbc3868fe0e928cd49a0bed822dceafc0c3d0408a980",
+      "public_address_hex": "0x75260A89D4a923F45259EFb890D9f6a0B9D30bAc",
+      "snr_max": 5776338007658.691,
+      "signal": 5.776338007658691,
+      "noise": 1e-12
+    },
+    {
+      "rank": 8,
+      "index": 153056,
+      "scalar_hex": "0xbbd919738611940826890640ce61a96092f74c061581861d8d04a33c3506de2d",
+      "public_address_hex": "0x2bE0D69C09D091BC307F595926b2928d7E9E23f1",
+      "snr_max": 5761203507088.703,
+      "signal": 5.761203507088703,
+      "noise": 1e-12
+    },
+    {
+      "rank": 9,
+      "index": 132331,
+      "scalar_hex": "0x7b3e9e01b723a5beb1148af4290940f123fb6f3a8d9d0eb4a5388ab139b0e046",
+      "public_address_hex": "0xa6BdAcBaD2876A9184Fb386204B03cf99F90E0e7",
+      "snr_max": 5677338909405.862,
+      "signal": 5.677338909405862,
+      "noise": 1e-12
+    },
+    {
+      "rank": 10,
+      "index": 58037,
+      "scalar_hex": "0xf082fbc450bfab191e47e717b60bbee5fb38bfce74e03c6e1ed57ed890caedbf",
+      "public_address_hex": "0x0C9a3d1536ae4E18d64374AE02666254d807988E",
+      "snr_max": 5675816860841.718,
+      "signal": 5.675816860841718,
+      "noise": 1e-12
+    },
+    {
+      "rank": 11,
+      "index": 35450,
+      "scalar_hex": "0x3acc4401fbcb99c796948a7efcb27bf3ca4400b50002361c9ef33afccc34036a",
+      "public_address_hex": "0xcAeeA3Aef7435Ce3dE3cfadAfA68A0EDF642Bb30",
+      "snr_max": 5667345083483.026,
+      "signal": 5.667345083483026,
+      "noise": 1e-12
+    },
+    {
+      "rank": 12,
+      "index": 82530,
+      "scalar_hex": "0x4e024693dcd49a9bbf7c7658075abee3405822a0c58c1466a71e0b26a925fb7b",
+      "public_address_hex": "0xc3D6f2134796df5002534A5b7a99d54340264093",
+      "snr_max": 5637284125984.112,
+      "signal": 5.637284125984112,
+      "noise": 1e-12
+    },
+    {
+      "rank": 13,
+      "index": 29588,
+      "scalar_hex": "0xd484288d6321a8a79099141df1474f100c0d2b0284cac9346068df82088ceb8e",
+      "public_address_hex": "0x6A3b43bfc927E953EAaba457A345c5AA9fA58855",
+      "snr_max": 5616219665472.982,
+      "signal": 5.616219665472983,
+      "noise": 1e-12
+    },
+    {
+      "rank": 14,
+      "index": 9388,
+      "scalar_hex": "0x5975c588d952182ad0b5b521a425630900cca24b04348929372d97813e63588f",
+      "public_address_hex": "0xc795D653a46B9C3927837B61B2F315b0e9700023",
+      "snr_max": 5581335534381.966,
+      "signal": 5.5813355343819655,
+      "noise": 1e-12
+    },
+    {
+      "rank": 15,
+      "index": 123061,
+      "scalar_hex": "0xb4d114545d2030593e4c844c766f36ee86e56857561c29a0b62046b46025a02f",
+      "public_address_hex": "0xCd635c05015Ca0e37dDB5b4e12a896F717bCaAC9",
+      "snr_max": 5555076081777.831,
+      "signal": 5.555076081777831,
+      "noise": 1e-12
+    },
+    {
+      "rank": 16,
+      "index": 81060,
+      "scalar_hex": "0xbb26dbaa6a26dbe39a068a8e21ba8b8569886fe0eaffe69ad3b91c0cf7246610",
+      "public_address_hex": "0x55B70c6c76cE5642bBfb6736d47559cD001cBD1c",
+      "snr_max": 5490242929299.242,
+      "signal": 5.490242929299242,
+      "noise": 1e-12
+    },
+    {
+      "rank": 17,
+      "index": 99459,
+      "scalar_hex": "0xd3d8b5cb6957581bc8db5f11c41cff2d24d728f1f8e46ab5c3ecfdecd67b2b44",
+      "public_address_hex": "0xcab8eE0C7ca4055c9Fc13030cd36182FAc11EBa4",
+      "snr_max": 5470677162444.858,
+      "signal": 5.470677162444859,
+      "noise": 1e-12
+    },
+    {
+      "rank": 18,
+      "index": 181524,
+      "scalar_hex": "0xb676c67ab98f95e62d5d7f9fd77507c8860bbdcec7f2a7f7f28dc0511a7f6752",
+      "public_address_hex": "0xf16707eDBb5F7511a01d7072f7eB13789741233a",
+      "snr_max": 5454101977294.361,
+      "signal": 5.4541019772943615,
+      "noise": 1e-12
+    },
+    {
+      "rank": 19,
+      "index": 184108,
+      "scalar_hex": "0x066cb1639853b12320836518c82822084141c3bc5ff99bc7fca8fd678389f045",
+      "public_address_hex": "0x86113f3Eaef0A73F982A1C6fF16BA4bD50a71f79",
+      "snr_max": 5454028116108.958,
+      "signal": 5.454028116108958,
+      "noise": 1e-12
+    },
+    {
+      "rank": 20,
+      "index": 109935,
+      "scalar_hex": "0x7d408d99f280e7e021ee8b1ee12b5858ce23b448adf7ebbd408c1c5da3fc661e",
+      "public_address_hex": "0xD639D31186036BA899Ebede91d4fa18F1EEF660f",
+      "snr_max": 5433317133872.569,
+      "signal": 5.433317133872569,
+      "noise": 1e-12
+    },
+    {
+      "rank": 21,
+      "index": 131295,
+      "scalar_hex": "0xfd7e9be3ee5f70a2092d20670913481762229bff1af109714039a75eee99fbd7",
+      "public_address_hex": "0x441Cf3Ae883f454f3EbCA5cdB47f49404E796c66",
+      "snr_max": 5411790102750.44,
+      "signal": 5.41179010275044,
+      "noise": 1e-12
+    },
+    {
+      "rank": 22,
+      "index": 20487,
+      "scalar_hex": "0x06807f6a24ca405cf4ff31bc4bdfa3d84b3b7d4ab6d7cf63a84a973eaf086768",
+      "public_address_hex": "0xcd721D49f53F085180A386f33de27021A76cfBa2",
+      "snr_max": 5386142886317.114,
+      "signal": 5.386142886317114,
+      "noise": 1e-12
+    },
+    {
+      "rank": 23,
+      "index": 51132,
+      "scalar_hex": "0x26f7dbfa6c9652fe7ff1f2da74f8d3efbe25910d8c82d6ef1db4e5c0a0980d86",
+      "public_address_hex": "0x696298891a1C8607Dee2251200C951b750EFA2BB",
+      "snr_max": 5373325863884.768,
+      "signal": 5.373325863884768,
+      "noise": 1e-12
+    },
+    {
+      "rank": 24,
+      "index": 21999,
+      "scalar_hex": "0x15f625fdf874467967d09aa4e4003c2693153164920cd4f81ae9c6916545060c",
+      "public_address_hex": "0x90A8a1d68548e90A9bc04FafD5E7778743b4D86A",
+      "snr_max": 5363737046147.075,
+      "signal": 5.363737046147075,
+      "noise": 1e-12
+    },
+    {
+      "rank": 25,
+      "index": 3608,
+      "scalar_hex": "0x771cfc6ffabc6cc793b25df5d99eaf9381f5fd05f4fd07cfd49d746d380dc5c5",
+      "public_address_hex": "0x19C9BC6eBB0740941b4D5D3ab69E255F9a7B5ffc",
+      "snr_max": 5347619181974.255,
+      "signal": 5.347619181974255,
+      "noise": 1e-12
+    },
+    {
+      "rank": 26,
+      "index": 114869,
+      "scalar_hex": "0x3d21bf395215d11aeeea45216f88f6c65b51c3ae07a275bc6baff7f63f7ed69e",
+      "public_address_hex": "0x50805FF10e9Ce72dF403D205650b5ddD1A842134",
+      "snr_max": 5334586109290.068,
+      "signal": 5.334586109290068,
+      "noise": 1e-12
+    },
+    {
+      "rank": 27,
+      "index": 114069,
+      "scalar_hex": "0x0e6ab86675acce75602110c4050f8ad87ecaeeb2408b58bc5805633278087963",
+      "public_address_hex": "0x54872C03e5d5510eFA085EF737CB84f0c0E6816B",
+      "snr_max": 5334137791859.691,
+      "signal": 5.334137791859692,
+      "noise": 1e-12
+    },
+    {
+      "rank": 28,
+      "index": 164269,
+      "scalar_hex": "0x3c7c8029234734b57fef3dfd924aeb752ba1b007a98a8437d88f0e9112fb75df",
+      "public_address_hex": "0x8B2A1552EBa42b5D1EEe7Db711030b1c08ce09A3",
+      "snr_max": 5295268596394.655,
+      "signal": 5.2952685963946555,
+      "noise": 1e-12
+    },
+    {
+      "rank": 29,
+      "index": 7783,
+      "scalar_hex": "0x8f2cf5da23601f313043c13244d10500ea57d0381a4bda104034b81431fc226f",
+      "public_address_hex": "0x79D615fb81064d1546B4B052b9cFfad791AFbC2F",
+      "snr_max": 5291899274650.848,
+      "signal": 5.291899274650848,
+      "noise": 1e-12
+    },
+    {
+      "rank": 30,
+      "index": 64092,
+      "scalar_hex": "0xd2c0351458393b85967d20017dde3edffab5f87df2f52ea0b301a3306b9bf0e3",
+      "public_address_hex": "0xcD266582D81Db4C234aC621C4edEb35c813A8084",
+      "snr_max": 5263843374623.19,
+      "signal": 5.26384337462319,
+      "noise": 1e-12
+    },
+    {
+      "rank": 31,
+      "index": 174717,
+      "scalar_hex": "0xf49079658c2833dbc031c8b2ddd9700188fc144d44c39f97d11de5efd9a654df",
+      "public_address_hex": "0x43091dcB10dB02A70C4b53465046A9233F11e3BC",
+      "snr_max": 5251566508833.9,
+      "signal": 5.251566508833901,
+      "noise": 1e-12
+    },
+    {
+      "rank": 32,
+      "index": 74863,
+      "scalar_hex": "0x20093da6f0023178738027ae99ce5e94118204da7234e696322c6d454f16c267",
+      "public_address_hex": "0x94B911e4002b91545217A23E998d4EBF4AC35234",
+      "snr_max": 5248310422197.934,
+      "signal": 5.2483104221979335,
+      "noise": 1e-12
+    },
+    {
+      "rank": 33,
+      "index": 49645,
+      "scalar_hex": "0x5618d9a2e8bb59b4f23e96323fe00f8efc2bc046004b08b74ae6db39a1b7ccd9",
+      "public_address_hex": "0x7ca100EE6FF6A460F6C7cBfB4DFA652aDbBE8f19",
+      "snr_max": 5230459497993.346,
+      "signal": 5.230459497993346,
+      "noise": 1e-12
+    },
+    {
+      "rank": 34,
+      "index": 37883,
+      "scalar_hex": "0x0bb5d867a795675b64be5e644123b27ddaed30abe3f5b437fb1caf4eb05e5eb4",
+      "public_address_hex": "0xC4Ea4e66f6798119c1bF639f56807Ab87D0a861e",
+      "snr_max": 5213036043238.032,
+      "signal": 5.2130360432380325,
+      "noise": 1e-12
+    },
+    {
+      "rank": 35,
+      "index": 138719,
+      "scalar_hex": "0xbc46cceedebcfe636f6765bbf9d8ce33e3c519bc5ea581653fa39201f1910af0",
+      "public_address_hex": "0x8C18473c62e5d2d17C24b93Dc3383276e4F0C77A",
+      "snr_max": 5207226001802.983,
+      "signal": 5.207226001802983,
+      "noise": 1e-12
+    },
+    {
+      "rank": 36,
+      "index": 19807,
+      "scalar_hex": "0x2f3d094f4c8166e56be32fabccdf5ca0ce22afa5e11e0b8e2d94ac99b8fdc3da",
+      "public_address_hex": "0x761C28DD78234847765Ef8E83d45E6899B2d52Df",
+      "snr_max": 5184239834946.438,
+      "signal": 5.184239834946438,
+      "noise": 1e-12
+    },
+    {
+      "rank": 37,
+      "index": 33930,
+      "scalar_hex": "0x2674130226942008f03b5902f871c56fdb54e521b9ec3df9f43358d07a0bffc4",
+      "public_address_hex": "0x55ED771a8F6CD54A3cF12EdfdD12fc0b2A9078C9",
+      "snr_max": 5162280436822.371,
+      "signal": 5.162280436822371,
+      "noise": 1e-12
+    },
+    {
+      "rank": 38,
+      "index": 71371,
+      "scalar_hex": "0xc2ff7cae803fe97bdf064993d0b073a90662a5ab082a74c090f8a4b90997174e",
+      "public_address_hex": "0x535a2a08D2cDECC61a419394423a22D5C40fe49c",
+      "snr_max": 5140794397648.854,
+      "signal": 5.140794397648853,
+      "noise": 1e-12
+    },
+    {
+      "rank": 39,
+      "index": 187413,
+      "scalar_hex": "0xfdfa18ef6213541c1a8adad47bdf3dbc11768288e5dba17baf65b9a1126324a9",
+      "public_address_hex": "0xe3DC2d798D6b1bAC10155E4046930B2706d30405",
+      "snr_max": 5129707910029.806,
+      "signal": 5.129707910029806,
+      "noise": 1e-12
+    },
+    {
+      "rank": 40,
+      "index": 164141,
+      "scalar_hex": "0x3e1953249bc6fa5ad53e9b9ccfee0ffacc3856b21b20cd655301e843af3e57a7",
+      "public_address_hex": "0x3335975582711103F54553EC57d96A69Aaf28862",
+      "snr_max": 5129065311537.831,
+      "signal": 5.129065311537831,
+      "noise": 1e-12
+    },
+    {
+      "rank": 41,
+      "index": 59426,
+      "scalar_hex": "0xc05008a3e9c5082150e084614dfc0eb7497b9ce2661ff3b1955a6f25cf6acc3a",
+      "public_address_hex": "0x66C6Ed8828683D2c0EA37c40E0A66F14B5944EA7",
+      "snr_max": 5123135047439.274,
+      "signal": 5.123135047439274,
+      "noise": 1e-12
+    },
+    {
+      "rank": 42,
+      "index": 174433,
+      "scalar_hex": "0xaa2d14211d8f3ed5b0e99c1fee2d88eab92c09323940f3d7c07a090aaa3a3d47",
+      "public_address_hex": "0x3cD0fF91199c9d33ed3022c1D41611222feD5871",
+      "snr_max": 5119374126903.667,
+      "signal": 5.119374126903667,
+      "noise": 1e-12
+    },
+    {
+      "rank": 43,
+      "index": 87768,
+      "scalar_hex": "0xe7b432055f60fd1f58a492be9495cf2783560a7f0120a513a5db3592ae4b90e6",
+      "public_address_hex": "0x1f13f5F6C62AFDa666074040D5F61C96Bcde18E6",
+      "snr_max": 5115140526159.901,
+      "signal": 5.115140526159901,
+      "noise": 1e-12
+    },
+    {
+      "rank": 44,
+      "index": 149951,
+      "scalar_hex": "0x04e8c221893162970919d4e64324a9a41418172cc94e16127a0629545ab22e82",
+      "public_address_hex": "0x5e8D4c064F9dF7f4F072dAA293ad74C97f46B82d",
+      "snr_max": 5110121061820.99,
+      "signal": 5.1101210618209905,
+      "noise": 1e-12
+    },
+    {
+      "rank": 45,
+      "index": 46744,
+      "scalar_hex": "0x7da364323580b8a0700194aa100a49e07ffaca1bf18e91a754f66f3abb3d15f2",
+      "public_address_hex": "0x5aa54051336e2869034a4D903AAFD0E639C982a7",
+      "snr_max": 5095892970757.876,
+      "signal": 5.095892970757876,
+      "noise": 1e-12
+    },
+    {
+      "rank": 46,
+      "index": 88818,
+      "scalar_hex": "0x72df9b6bb7e5cdf2c52ad13f7ea2a99959a2167176eb4327cf7a2060e5badebb",
+      "public_address_hex": "0xb1D4021ccd1AF35CC4DD559095A863b2fcEc5791",
+      "snr_max": 5080830394362.84,
+      "signal": 5.08083039436284,
+      "noise": 1e-12
+    },
+    {
+      "rank": 47,
+      "index": 57177,
+      "scalar_hex": "0x1fed6f47f2bf1ee53d157cd4c37907f39365d030051b54a19e672fa609e99f8f",
+      "public_address_hex": "0x79e02616f9b28425ac56Bd63f4556C713Ac5e8CC",
+      "snr_max": 5074801263174.332,
+      "signal": 5.074801263174332,
+      "noise": 1e-12
+    },
+    {
+      "rank": 48,
+      "index": 14777,
+      "scalar_hex": "0x25e1d695f95c588c3bf1d4ea2cfe1fdc0fb8e39e6aae651b67a795bd371f9995",
+      "public_address_hex": "0xEB7b2a2eAd20CBCBB9AE987b2c358ba2dF4893eB",
+      "snr_max": 5072591283091.768,
+      "signal": 5.072591283091767,
+      "noise": 1e-12
+    },
+    {
+      "rank": 49,
+      "index": 39838,
+      "scalar_hex": "0x3a502a2cdda301660c7c6b81a08d6be7b3c02eff75ed2bf0c2fb34992960930d",
+      "public_address_hex": "0xBAEAe69eE03EfFA5BC481EEc96d8B23BBc04427F",
+      "snr_max": 5047710082231.632,
+      "signal": 5.047710082231632,
+      "noise": 1e-12
+    },
+    {
+      "rank": 50,
+      "index": 123431,
+      "scalar_hex": "0xb83c99a14a1d28850eb21f63e695604c1904654220219d1463e18e7517cfeb22",
+      "public_address_hex": "0xF026f76090Ef4ab22125B2C08cf7a8D45A11D608",
+      "snr_max": 5046833349868.053,
+      "signal": 5.046833349868052,
+      "noise": 1e-12
+    },
+    {
+      "rank": 51,
+      "index": 137484,
+      "scalar_hex": "0xb44abf0c96c295f94bc72f276a509ef64842241194c04c51340e7c748b90b734",
+      "public_address_hex": "0x6DA19b3F020edaF67e9202af84217686E5bB87f9",
+      "snr_max": 5046828829289.298,
+      "signal": 5.046828829289297,
+      "noise": 1e-12
+    },
+    {
+      "rank": 52,
+      "index": 193127,
+      "scalar_hex": "0x3d9fced84cd133ba3e6e9bc94fee6502ea82f00524c342c4dfe775a91b1bed00",
+      "public_address_hex": "0xa92C0a5444F4fe61685e0CF69668c91A95eAf56b",
+      "snr_max": 5033895755635.406,
+      "signal": 5.033895755635406,
+      "noise": 1e-12
+    },
+    {
+      "rank": 53,
+      "index": 139177,
+      "scalar_hex": "0x09065c6f93f0786a0353b494cde0c0f46a3b6b6bed9710c0fe6df7e752b7c24f",
+      "public_address_hex": "0xed9532D36C0c697aea08E4126658c19Ab3cf16fB",
+      "snr_max": 5016238183233.788,
+      "signal": 5.016238183233788,
+      "noise": 1e-12
+    },
+    {
+      "rank": 54,
+      "index": 67814,
+      "scalar_hex": "0x57fb49d6e6f3407651452608450fc58a0a65b1f53732b4d85499058cf13f4c98",
+      "public_address_hex": "0x91A1e102Ad9e03bccF0cC9972a88eC7ef78a97f1",
+      "snr_max": 5012101942000.902,
+      "signal": 5.0121019420009025,
+      "noise": 1e-12
+    },
+    {
+      "rank": 55,
+      "index": 73287,
+      "scalar_hex": "0xf376f5e19492a384dcaa3d55fb1aca75e8d350bfda5aca7de1b05517894ad35e",
+      "public_address_hex": "0x7182fB97564BE2b4280cA1f823D42dEdE17e9392",
+      "snr_max": 5008905232487.408,
+      "signal": 5.008905232487408,
+      "noise": 1e-12
+    },
+    {
+      "rank": 56,
+      "index": 99992,
+      "scalar_hex": "0xb5b60f0cfea111c74faa6eeb4c96f5d0d7bb2406d44c0efbe7fbc272690c78a8",
+      "public_address_hex": "0x65aAb408F523b66e8ef9D363C121AeA8A7111744",
+      "snr_max": 4983823165826.105,
+      "signal": 4.983823165826105,
+      "noise": 1e-12
+    },
+    {
+      "rank": 57,
+      "index": 197171,
+      "scalar_hex": "0x37a1c167fe29f281cf4fe51d4e67c18b7c89aea062eccbce893bb68402826751",
+      "public_address_hex": "0xCae7F4aF9a3287D47409a20a2F57f655426ca9ab",
+      "snr_max": 4959098074121.834,
+      "signal": 4.959098074121834,
+      "noise": 1e-12
+    },
+    {
+      "rank": 58,
+      "index": 4599,
+      "scalar_hex": "0x8e58b7728e61de0901b43ff94f20c75caea6fb994b698d1323b1deb614854225",
+      "public_address_hex": "0x9bdb9f43C724e7AA530728D44A9F9De5d1eaDce4",
+      "snr_max": 4949201061206.807,
+      "signal": 4.949201061206806,
+      "noise": 1e-12
+    },
+    {
+      "rank": 59,
+      "index": 42714,
+      "scalar_hex": "0xe91b7080666d53a54f2b20894c78b7940bc940f15939525a1d3757830f2ec060",
+      "public_address_hex": "0xE029530275753d9ECeB8e4144a249633FC55677f",
+      "snr_max": 4939590758333.591,
+      "signal": 4.9395907583335905,
+      "noise": 1e-12
+    },
+    {
+      "rank": 60,
+      "index": 103914,
+      "scalar_hex": "0x4ae560003a477d3269cbaf829b47d27f40085d9b3cd81086e7d133a2f5077d70",
+      "public_address_hex": "0xaE4046d184E89C961C0D0eAf0B7245C90B6B1151",
+      "snr_max": 4912163361354.353,
+      "signal": 4.912163361354352,
+      "noise": 1e-12
+    },
+    {
+      "rank": 61,
+      "index": 192605,
+      "scalar_hex": "0x119865a6b8b9cd30a2ee3a5fd118f92d099af8538486d07b8fba78dfd49ee96f",
+      "public_address_hex": "0x80394C0Be6Af3578813Bf7904F1E62d1Ac105D79",
+      "snr_max": 4898208754553.716,
+      "signal": 4.898208754553716,
+      "noise": 1e-12
+    },
+    {
+      "rank": 62,
+      "index": 33134,
+      "scalar_hex": "0xa51c9809f5a9c3e7777de4adb6ec0a79c3c504a809569500a529e79ba283a5b6",
+      "public_address_hex": "0xa9882851388e281202Deaa15623554164Ce4d96B",
+      "snr_max": 4891839136903.834,
+      "signal": 4.891839136903834,
+      "noise": 1e-12
+    },
+    {
+      "rank": 63,
+      "index": 185135,
+      "scalar_hex": "0x5c879bb451d8c5cc654d4efc5ec7be1589ac18775efd59e64dfd83c64d229d84",
+      "public_address_hex": "0xAF158a6A44FcD7fABc4a4F566E75dA9bBf9d425D",
+      "snr_max": 4873826820182.018,
+      "signal": 4.873826820182018,
+      "noise": 1e-12
+    },
+    {
+      "rank": 64,
+      "index": 139194,
+      "scalar_hex": "0x0640751014ac5d417f826aa368146ac84cee15ae4529c2e3d3c61779340ec24d",
+      "public_address_hex": "0x948D2C886A18CB0765B6c7C82DB1d69Cfe06a1A5",
+      "snr_max": 4870065195989.959,
+      "signal": 4.870065195989959,
+      "noise": 1e-12
+    },
+    {
+      "rank": 65,
+      "index": 60071,
+      "scalar_hex": "0x6974c755c25decda8714f4192b6cc292d4e5baad15b545d51cf8d112dd88dd9f",
+      "public_address_hex": "0xA8eFba4B55746435bCB723A137D7dfa37660C103",
+      "snr_max": 4865848476773.043,
+      "signal": 4.865848476773043,
+      "noise": 1e-12
+    },
+    {
+      "rank": 66,
+      "index": 198390,
+      "scalar_hex": "0x2e819787925e4e5f2925f13577604c34a2389ba798c84321852945971ee5981a",
+      "public_address_hex": "0x72D5bb251f5efa4E15beffb0de63622cd2c2Fb46",
+      "snr_max": 4848942815853.734,
+      "signal": 4.848942815853734,
+      "noise": 1e-12
+    },
+    {
+      "rank": 67,
+      "index": 145569,
+      "scalar_hex": "0x85bb0e8f69390bfa408b94f9708113930c9807aa81c5721cdf5a5e3f07237a51",
+      "public_address_hex": "0xb365a6b7B8Ddc14750eaF7E6e56F06A0144E4088",
+      "snr_max": 4841996828850.966,
+      "signal": 4.841996828850966,
+      "noise": 1e-12
+    },
+    {
+      "rank": 68,
+      "index": 148078,
+      "scalar_hex": "0xe765603a2722b4eb46426ab4698908fe5a4b7a159431d2b1629315c20541ef37",
+      "public_address_hex": "0x114905c531124Ea41e6956c1846C86DeeEf66930",
+      "snr_max": 4836233836470.736,
+      "signal": 4.836233836470736,
+      "noise": 1e-12
+    },
+    {
+      "rank": 69,
+      "index": 73406,
+      "scalar_hex": "0x8ac4470f469165bd2ef8e56e78f2b4c4e32e5dd13a195afb39807958e3c723ad",
+      "public_address_hex": "0x34D5B639123b161CFd5220ca75Aa86c9b7C53D51",
+      "snr_max": 4816862615788.271,
+      "signal": 4.8168626157882715,
+      "noise": 1e-12
+    },
+    {
+      "rank": 70,
+      "index": 183949,
+      "scalar_hex": "0x79471765eed4acb01310b331aba4a0cac8021d94fdabd1cc75d052a58f1d6187",
+      "public_address_hex": "0x522F76a8b985128dD57dDA68bf5d6c3FeD824676",
+      "snr_max": 4810299304632.403,
+      "signal": 4.810299304632403,
+      "noise": 1e-12
+    },
+    {
+      "rank": 71,
+      "index": 136297,
+      "scalar_hex": "0xee7ed8119ae0b74f0d2b382b2fe3cabc80385d26f807c5e817e27315699f0575",
+      "public_address_hex": "0x414568a89B67c3D86e85C93658BbfC96180963dc",
+      "snr_max": 4807325950663.179,
+      "signal": 4.807325950663179,
+      "noise": 1e-12
+    },
+    {
+      "rank": 72,
+      "index": 199538,
+      "scalar_hex": "0x2027868cce3bb017bf188d6b7802fc11d79935f1d5cac12230363d7504843199",
+      "public_address_hex": "0x2f6ee2B12fA67080A55989172FF49cB49fA25A81",
+      "snr_max": 4793444296504.681,
+      "signal": 4.79344429650468,
+      "noise": 1e-12
+    },
+    {
+      "rank": 73,
+      "index": 28726,
+      "scalar_hex": "0xb40ecb62c13507b359a9bd12af7288f733eeefe12c45a5e887e5db14ac6fefb7",
+      "public_address_hex": "0x2b0b8Bd13ba1DC43918DA501Fc6D1563505e3900",
+      "snr_max": 4776350830707.275,
+      "signal": 4.776350830707275,
+      "noise": 1e-12
+    },
+    {
+      "rank": 74,
+      "index": 104793,
+      "scalar_hex": "0xc95a15aff619bb58ef29a7c1a1ecaf09b5bf34ef377d52be3871594b785e2c07",
+      "public_address_hex": "0x241E18E5aa28592b6ac8Ba49e845446421d9d137",
+      "snr_max": 4763427819003.523,
+      "signal": 4.763427819003524,
+      "noise": 1e-12
+    },
+    {
+      "rank": 75,
+      "index": 73164,
+      "scalar_hex": "0x324e8e849051962bf0004b41d46ae955a141b355724040c03157c06ce21ebce1",
+      "public_address_hex": "0x89286C3508df746Bb1457b689e8Bff1934c74Da1",
+      "snr_max": 4744739754167.214,
+      "signal": 4.744739754167214,
+      "noise": 1e-12
+    },
+    {
+      "rank": 76,
+      "index": 183147,
+      "scalar_hex": "0xe723369ebfe67aa666e2dd1f9565545fc23bdea8843ec9bffc29e05bc47ee90a",
+      "public_address_hex": "0x16548f9CB78499f28A3B083fE3FBB43a0De5880d",
+      "snr_max": 4740643276077.918,
+      "signal": 4.740643276077918,
+      "noise": 1e-12
+    },
+    {
+      "rank": 77,
+      "index": 8693,
+      "scalar_hex": "0x2982d8cc21f751a1b3a19c40851256d436de9730632440ac8d0713b48145258c",
+      "public_address_hex": "0x3cf20D5Ceb1A894C3c1b873bF53AC0e264bF9237",
+      "snr_max": 4737278573988.37,
+      "signal": 4.7372785739883705,
+      "noise": 1e-12
+    },
+    {
+      "rank": 78,
+      "index": 134703,
+      "scalar_hex": "0x65d138e11b6a0967129e4cc4bbd289a7b6258654db0fa143cbdd0cd022a00793",
+      "public_address_hex": "0x1bddb3efa1CcdE2a2Fcf4bbac83D9ABd3216162C",
+      "snr_max": 4718741839135.062,
+      "signal": 4.7187418391350615,
+      "noise": 1e-12
+    },
+    {
+      "rank": 79,
+      "index": 109060,
+      "scalar_hex": "0xafbab67fd7d07265ea0b6bcb693b46323e5ddf4c3337af561d7c8b380f626b95",
+      "public_address_hex": "0x491FAc7f64D51913b6D341fE14435a485De470E9",
+      "snr_max": 4718061496593.174,
+      "signal": 4.718061496593173,
+      "noise": 1e-12
+    },
+    {
+      "rank": 80,
+      "index": 12499,
+      "scalar_hex": "0x5c74e975ea1f12d800c6c9bae7cd4d0283c86cb4458bd8fbec00519120725388",
+      "public_address_hex": "0xE99C2E858E899208935F119DDB6913525E0f9469",
+      "snr_max": 4684266297768.558,
+      "signal": 4.684266297768557,
+      "noise": 1e-12
+    },
+    {
+      "rank": 81,
+      "index": 12075,
+      "scalar_hex": "0xf33251159b051e3d2096e9dc480ff64a6e1b4809e4571b04e1c48b7f65c1366a",
+      "public_address_hex": "0xeca68853fC146c51ec77DD022DdeED39FD07B7Ac",
+      "snr_max": 4674493030075.323,
+      "signal": 4.674493030075323,
+      "noise": 1e-12
+    },
+    {
+      "rank": 82,
+      "index": 129156,
+      "scalar_hex": "0x8d359575ccfe7db86a66ff9c07318f96eea9ca172a837da2e3d4f819e62b2832",
+      "public_address_hex": "0xA21a5CaE5390424a29a36EE2e398F5600049f7a6",
+      "snr_max": 4664848315046.048,
+      "signal": 4.664848315046048,
+      "noise": 1e-12
+    },
+    {
+      "rank": 83,
+      "index": 130437,
+      "scalar_hex": "0x97f1ff00aa24ca085fdfa4fac3569a1a12af9010f511e886c828dc46a7aec756",
+      "public_address_hex": "0x9117F1981890916153c36b11B97f0e64853DB784",
+      "snr_max": 4660466735791.573,
+      "signal": 4.660466735791573,
+      "noise": 1e-12
+    },
+    {
+      "rank": 84,
+      "index": 93719,
+      "scalar_hex": "0x080e92fc907e85545a5082fe0be398d967e81005d8f8dcd1af313160aab3c82e",
+      "public_address_hex": "0x1B8E0bEfE761880a7508479e4008fC1A99967F13",
+      "snr_max": 4658372313413.393,
+      "signal": 4.658372313413392,
+      "noise": 1e-12
+    },
+    {
+      "rank": 85,
+      "index": 123628,
+      "scalar_hex": "0x7243f8afa795de8494ef4466f014f0b7ae46d176f96d430270a85b0402d43ae0",
+      "public_address_hex": "0xFc6e3705E5dceA0aa01d3436ce600bF5fFB3eea7",
+      "snr_max": 4656000753685.565,
+      "signal": 4.656000753685565,
+      "noise": 1e-12
+    },
+    {
+      "rank": 86,
+      "index": 182230,
+      "scalar_hex": "0xe0c4abcbc203d3b5b6d0de6f0eb074c10522ce75c164406364689e378266f9e0",
+      "public_address_hex": "0xA9976Dc3e2bed4380b30797592C755f7E448aC17",
+      "snr_max": 4653905665354.576,
+      "signal": 4.653905665354576,
+      "noise": 1e-12
+    },
+    {
+      "rank": 87,
+      "index": 132293,
+      "scalar_hex": "0x0e3912c6a0595a36e8e42899d310f22267ce4588409d54d7aafffb54e73f625e",
+      "public_address_hex": "0x4FDa4065B80F751f835744c5EDb84C1010ff55AF",
+      "snr_max": 4651691163877.21,
+      "signal": 4.65169116387721,
+      "noise": 1e-12
+    },
+    {
+      "rank": 88,
+      "index": 86807,
+      "scalar_hex": "0x3e603974109a1fb33ee696a56a7a573c3325293256676453e7467d85362ff63e",
+      "public_address_hex": "0xB788Fb4092b8CBa32CE4b31aD5D77D00d00E5B2f",
+      "snr_max": 4645085643742.649,
+      "signal": 4.645085643742649,
+      "noise": 1e-12
+    },
+    {
+      "rank": 89,
+      "index": 135057,
+      "scalar_hex": "0x80b3abb84d5efa1ad1a39194d1b94bdce094401d7a6d5e96e6413f69f423885f",
+      "public_address_hex": "0xEdB6D28819e654af31Af586e6AC21a6901dda10b",
+      "snr_max": 4644456448801.269,
+      "signal": 4.644456448801268,
+      "noise": 1e-12
+    },
+    {
+      "rank": 90,
+      "index": 44239,
+      "scalar_hex": "0x0a8a100659d47c231c5e966b1ce1b56263f1e8c483c1b1b00b0a822b32b63e0c",
+      "public_address_hex": "0x5CF447EFC2F60F9e5a447Fc14f3921dF22F41DA5",
+      "snr_max": 4642612927868.725,
+      "signal": 4.642612927868725,
+      "noise": 1e-12
+    },
+    {
+      "rank": 91,
+      "index": 152449,
+      "scalar_hex": "0x102b6c15c897aae184b9148463113590f1c1ff610b9ab697f4477e536a2f6135",
+      "public_address_hex": "0x4363dD7e46e603c148382F0312f60B256b34e700",
+      "snr_max": 4638730236231.571,
+      "signal": 4.638730236231571,
+      "noise": 1e-12
+    },
+    {
+      "rank": 92,
+      "index": 189683,
+      "scalar_hex": "0xb2e38d7baadd177d0e64dfe4269ab028636e8487cc39927830ab452359ee2da4",
+      "public_address_hex": "0xD7dAb3525F21a5f95dce71652934a815E2882e7F",
+      "snr_max": 4636365258270.503,
+      "signal": 4.636365258270503,
+      "noise": 1e-12
+    },
+    {
+      "rank": 93,
+      "index": 170749,
+      "scalar_hex": "0x0cd880f3841b3c9092a0e7d4451e3fd9de4e8bcbe9ca66500506aed0cb44117e",
+      "public_address_hex": "0xA0497CA61810097fF04BE02a44Bf800c333DaBa4",
+      "snr_max": 4632923512470.462,
+      "signal": 4.6329235124704615,
+      "noise": 1e-12
+    },
+    {
+      "rank": 94,
+      "index": 25450,
+      "scalar_hex": "0x7b4b01f675cc45cc53c2d5b627f6308cdd1fcf9fb96b80c9e72a4a7062e7b502",
+      "public_address_hex": "0x3De60260339F6E21B114B39eea5b2674c44F2C77",
+      "snr_max": 4627737163445.478,
+      "signal": 4.627737163445477,
+      "noise": 1e-12
+    },
+    {
+      "rank": 95,
+      "index": 117684,
+      "scalar_hex": "0xb467d130867f34107f5d89ae036dfdda260a9591e3a9766d61f2ab3fa63f7fd5",
+      "public_address_hex": "0x189eCCd3a1497A372b10c2A1dee76F6fEC1B273e",
+      "snr_max": 4626610580736.847,
+      "signal": 4.6266105807368465,
+      "noise": 1e-12
+    },
+    {
+      "rank": 96,
+      "index": 161936,
+      "scalar_hex": "0x3f86efaaac080cf31f517d382e3acd23844c4b6ca918727c4da39b37e669eef5",
+      "public_address_hex": "0x8FAB60f77abd9B900360361fa9E6D76f40F27868",
+      "snr_max": 4619581968138.391,
+      "signal": 4.61958196813839,
+      "noise": 1e-12
+    },
+    {
+      "rank": 97,
+      "index": 194102,
+      "scalar_hex": "0x575481272970517f48abbad0c1c5002859c629c803139157561070ab58a2a989",
+      "public_address_hex": "0xB892328a7a1728CD656055F79199c2f307B9a763",
+      "snr_max": 4610224303429.841,
+      "signal": 4.610224303429841,
+      "noise": 1e-12
+    },
+    {
+      "rank": 98,
+      "index": 9664,
+      "scalar_hex": "0x47afa361cbb88a8087f419749f89f839b15f87be74a48a2a59d6a39a39110c48",
+      "public_address_hex": "0xf81a9E245E5d1B4087C9886C6eCE9906b5557519",
+      "snr_max": 4601268481605.306,
+      "signal": 4.601268481605306,
+      "noise": 1e-12
+    },
+    {
+      "rank": 99,
+      "index": 81878,
+      "scalar_hex": "0xbcece4d82e89688370b820afe112a5d900923eadafb01cce2918d19a565a89ef",
+      "public_address_hex": "0x400Efe54915dD1Cb0e963a948983e511D4AF5473",
+      "snr_max": 4591570843669.927,
+      "signal": 4.591570843669927,
+      "noise": 1e-12
+    },
+    {
+      "rank": 100,
+      "index": 70845,
+      "scalar_hex": "0xc415b6ff2b879cdadb8aaa5456cdcbb418dcb149504f1053fae00751bb4110d4",
+      "public_address_hex": "0x60C71486A359ADD40C3881077e41Fe1009900b47",
+      "snr_max": 4569673393386.08,
+      "signal": 4.56967339338608,
+      "noise": 1e-12
+    }
+  ]
+}

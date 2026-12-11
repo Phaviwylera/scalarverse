@@ -51,7 +51,7 @@ src/
   metrics.js                grid k-NN (r_k), quantiles, residual VIM
   mse.js                    Ω field: entropy·variance·locality, bootstrap CI, SIH
   probes.js                 boundary-probe generator (SIH injection engine)
-  density.js                 shared analytic density field ℳ (renderer + SVD diagnostic)
+  density.js                 shared analytic density field ℳ (renderer + SNR_Max noise term)
   field.js                  environment: nebula (camera-anchored FBM raymarch),
                             quantum foam (ball), spherical cage lattice
   shaders.js                GLSL: star Points (additive sprite), nebula
@@ -196,7 +196,7 @@ Everything here is pure and isomorphic (runs in worker and Node tests), which is
 | `findAddress` | lookup over the sampled manifold (chunked, yields); doubles as an incremental index build | index / found:false |
 | `indexSample` | one-pass inverse index build (both key families per point); resumable | coverage, distinct counts, collisions, throughput |
 | `indexStatus` | inverse-index coverage/health report | built flag, covered/n, distinct ETH/BTC, collisions |
-| `svd` | informational-pressure diagnostic: field stress \|∇ℳ\| × Ω entropy deviation, 27-cell neighbourhood Pearson; argmax r | index, correlation, top-5 (no key material) |
+| `snrMax` | SNR_Max primary selection criterion: hash-structure signal S vs 27-cell ℳ density variance N; top-K ranked tuples | top-K `(scalar_hex, public_address_hex, snr_max)` (session sample only; SVD decommissioned) |
 | `signTransfer` | EIP-1559 / P2PKH signing (provenance-gated to session sample) | signed tx (not broadcast) |
 
 Generation is deliberately **chunked with yields** so `deriveOne`/`vimDetail` don't queue behind a multi-second build.
