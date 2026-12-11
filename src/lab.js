@@ -150,10 +150,14 @@ export function kangaroo(bits, opts = {}) {
   }
 
   const t1 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const fullHex = '0x' + secret.toString(16);
   return {
     bits,
     intervalWidth: W.toString(),
     secretPrefix: '0x' + secret.toString(16).slice(0, 12) + (secret.toString(16).length > 12 ? '…' : ''),
+    secretFull: fullHex,
+    secretDecimal: secret.toString(10),
+    recoveredFull: found !== null ? '0x' + found.toString(16) : null,
     recovered: found !== null,
     correct: found !== null && found === secret,
     groupOps: totalOps,
