@@ -7335,6 +7335,58 @@ section('SNR_Max — the ranked list is bounded by the sample, not by a hidden c
   // the default stays 100: depth is opt-in, never a surprise payload
   assert(SNR_DEFAULTS.K === 100, 'the default ranked list is still 100 (depth is opt-in)');
 
+  // ---- the download path: a large K must not export address-less rows ----
+  // The bug: above SNR_EAGER_ADDRESS_K the ranking arrives without key
+  // material, and the download wrote it out unchanged. K = 100,000 produced a
+  // 100,000-row JSON in which NO row had an address. These assertions pin the
+  // pagination plan and the merge that fills the gap.
+  {
+    const { snrDeriveSlices, mergeDerivedRows } = await import('../src/snr.js');
+    // the plan covers [0, total) exactly once, in order, with no overlap
+    for (const total of [0, 1, 5000, 5001, 100000]) {
+      for (const size of [1, 4999, 5000, 20000]) {
+        const sl = snrDeriveSlices(total, { size });
+        if (total === 0) { assert(sl.length === 0, 'no slices for an empty ranking'); continue; }
+        assert(sl[0].from === 0, 'slices start at rank 0');
+        assert(sl[sl.length - 1].to === total, 'and end at the last rank');
+        assert(sl.every((x) => x.to - x.from > 0 && x.to - x.from <= size), 'every slice is non-empty and within size');
+        assert(sl.every((x, i) => i === 0 || x.from === sl[i - 1].to), 'slices are contiguous: no gap, no overlap');
+        assert(sl.reduce((a, x) => a + (x.to - x.from), 0) === total, 'and cover the whole ranking exactly once');
+      }
+    }
+    assertThrows(() => snrDeriveSlices(-1), /total/, 'a negative total is refused');
+    assertThrows(() => snrDeriveSlices(10, { size: 0 }), /size/, 'a zero slice size is refused');
+
+    // merge: derived rows are keyed by rank, and a row that could not be
+    // derived is DROPPED rather than exported with an empty address
+    const ranking = [
+      { rank: 1, index: 10, snr_max: 5, signal: 1, noise: 1 },
+      { rank: 2, index: 11, snr_max: 4, signal: 1, noise: 1 },
+      { rank: 3, index: 12, snr_max: 3, signal: 1, noise: 1 },
+    ];
+    const derived = [
+      { rank: 1, index: 10, scalar_hex: '0x' + 'a'.repeat(64), public_address_hex: '0x' + 'A'.repeat(40) },
+      { rank: 3, index: 12, scalar_hex: '0x' + 'b'.repeat(64), public_address_hex: '0x' + 'B'.repeat(40) },
+    ];
+    const m = mergeDerivedRows(ranking, derived);
+    assert(m.rows.length === 2 && m.missing === 1, 'an underivable row is dropped and counted, not emitted blank');
+    assert(m.rows[0].rank === 1 && m.rows[1].rank === 3, 'rank order is preserved through the merge');
+    assert(m.rows.every((r) => typeof r.public_address_hex === 'string' && r.public_address_hex.length === 42),
+      'every surviving row carries a real address, not a placeholder');
+    assert(m.rows[0].snr_max === 5 && m.rows[0].index === 10, 'the ranking fields survive the merge intact');
+
+    // the scoped Ethereum derivation must agree with the full wallet record:
+    // two code paths that are supposed to agree are exactly the kind that
+    // quietly stop agreeing
+    const { ethereumAddressOf, deriveWallet } = await import('../src/derivation.js');
+    const { N: ORDER } = await import('../src/secp256k1.js');
+    const probes = drawScalars(64, 256, 424242);
+    const disagree = probes.filter((v) => ethereumAddressOf(v) !== deriveWallet(v).public_ethereum_address);
+    assert(disagree.length === 0, 'ethereumAddressOf agrees with deriveWallet on all 64 probes');
+    assert(ethereumAddressOf(ORDER) === null, 'and refuses an out-of-range scalar (>= N)');
+    assert(ethereumAddressOf(0n) === null, 'and zero');
+  }
+
   // the requested-total ceiling is expressible and finite
   const { MAX_REQUESTED_TOTAL, MAX_RENDER, DEFAULT_SAMPLE } = await import('../src/population.js');
   // REGRESSION: raising MAX_RENDER once made every page load materialise the

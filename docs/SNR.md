@@ -2,7 +2,7 @@
 
 **Status:** implemented. Engine worker message `snrMax`
 ([`../src/worker-core.js`](../src/worker-core.js)), renderer-visible as
-"Rank top-100 by SNR_Max · SNR". Shared math:
+"Rank top-K by SNR_Max". Shared math:
 [`../src/snr.js`](../src/snr.js). **The primary selection criterion** —
 it supersedes the decommissioned [SVD](SVD.md) diagnostic (deemed too
 structurally conservative: it coupled two derived fields but never
@@ -176,6 +176,19 @@ node scripts/export-snr-top100.mjs
 `seed = 20261211`). The in-app **Download ranked JSON** button emits the same
 schema for the current session population at whatever `K` was requested. The
 renderer panel shows ranks 1–8 and flies the camera to rank 1.
+
+**The download fills in what the ranking withheld.** Above
+`SNR_EAGER_ADDRESS_K` the `snrMax` reply carries no key material, so the
+download walks the ranking in bounded pages through `snrDerive`, merges the
+derived rows back by rank, and only then writes the file. Asking for
+`K = 100,000` therefore produces 100,000 rows **with** addresses — which the
+button used to skip, writing the address-less ranking out unchanged and naming
+the file `…Top100.json` regardless of `K`. The filename now names the row count
+it actually holds.
+
+Because that derivation is ~1 ms of secp256k1 per row, a 100,000-row export
+takes roughly two minutes and reports progress on the button. This is the one
+place where the honest cost is high enough to notice.
 
 Top 10 of the canonical artifact (all 100 rows in the JSON; `n = 200,000`,
 seed `20261211`, signal mean 3.925 / max 8.100, noise mean 8.01e-4 /

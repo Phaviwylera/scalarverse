@@ -153,7 +153,7 @@
   <p class="sub" style="margin-top:6px">The primary selection criterion. Each star's <b>signal</b> S is the deviation of its hash/key structure from the expectation of <code>hashes.js</code> output randomized against the Aggregate Chain Statistics (16 structural features, beyond simple entropy); its <b>noise</b> N is the density uncertainty of the geometric field across its 27-cell neighbourhood. SNR_Max = S/N, ranked strictly descending — the top-K (scalar, address) tuples are the deliverable; K is yours to set. Simulation-internal: it ranks this sample's own equally-random scalars and says nothing about any real key, address, or system. Spec: <b>docs/SNR.md</b>.</p>
   <label class="control-label" for="snrK"><span>Ranked list length (K)</span><span id="snrKHint">≤ sample size</span></label>
   <input id="snrK" class="input" type="number" min="1" step="1000" value="100" style="width:100%">
-  <button id="snrBtn" class="btn" style="width:100%;margin-top:8px">Rank top-K by SNR_Max · SNR</button>
+  <button id="snrBtn" class="btn" style="width:100%;margin-top:8px">Rank top-K by SNR_Max</button>
   <button id="snrDownloadBtn" class="btn" style="width:100%;margin-top:6px">Download ranked JSON</button>
   <div class="sub" id="snrResult" style="margin-top:6px"></div>
   <button id="pciBtn" class="btn" style="width:100%;margin-top:8px">Measure PCI · possession confidence</button>

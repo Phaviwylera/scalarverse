@@ -161,11 +161,18 @@ export function initUI(handlers) {
       $('snrResult').innerHTML = '<span style="color:#ff6b5e">SNR_Max failed: ' + String(err && err.message || err).replace(/</g, '&lt;') + '</span>';
     }
     btn.disabled = false;
-    btn.textContent = 'Rank top-K by SNR_Max · SNR';
+    btn.textContent = 'Rank top-K by SNR_Max';
   };
-  $('snrDownloadBtn').onclick = () => {
+  $('snrDownloadBtn').onclick = async () => {
     if (!lastSNR) { toast('Run SNR_Max first'); return; }
-    handlers.onDownloadSNR(lastSNR);
+    const label = $('snrDownloadBtn').textContent;
+    try {
+      await handlers.onDownloadSNR(lastSNR);
+    } catch (err) {
+      console.error(err);
+      toast('SNR download failed: ' + String(err && err.message || err));
+    }
+    api.setSnrDownloadDone(label);
   };
   $('pciBtn').onclick = async (e) => {
     const btn = e.currentTarget;
@@ -846,6 +853,20 @@ export function initUI(handlers) {
           <span class="sigscore">r ${p.r_near.toFixed(3)}</span>
         </div>`).join('');
     },
+    setSnrDownloadProgress(done, total) {
+      const btn = $('snrDownloadBtn');
+      if (!btn) return;
+      btn.disabled = true;
+      const pct = Math.min(100, Math.round((done / Math.max(1, total)) * 100));
+      btn.textContent = '⟳ Deriving addresses… ' + pct + '% ('
+        + formatGrouped(BigInt(done)) + '/' + formatGrouped(BigInt(total)) + ')';
+    },
+    setSnrDownloadDone(btnLabel) {
+      const btn = $('snrDownloadBtn');
+      if (!btn) return;
+      btn.disabled = false;
+      btn.textContent = btnLabel;
+    },
     setLookupProgress(done, total) {
       const pct = Math.round((done / Math.max(1, total)) * 100);
       $('lookupBtn').textContent = '⟳ Scanning… ' + pct + '%';
@@ -868,7 +889,7 @@ export function initUI(handlers) {
         + '<div class="coord">K = ' + res.K + ' of n = ' + formatGrouped(BigInt(res.n))
         + ' · S = ‖Δ hash structure‖ over ' + (res.params && res.params.featureCount) + ' features (null R = '
         + (res.params && res.params.nullSize) + ') · N = Var ℳ over 27-cell neighbourhood</div>'
-        + '<div class="coord">ordered strictly by SNR_Max · top-100 JSON ready via the download button</div>'
+        + '<div class="coord">ordered strictly by SNR_Max · all K = ' + formatGrouped(BigInt(res.K)) + ' ranked rows (with addresses) are included in the download</div>'
         + '<div class="coord" style="color:#ffb86b">ranks this sample’s own generated scalars by a statistic of its own field — it says nothing about any real key, address, or system</div>';
     },
     showPCIResult(res) {
