@@ -168,11 +168,24 @@ function runKangaroo() {
           ? 'Secret recovered and verified — a key confined to this interval falls fast.'
           : 'Did not converge this run (rare) — try again or a smaller interval.'}</div>` +
         `<div class="kv"><span>Interval width</span><strong>2^${bits} = ${Number(r.intervalWidth).toLocaleString('en-US')}</strong></div>` +
-        `<div class="kv"><span>Secret (prefix)</span><strong>${r.secretPrefix}</strong></div>` +
+        `<div class="kv"><span>Recovered secret</span><strong><span id="kangSecret" data-full="${escapeHtml(r.recoveredFull || r.secretFull)}" data-dec="${escapeHtml(r.secretDecimal)}">${escapeHtml(r.secretPrefix)}</span> <button id="kangEye" class="eyebtn" title="Reveal full secret" aria-label="Reveal full secret">👁</button></strong></div>` +
         `<div class="kv"><span>Measured group operations</span><strong>${r.groupOps.toLocaleString('en-US')}</strong></div>` +
         `<div class="kv"><span>Prediction (≈2√L)</span><strong>${r.predicted2SqrtL.toLocaleString('en-US')}</strong></div>` +
         `<div class="kv"><span>Wall-clock</span><strong>${r.ms} ms</strong></div>` +
-        `<div class="note" style="margin-top:12px">Same order as the 2√L prediction. Now read it the other way: at 2^128 this same method needs ~2^64 operations — the wall. Kangaroo only works because the interval here is tiny and known. The full keyspace has no interval to hand it.</div>`;
+        `<div class="note" style="margin-top:12px">Same order as the 2√L prediction. Now read it the other way: at 2^128 this same method needs ~2^64 operations — the wall. Kangaroo only works because the interval here is tiny and known. The full keyspace has no interval to hand it. (This secret was generated in-page for the demo and belongs to no real wallet — safe to reveal.)</div>`;
+      const eye = $('#kangEye'), span = $('#kangSecret');
+      if (eye && span) {
+        let shown = false;
+        const prefix = span.textContent;
+        eye.addEventListener('click', () => {
+          shown = !shown;
+          span.textContent = shown
+            ? span.getAttribute('data-full') + '  (' + span.getAttribute('data-dec') + ')'
+            : prefix;
+          eye.textContent = shown ? '🙈' : '👁';
+          eye.title = shown ? 'Hide secret' : 'Reveal full secret';
+        });
+      }
     } catch (e) {
       out.innerHTML = `<div class="verdict bad">${escapeHtml(e.message)}</div>`;
     } finally { btn.disabled = false; }
