@@ -7298,6 +7298,71 @@ section('PCI — the Possession Confidence Index (bounded by what is known)');
   assert(!/\bPWD\b/.test(manifest), 'the manifesto invents no PWD lineage');
 }
 
+// ---------------------------------------------------------------- DBR sidecar
+section('DBR — the reconciliation sidecar refuses to become a balance instrument');
+{
+  // The module exists, refuses its two dead modes, and stays unwired. The
+  // detailed suite lives in tests/dbr.test.js; these assertions keep the
+  // ADR's central claims executable from the main run, so the document
+  // cannot drift away from the code it describes (E14).
+  const {
+    dbr, observerTautology, transactionalBasis,
+    DBR_MODE, DBR_REFUSAL, PROVENANCE_STRENGTH, TRANSACTIONAL_BLOCKERS,
+  } = await import('../src/dbr.js');
+
+  const provenance = {
+    class: PROVENANCE_STRENGTH.ATTESTED_OPERATOR,
+    source: 'treasury export',
+    balanceAnchor: 'custodian statement',
+    weightAnchor: 'allocation policy',
+    observedAt: '2026-12-11T09:00:00Z',
+  };
+  const weights = [0.5, 0.3, 0.15, 0.05];
+  const rows = weights.map((w, i) => ({ index: i, balance: 100 * w, weight: w }));
+
+  const ok = dbr({ provenance, rows });
+  assert(ok.verdict === 'RECONCILED', 'a consistent operator pair reconciles');
+  assert(ok.emitsDirective === false, 'and SUSPENDED emits no directive, arithmetically');
+
+  // OBSERVER: the tautology is a computed identity, not a claim in prose
+  const taut = observerTautology(weights);
+  assert(taut.vacuous === true && taut.maxDeviation < 1e-12,
+    'OBSERVER’s proof is identically 1 (max deviation ' + taut.maxDeviation + ')');
+  let observerRefused = false;
+  try { dbr({ mode: DBR_MODE.OBSERVER, provenance, rows }); } catch (e) {
+    observerRefused = e.code === DBR_REFUSAL.MODE_REFUSED;
+  }
+  assert(observerRefused, 'and the mode is refused rather than implemented');
+
+  // TRANSACTIONAL: the refusal is derived from the live NON_CALIBRABLE registry
+  const basis = transactionalBasis();
+  assert(basis.ok, 'TRANSACTIONAL’s basis resolves against the live registry');
+  for (const id of TRANSACTIONAL_BLOCKERS) {
+    assert(NON_CALIBRABLE.some((n) => n.id === id), id + ' is still non-calibratable (§3)');
+  }
+  let txRefused = false;
+  try { dbr({ mode: DBR_MODE.TRANSACTIONAL, provenance, rows }); } catch (e) {
+    txRefused = e.code === DBR_REFUSAL.MODE_REFUSED && /aggregateOnly/.test(e.reason);
+  }
+  assert(txRefused, 'and the mode is refused, citing the boundary it would repeal');
+
+  // the ADR cites live symbols, and prints the values the code holds
+  const adr = readFileSync(new URL('../docs/DBR.md', import.meta.url), 'utf8');
+  for (const sym of ['observerTautology', 'transactionalBasis', 'TARGET_TOLERANCE',
+    'TRANSACTIONAL_BLOCKERS', 'CONFLICTED_ANCHOR', 'NON_CALIBRABLE',
+    'edfp.aggregateOnly', 'kgs.boundary', 'RatioProof']) {
+    assert(adr.includes(sym), 'docs/DBR.md cites ' + sym);
+  }
+  assert(adr.includes('0.9') && adr.includes('1.1'), 'the ADR prints the shipped tolerance');
+  assert(/ADR-001/.test(adr), 'and is numbered as a decision record');
+
+  // the sidecar must not be reachable from a runtime path
+  for (const rel of ['../src/main.js', '../src/worker-core.js', '../src/adapter.js', '../src/ui.js']) {
+    const text = readFileSync(new URL(rel, import.meta.url), 'utf8');
+    assert(!/dbr\.js/.test(text), rel + ' does not import the sidecar');
+  }
+}
+
 // ---------------------------------------------------------------- benchmark
 section('derivation benchmark');
 const benchN = 2000;

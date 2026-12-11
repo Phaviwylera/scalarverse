@@ -222,13 +222,13 @@ range. Every figure is reported twice — `raw` (arithmetic conversion only) and
 so a reader can see exactly what the limitations cost.
 
 Reference run (`--n 1000 --mass 30 --vpc --scales scales.json`), S = 1000,
-S_conf = 0.8602, exposure = 0.4209:
+S_conf = 0.8602, exposure = 0.4267:
 
 | Slot | Raw | Discounted |
 |---|---|---|
-| conservative | 100.26 USD | **42.20 USD** |
-| central | 392.37 USD | **165.15 USD** |
-| upper | 810.56 USD | **341.16 USD** |
+| conservative | 100.26 USD | **42.78 USD** |
+| central | 392.37 USD | **167.42 USD** |
+| upper | 810.56 USD | **345.87 USD** |
 
 ### 4.3 The exposure discount, derived
 
@@ -249,8 +249,8 @@ exposureFactor    = min(0.85, effectiveCoverage · (1 − criticalShare))
 - `criticalShare` discounts *in addition to* coverage, because a gate bounds the
   damage a limitation does; it does not remove the limitation.
 
-On the shipped 14-entry register: 3 critical, 6 gated, 3 disclosure-only →
-**0.4209**, with the binding entries named (E01 disclosure, E02 cap, E08 hard
+On the shipped 15-entry register: 3 critical, 6 gated, 4 disclosure-only →
+**0.4267**, with the binding entries named (E01 disclosure, E02 cap, E08 hard
 gate) so the reader knows *which* limitations did the narrowing.
 
 Monotonicity is tested: adding a critical entry lowers the factor; a
