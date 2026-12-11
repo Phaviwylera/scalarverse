@@ -149,20 +149,33 @@ entry can divide by zero; a top-K scalar outside the secp256k1 range
 
 ## 5. Output — the ranked tuples
 
-**Deliverable:** the top `K = 100` tuples `(scalar_hex,
-public_address_hex)` ordered strictly by `SNR_Max`, with the `SNR_Max`
-value carried on every row as the documentation metric. The canonical
-artifact is [`../examples/snr-top100.json`](../examples/snr-top100.json)
-(schema `scalarverse.snr-top100/1`); regenerate it with:
+**Deliverable:** the top `K` tuples `(scalar_hex, public_address_hex)` ordered
+strictly by `SNR_Max`, with the `SNR_Max` value carried on every row as the
+documentation metric. `K` defaults to 100 and is the caller's choice, bounded
+only by the sample: ranking costs the same whether `K` is 100 or `n`, because
+the 16-feature pass already touches every point (measured: 2.6 s for
+`n = 200,000` including the feature pass, and 2.3 s for that same population at
+`K = 100,000` — the ranking is not the expensive part).
+
+**Address derivation is the expensive part, and it is opt-in.** Each
+`scalar_hex → public_address_hex` row costs one secp256k1 derivation at
+≈ 897 µs, so materialising 100,000 addresses would block for ~90 s. The worker
+therefore derives addresses eagerly only up to `SNR_EAGER_ADDRESS_K` (5,000);
+above that the ranking is returned without key material and the `snrDerive`
+message materialises a bounded slice (≤ 20,000 rows per call) for the rows a
+caller actually exports or inspects.
+
+The canonical artifact is [`../examples/snr-top100.json`](../examples/snr-top100.json)
+(schema `scalarverse.snr-top100/1`, `K = 100`); regenerate it with:
 
 ```
 node scripts/export-snr-top100.mjs
 ```
 
 (reproducible: seeded population `n = 200000`, `bits = 256`,
-`seed = 20261211`). The in-app **Download top-100 JSON** button emits the
-same schema for the current session population. The renderer panel shows
-ranks 1–8 and flies the camera to rank 1.
+`seed = 20261211`). The in-app **Download ranked JSON** button emits the same
+schema for the current session population at whatever `K` was requested. The
+renderer panel shows ranks 1–8 and flies the camera to rank 1.
 
 Top 10 of the canonical artifact (all 100 rows in the JSON; `n = 200,000`,
 seed `20261211`, signal mean 3.925 / max 8.100, noise mean 8.01e-4 /

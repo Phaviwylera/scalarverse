@@ -7298,6 +7298,55 @@ section('PCI — the Possession Confidence Index (bounded by what is known)');
   assert(!/\bPWD\b/.test(manifest), 'the manifesto invents no PWD lineage');
 }
 
+// ------------------------------------------------- SNR ranking depth (K)
+section('SNR_Max — the ranked list is bounded by the sample, not by a hidden cap');
+{
+  // The worker used to clamp K to 1000 with Math.min(1000, K), so asking for
+  // 1,000,000 silently produced 1,000. These assertions pin the new contract:
+  // K is bounded by the SAMPLE, and eager key derivation stops well below it.
+  const { SNR_MAX_K, SNR_EAGER_ADDRESS_K } = await import('../src/worker-core.js');
+  assert(SNR_MAX_K >= 2000000, 'the ranked-list ceiling is the materialised sample, not 1000 (' + SNR_MAX_K + ')');
+  assert(SNR_EAGER_ADDRESS_K < SNR_MAX_K, 'eager address derivation stops below the ranking ceiling');
+  assert(SNR_EAGER_ADDRESS_K >= 1000, 'and is generous enough for the historical top-1000 use');
+
+  // K is clamped by the sample, so a request larger than n yields n rows.
+  const { SNR_DEFAULTS, computeSnrMax } = await import('../src/snr.js');
+  const N = 4000;
+  const scalars = drawScalars(N, 256, 20261211);
+  const positions = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    positions[i * 3] = Math.sin(i * 12.9898) * 0.9;
+    positions[i * 3 + 1] = Math.cos(i * 78.233) * 0.9;
+    positions[i * 3 + 2] = Math.sin(i * 37.719) * 0.9;
+  }
+  const model = defaultModel();
+  const big = await computeSnrMax({ scalars, positions, model, K: 100000, bits: 256, nullSize: 512 });
+  assert(big.top.length === N, 'a K larger than the sample returns every point (' + big.top.length + ' of ' + N + ')');
+  assert(big.params.K === N, 'and reports the clamped value it actually used');
+  // strict descending order must survive at depth
+  let ordered = true;
+  for (let i = 1; i < big.top.length; i++) if (big.top[i - 1].snr_max < big.top[i].snr_max) ordered = false;
+  assert(ordered, 'the ranking is strictly descending across the whole list, not just the head');
+  assert(big.top[0].snr_max >= big.top[big.top.length - 1].snr_max, 'rank 1 outranks the tail');
+
+  // the default stays 100: depth is opt-in, never a surprise payload
+  assert(SNR_DEFAULTS.K === 100, 'the default ranked list is still 100 (depth is opt-in)');
+
+  // the requested-total ceiling is expressible and finite
+  const { MAX_REQUESTED_TOTAL, MAX_RENDER, DEFAULT_SAMPLE } = await import('../src/population.js');
+  // REGRESSION: raising MAX_RENDER once made every page load materialise the
+  // new ceiling, because boot calls generate(DEFAULT_TOTAL) and the sample was
+  // min(total, MAX_RENDER). The ceiling a click may reach and the sample a
+  // boot pays for are different numbers and must not be conflated.
+  assert(DEFAULT_SAMPLE === 200000, 'a boot still materialises 200k, not the raised ceiling');
+  assert(DEFAULT_SAMPLE < MAX_RENDER, 'the boot default is strictly below the click ceiling');
+  assert(MAX_REQUESTED_TOTAL === 20000000000n, '20,000,000,000 N_wallets is expressible');
+  assert(MAX_RENDER > 200000, 'the materialised sample cap was raised above 200k (' + MAX_RENDER + ')');
+  assert(BigInt(MAX_RENDER) < MAX_REQUESTED_TOTAL, 'and stays far below the requested total, as an aggregate');
+  const perDot = aggregatePerDot(MAX_REQUESTED_TOTAL, 6000);
+  assert(/^\d[\d,]+$/.test(perDot), 'the aggregate readout stays legible at 20B per 6,000 dots (' + perDot + ')');
+}
+
 // ---------------------------------------------------------------- DBR sidecar
 section('DBR — the reconciliation sidecar refuses to become a balance instrument');
 {

@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { pointFromScalar, formatGrouped, defaultModel } from './keyspace.js';
-import { MAX_RENDER } from './population.js';
+import { MAX_RENDER, DEFAULT_SAMPLE } from './population.js';
 import { downloadFile } from './export.js';
 import { OrbitControls } from './controls.js';
 import { screenBasis, keyToDirection, stepFrom, neighbourWindow } from './navigate.js';
@@ -419,9 +419,18 @@ async function refreshIndexStatus() {
   } catch (err) { /* optional enrichment — the panel renders its default line */ }
 }
 
-async function generate(total, seed = null) {
+async function generate(total, seed = null, materialise = false) {
   requestedTotal = total;
-  const n = Number(total > BigInt(MAX_RENDER) ? BigInt(MAX_RENDER) : total);
+  // Three different numbers, and conflating them is a performance bug:
+  //   `total`          what the operator asked for (may be 20 billion)
+  //   MAX_RENDER       the largest sample a click may materialise (2 million)
+  //   DEFAULT_SAMPLE   what a boot builds when nobody asked for anything
+  // A boot passes DEFAULT_TOTAL, which is far above MAX_RENDER, so the old
+  // min(total, MAX_RENDER) silently materialised the full ceiling on every
+  // page load once the ceiling was raised. Requesting a large total must not
+  // mean "build it now" — `materialise` is the explicit opt-in.
+  const requested = total > BigInt(MAX_RENDER) ? BigInt(MAX_RENDER) : total;
+  const n = Number(materialise ? requested : BigInt(Math.min(Number(requested), DEFAULT_SAMPLE)));
   ui.setGenerationProgress(0, n);
   sampled = n;
   visible = Math.min(n, 6000);
@@ -781,7 +790,10 @@ const controls = new OrbitControls(camera, canvas, {
 });
 
 const ui = initUI({
-  onGenerate: (total, seed) => generate(total, seed),
+  // A click is an explicit request, so it materialises up to MAX_RENDER
+  // (2,000,000) rather than the 200k boot default. The requested total above
+  // that is still an aggregate statement, not an allocation.
+  onGenerate: (total, seed) => generate(total, seed, true),
   onPick: () => {
     if (visible > 0) selectIndex(Math.floor(Math.random() * visible));
     else ui.toast('Generate a universe first');
@@ -1041,9 +1053,14 @@ const ui = initUI({
     ui.toast('Star #' + formatGrouped(BigInt(idx + 1)) + ' located');
     return { found: true, index: idx, reveal };
   },
-  onRunSNRMax: async () => {
+  onRunSNRMax: async (K) => {
     if (!scalarWords) { ui.toast('Generate a universe first'); return null; }
-    const res = await callWorker({ type: 'snrMax', K: 100 });
+    // K is the caller's choice, bounded by the sample (the worker clamps to
+    // [1, min(n, SNR_MAX_K)]). Addresses are derived eagerly only up to
+    // SNR_EAGER_ADDRESS_K; past that the ranking comes back without key
+    // material and snrDerive() materialises it for the rows actually used.
+    const want = Number.isFinite(K) && K > 0 ? Math.floor(K) : undefined;
+    const res = await callWorker({ type: 'snrMax', ...(want ? { K: want } : {}) });
     // fly to the rank-1 star exactly like a lookup hit — inspector only,
     // never the signing path: an SNR pick is not a mandate and stages nothing
     const idx = res.top[0].index;

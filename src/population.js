@@ -1,12 +1,51 @@
 /**
  * Scalarverse — population sampling.
  * Draws mock scalar "wallets" and projects them into the universe via the
- * deterministic keyspace mapping. Rendering is capped at MAX_RENDER sample
- * points; the requested N_wallets is shown as an aggregate.
+ * deterministic keyspace mapping. The MATERIALISED sample is capped at
+ * MAX_RENDER points; the requested N_wallets may be far larger and is reported
+ * as an aggregate (one rendered dot stands for many scalars).
+ *
+ * ── Why a materialised cap exists, in measured numbers ───────────────────
+ *
+ * A star costs 64 bytes of typed arrays (12 position + 12 colour + 4 size +
+ * 4 phase + 32 scalar words). That part is cheap: a billion stars would be
+ * 64 GB, but 10M is only 0.64 GB.
+ *
+ * The cost that actually binds is the k-NN scan in the Ω statistic, which is
+ * O(n log n) with a large constant. Measured on this machine:
+ *
+ *     n =   200,000 →   7.9 s
+ *     n =   500,000 →  21.9 s
+ *     n = 1,000,000 →  49.8 s      (fit: t ≈ 7.0e-6 · n^1.14)
+ *     n = 2,000,000 → 110 s
+ *     n = 5,000,000 →   5 min
+ *     n =10,000,000 →  12 min
+ *
+ * So MAX_RENDER is a LATENCY budget, not a mathematical limit. 2,000,000 is
+ * the largest sample that still completes a "Generate universe" click in about
+ * two minutes on one core. The requested total is unbounded — 20 billion is a
+ * perfectly valid N_wallets, and the aggregate readout says what one star
+ * stands for.
  */
 import { pointFromScalar } from './keyspace.js';
 
-export const MAX_RENDER = 200000;
+/**
+ * Largest MATERIALISED sample. Raising this is a straight trade of click
+ * latency for resolution; the k-NN scan dominates, and it is not chunked.
+ */
+export const MAX_RENDER = 2000000;
+
+/**
+ * What a BOOT materialises when the operator has asked for nothing.
+ *
+ * Separate from MAX_RENDER on purpose: MAX_RENDER is a ceiling a click may
+ * reach, not a default every page load should pay for. Conflating the two is
+ * how a "raise the cap" change turns every visit into a two-minute wait.
+ */
+export const DEFAULT_SAMPLE = 200000;
+
+/** Largest N_wallets the UI will accept as a REQUESTED total (never materialised). */
+export const MAX_REQUESTED_TOTAL = 20000000000n;
 
 /**
  * Mock scalars of the given bit width.

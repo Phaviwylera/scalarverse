@@ -28,6 +28,22 @@ import { deploymentBrief } from './radv.js';
 import { signEip1559, signP2pkh, base58checkDecode } from './txsign.js';
 import { isWithinKeyRange } from './secp256k1.js';
 
+/**
+ * SNR rank-list limits.
+ *
+ * MAX_K bounds the ranked list at the largest sample the engine will
+ * materialise (2,000,000). It is a payload bound, not a compute bound: the
+ * feature pass already touches every point, so ranking costs the same whether
+ * K is 100 or n.
+ *
+ * EAGER_ADDRESS_K is the point past which per-row key derivation stops being
+ * free. Above it the ranking is returned WITHOUT addresses and `snrDerive`
+ * materialises them for the rows a caller asks about. 5,000 rows is ~4.5 s of
+ * derivation — the most that can pass without the UI reading as frozen.
+ */
+export const SNR_MAX_K = 2000000;
+export const SNR_EAGER_ADDRESS_K = 5000;
+
 let model = defaultModel(); // mutable: overwritten by live-sync models
 
 // owned state for re-projection under live population models
@@ -573,7 +589,17 @@ export async function handleMessage(msg, post) {
       if (!state.words || !state.n) throw new Error('snrMax: no generated population — generate a universe first');
       const { n, bits, arrays, words, wordCount: wc } = state;
       const t0 = Date.now();
-      const K = Math.max(1, Math.min(1000, (msg.K | 0) || SNR_DEFAULTS.K));
+      // The old ceiling here was 1000, which silently ignored any larger K —
+      // a cap that looked like a default. It is now bounded by the sample
+      // itself: ranking all n points is cheap (the feature pass dominates),
+      // and the expensive part (per-row secp256k1 derivation) is what the
+      // caller actually asks for by setting `addresses`.
+      const K = Math.max(1, Math.min(SNR_MAX_K, (msg.K | 0) || SNR_DEFAULTS.K));
+      // Deriving an address per ranked row costs ~897 us. At K = 100,000 that
+      // is ~90 s of blocking key work for a payload most callers only sort.
+      // `addresses:false` returns the ranking alone; snrDerive() materialises
+      // hex + addresses for the rows a caller actually exports or inspects.
+      const wantAddresses = msg.addresses !== false && K <= SNR_EAGER_ADDRESS_K;
       const scalars = new Array(n);
       for (let i = 0; i < n; i++) scalars[i] = scalarFromWords(words, i * wc, wc);
       const res = await computeSnrMax({
@@ -589,19 +615,33 @@ export async function handleMessage(msg, post) {
       // Public addresses for the ranked tuples only: one derivation per
       // top-K entry (never a full-sample key pass).
       const top = [];
-      for (const t of res.top) {
-        const rec = deriveWallet(scalars[t.index]);
-        if (!rec.valid) continue; // astronomically rare: out-of-range draw
-        top.push({
-          rank: top.length + 1,
-          index: t.index,
-          scalar_hex: rec.scalar_hex,
-          public_address_hex: rec.public_ethereum_address,
-          snr_max: t.snr_max,
-          signal: t.signal,
-          noise: t.noise,
-        });
-        if (top.length >= K) break;
+      if (wantAddresses) {
+        for (const t of res.top) {
+          const rec = deriveWallet(scalars[t.index]);
+          if (!rec.valid) continue; // astronomically rare: out-of-range draw
+          top.push({
+            rank: top.length + 1,
+            index: t.index,
+            scalar_hex: rec.scalar_hex,
+            public_address_hex: rec.public_ethereum_address,
+            snr_max: t.snr_max,
+            signal: t.signal,
+            noise: t.noise,
+          });
+          if (top.length >= K) break;
+        }
+      } else {
+        // ranking only: no key material, no payload cost, no blocking work
+        for (const t of res.top) {
+          top.push({
+            rank: top.length + 1,
+            index: t.index,
+            snr_max: t.snr_max,
+            signal: t.signal,
+            noise: t.noise,
+          });
+          if (top.length >= K) break;
+        }
       }
       // keep the ranking for the HFPS extraction layer (invalidated by the
       // next generate/reproject — both rebuild `state` from scratch)
@@ -710,6 +750,53 @@ export async function handleMessage(msg, post) {
         validation: res.manifest.validation,
         targets: res.manifest.targets,
         json,
+        elapsedMs: Date.now() - t0,
+      });
+      return;
+    }
+
+    if (msg.type === 'snrDerive') {
+      // Materialise scalar_hex + addresses for a SLICE of an existing SNR
+      // ranking, so a large K does not require eager key derivation over
+      // every ranked row. The provenance gate is unchanged: an index must
+      // resolve inside this session's sample, exactly as deriveOne requires.
+      if (!state.snr) throw new Error('snrDerive: no SNR_Max ranking — run snrMax first');
+      if (!state.words || !state.n) throw new Error('snrDerive: no generated population');
+      const { words, wordCount: wc, n } = state;
+      const ranked = state.snr.top;
+      const from = Math.max(0, Math.min(ranked.length, (msg.from | 0) || 0));
+      const to = Math.max(from, Math.min(ranked.length, (msg.to | 0) || ranked.length));
+      // Hard bound on one response: the caller paginates rather than blocking.
+      const MAX_SLICE = 20000;
+      if (to - from > MAX_SLICE) {
+        throw new Error('snrDerive: slice too large (' + (to - from) + ' > ' + MAX_SLICE + '); paginate');
+      }
+      const t0 = Date.now();
+      const rows = [];
+      for (let r = from; r < to; r++) {
+        const t = ranked[r];
+        const i = t.index;
+        if (!(i >= 0 && i < n)) throw new Error('snrDerive: rank index outside the sample (provenance gate)');
+        const scalar = scalarFromWords(words, i * wc, wc);
+        const rec = deriveWallet(scalar);
+        if (!rec.valid) continue;
+        rows.push({
+          rank: t.rank,
+          index: i,
+          scalar_hex: rec.scalar_hex,
+          public_address_hex: rec.public_ethereum_address,
+          snr_max: t.snr_max,
+          signal: t.signal,
+          noise: t.noise,
+        });
+        if ((r - from) % 500 === 0) await yieldToLoop();
+      }
+      post({
+        type: 'result', id,
+        from, to,
+        count: rows.length,
+        rankTotal: ranked.length,
+        rows,
         elapsedMs: Date.now() - t0,
       });
       return;
