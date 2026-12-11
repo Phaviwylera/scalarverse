@@ -552,6 +552,78 @@ section('readiness manifest (own generated wallets) + key audit');
   assert(a1.findings.some((f) => f.code === 'PUZZLE_RANGE' && f.level === 'critical'), 'scalar 1 → puzzle-range critical');
   const aN = auditScalar(N.toString(10));
   assert(aN.findings.some((f) => f.code === 'OUT_OF_RANGE'), 'secp256k1 n → out of range');
+  // ---- the input parser, pinned in both directions --------------------
+  // REGRESSION 1: a BigInt used to stringify to all-digit decimal, which the
+  // old parser read as HEX — so auditScalar(validKey) declared a perfectly
+  // valid key OUT_OF_RANGE at 307 bits.
+  {
+    const good = (1n << 255n) + 12345n;
+    const fromBig = auditScalar(good);
+    assert(fromBig.bitLength === 256, 'a 256-bit key passed as BigInt is read as 256 bits (got ' + fromBig.bitLength + ')');
+    assert(!fromBig.findings.some((f) => f.code === 'OUT_OF_RANGE'), 'and is NOT declared out of range');
+    // the same key in all three notations must audit identically
+    const asHex = auditScalar('0x' + good.toString(16));
+    const asDec = auditScalar(good.toString(10));
+    assert(asHex.scalarHex === asDec.scalarHex && asDec.scalarHex === fromBig.scalarHex,
+      'BigInt, 0x-hex and decimal notations agree on the scalar');
+    assert(asHex.bitLength === fromBig.bitLength && asDec.bitLength === fromBig.bitLength,
+      'and agree on its length');
+
+    // REGRESSION 2: a weak DECIMAL key used to be read as hex, hiding the very
+    // warning the auditor exists to give.
+    const weakDec = 2305843009213693951n; // 2^61 − 1
+    const aw = auditScalar(weakDec.toString(10));
+    assert(aw.bitLength === 61, 'decimal 2^61−1 is read as 61 bits, not as a 61-digit hex number');
+    assert(aw.findings.some((f) => f.code === 'SMALL_SCALAR'), 'and its SMALL_SCALAR warning is now raised');
+    // `10000000` — the literal example from the sweep docs — is decimal ten
+    // million (24 bits), not hex 0x10000000 (29 bits). Both are below 2^32, so
+    // both are PUZZLE_RANGE; the LENGTH is what distinguishes the reading.
+    assert(auditScalar('10000000').bitLength === 24, 'a bare digit string reads as decimal (10,000,000 = 24 bits)');
+    assert(auditScalar('0x10000000').bitLength === 29, 'a 0x-prefixed string reads as hex (29 bits)');
+    // letters a–f without a prefix are unmistakably hex, not decimal
+    assert(auditScalar('deadbeef').bitLength === 32, 'a bare string containing letters is read as hex');
+    assert(auditScalar('not-a-key').findings.some((f) => f.code === 'UNPARSEABLE'), 'and true garbage is still unparseable');
+  }
+  // ---- the weak-key scan ----------------------------------------------
+  {
+    const { scanWeakKeys } = await import('../src/audit.js');
+    const { randomScalars } = await import('../src/population.js');
+
+    // A scan over uniformly random keys must be NEARLY EMPTY. The placeholder
+    // bug made it 18.5%: "...." (the non-printable stand-in) counted as a
+    // repeated token. If that ever comes back, this catches it.
+    const sample = randomScalars(20000, 256, 20261211);
+    const scan = scanWeakKeys(sample.map((v, i) => ({ index: i, scalar: v })));
+    assert(scan.scanned === 20000, 'the scan covers every key it was given');
+    const rate = scan.flagged / scan.scanned;
+    assert(rate < 0.02, 'uniformly random keys are flagged at under 2% (got ' + (100 * rate).toFixed(2) + '%)');
+    assert(scan.rows.every((r) => r.findings.length > 0 && r.findings.every((f) => f.level !== 'info')),
+      'only rows carrying a real finding are listed — no UNIFORM rows');
+    assert(scan.rows.every((r) => typeof r.scalar_hex === 'string' && r.scalar_decimal.length > 0),
+      'every listed row carries both scalar forms');
+    assert(!scan.rows.some((r) => /^\.+$/.test(r.scalar_hex)), 'no placeholder token can appear as a finding');
+    // byCode counts agree with the rows
+    const totalByCode = Object.values(scan.byCode).reduce((a, b) => a + b, 0);
+    const totalFindings = scan.rows.reduce((a, r) => a + r.findings.length, 0);
+    assert(totalByCode === totalFindings, 'the per-code tally equals the findings listed');
+
+    // A deliberately weak population must be caught in full.
+    const weak = scanWeakKeys([
+      { index: 0, scalar: 1n },                      // puzzle range
+      { index: 1, scalar: 2305843009213693951n },    // 2^61−1: small scalar
+      // a genuinely uniform key: the published canonical rank-1 scalar, which
+      // the audit classifies clean. (1n<<255n)+12345n does NOT work here — it
+      // has 6 set bits, so LOW_BIT_ENTROPY is correct to flag it.
+      { index: 2, scalar: 0x196aece9da0a3cd22f96715ad61571047e8c6ede99ad39d5ec67555edf5e5138n },
+    ]);
+    assert(weak.flagged === 2 && weak.critical === 1,
+      'two of three are flagged, one critically (got ' + weak.flagged + ' flagged, ' + weak.critical + ' critical)');
+    assert(weak.rows[0].findings.some((f) => f.code === 'PUZZLE_RANGE' && f.level === 'critical'),
+      'scalar 1 is reported critical, at the top');
+
+    // shape guards
+    assertThrows(() => scanWeakKeys('nope'), /array/, 'a non-array input is refused');
+  }
   const aPat = auditScalar('0x' + '11'.repeat(32));
   assert(aPat.findings.some((f) => f.code === 'PATTERNED_NIBBLES'), 'repeated nibbles flagged');
   const aRep = auditScalar('0x' + 'abcdabcd'.repeat(8));

@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { pointFromScalar, formatGrouped, defaultModel } from './keyspace.js';
 import { MAX_RENDER, DEFAULT_SAMPLE } from './population.js';
-import { downloadFile } from './export.js';
+import { downloadFile, buildWeakKeyTxt, buildWeakKeyReport } from './export.js';
 import { OrbitControls } from './controls.js';
 import { screenBasis, keyToDirection, stepFrom, neighbourWindow } from './navigate.js';
 import { initUI } from './ui.js';
@@ -275,6 +275,7 @@ let wordCount = 8;
 let sampled = 0;
 let visible = 0;
 let pendingWallet = null; // {txt, filename} generated on selection
+let lastWeakScan = null;   // last weakKeys result, kept for the two download buttons
 let pendingIndex = null;  // sample index of the selected star (provenance for signing)
 
 function scalarAt(i) {
@@ -958,6 +959,43 @@ const ui = initUI({
     return res;
   },
   onLocateIndex: (i) => selectIndex(i),
+  onScanWeakKeys: async () => {
+    // Audits the session's own generated sample in the worker (7–8 s for 200k),
+    // then derives an address for the few hundred rows that carry a finding.
+    if (!scalarWords) { ui.toast('Generate a universe first'); return null; }
+    ui.setWeakScanBusy(true);
+    try {
+      const res = await callWorker({ type: 'weakKeys' });
+      lastWeakScan = res;
+      ui.showWeakScan(res);
+      ui.toast(res.flagged === 0
+        ? 'Weak-key scan: ' + formatGrouped(BigInt(res.scanned)) + ' keys, none flagged'
+        : 'Weak-key scan: ' + res.flagged + ' flagged of ' + formatGrouped(BigInt(res.scanned)));
+      return res;
+    } finally {
+      ui.setWeakScanBusy(false);
+    }
+  },
+  onDownloadWeakTxt: () => {
+    if (!lastWeakScan) { ui.toast('Scan for weak keys first'); return null; }
+    const txt = buildWeakKeyTxt(lastWeakScan.rows);
+    if (!txt) { ui.toast('Nothing to download — no key carries a weak-key finding'); return null; }
+    downloadFile('Scalarverse_WeakKeys_' + lastWeakScan.flagged + '.txt', txt, 'text/plain');
+    ui.toast('Downloaded ' + lastWeakScan.flagged + ' flagged keys');
+    return { count: lastWeakScan.flagged };
+  },
+  onDownloadWeakJson: () => {
+    if (!lastWeakScan) { ui.toast('Scan for weak keys first'); return null; }
+    const doc = buildWeakKeyReport({
+      scan: lastWeakScan,
+      rows: lastWeakScan.rows,
+      population: { n: lastWeakScan.n, bits: lastWeakScan.bits },
+    });
+    downloadFile('Scalarverse_WeakKeyReport_' + lastWeakScan.flagged + '.json',
+      JSON.stringify(doc, null, 2), 'application/json');
+    ui.toast('Downloaded the weak-key audit report');
+    return { count: lastWeakScan.flagged };
+  },
   onAuditKey: (text) => auditScalar(text),
   onAuditPhrase: (phrase) => ({ ...derivePhraseKeys(phrase), score: scorePhrase(phrase) }),
   onGenerateProbes: async (count) => {

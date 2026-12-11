@@ -39,9 +39,34 @@ export function auditScalar(input) {
   try {
     const raw = String(input).trim();
     if (!raw) throw new Error('empty');
-    s = /^0x[0-9a-fA-F]+$/.test(raw) || /^[0-9a-fA-F]{8,}$/.test(raw)
-      ? BigInt('0x' + raw.replace(/^0x/i, ''))
-      : BigInt(raw);
+    // Parse STRICTLY. This used to treat any 8+ digit-only string as hex, which
+    // is wrong in two directions that both matter:
+    //
+    //   1. Every hex character is also a decimal digit, so a weak decimal key
+    //      such as 2305843009213693951 (2^61−1) parsed as HEX and came back
+    //      without its SMALL_SCALAR / low-entropy findings. A key auditor that
+    //      silently misreads the key is worse than none.
+    //   2. Any BigInt stringifies to digits, so `auditScalar(someValidKey)`
+    //      read a 77-digit decimal as a 307-bit HEX value and declared every
+    //      generated key OUT_OF_RANGE.
+    //
+    // The rule is now unambiguous: `0x` means hex, `0b` means binary, and
+    // anything else is decimal. Bare hex without a prefix is no longer
+    // guessed at — a digit-only string has exactly one safe reading.
+    if (typeof input === 'bigint') {
+      s = input;
+    } else if (/^0x[0-9a-fA-F]+$/i.test(raw)) {
+      s = BigInt(raw);
+    } else if (/^0b[01]+$/i.test(raw)) {
+      s = BigInt(raw);
+    } else if (/^[0-9]+$/.test(raw)) {
+      s = BigInt(raw);
+    } else if (/^[0-9a-fA-F]+$/.test(raw)) {
+      // Letters a-f present and no prefix: unmistakably hex, not decimal.
+      s = BigInt('0x' + raw);
+    } else {
+      throw new Error('unparseable');
+    }
   } catch (_) {
     return {
       scalarHex: null,
@@ -197,10 +222,17 @@ function findTextPatterns(hx, bytes, printable) {
         message: 'Key contains a date-like fragment (19xx/20xx) — dates are heavily enumerated in guess lists.',
       });
     }
+    // Repetition only means something for tokens that are ACTUALLY text.
+    // `.` stands in for every non-printable byte, so a token like "...." is not
+    // repetition — it is the placeholder, and on uniformly random bytes it
+    // occurs four or more times about 18% of the time. Matching it flagged
+    // one generated key in five as weak, which buries the real findings.
+    const isPlaceholder = (t) => /^\.+$/.test(t);
     for (let len = 4; len <= 8; len++) {
       const counts = new Map();
       for (let i = 0; i + len <= lower.length; i++) {
         const tok = lower.slice(i, i + len);
+        if (isPlaceholder(tok)) continue;
         counts.set(tok, (counts.get(tok) || 0) + 1);
       }
       let worst = 0, worstTok = '';
@@ -345,6 +377,53 @@ function walletFromKeyBytes(bytes) {
     public_ethereum_address: rec.public_ethereum_address,
     bitcoin_address: rec.bitcoin_address,
     scalar_hash: rec.scalar_hash,
+  };
+}
+
+/**
+ * Audit every key a caller holds and return only the ones that carry a
+ * finding. Used by the in-app "scan this session" path and its download.
+ *
+ * `rows` is [{ index, scalar }] — index is the caller's own label (the star
+ * number), scalar a BigInt. Anything already known-valid may be passed; the
+ * range checks still run because a caller can hand us anything.
+ *
+ * An entry is reported when its audit carries at least one finding above
+ * 'info'. `uniform` entries are not weak and are never listed — a scan whose
+ * output is 200,000 lines of "fine" is a scan nobody reads.
+ *
+ * Deliberately does NOT derive addresses. The audit is a property of the
+ * scalar; adding a secp256k1 derivation per row would make a 200,000-row scan
+ * a four-minute job for information the caller did not ask for. The download
+ * joins addresses in only for the rows that survive, which is a few hundred at
+ * most.
+ */
+export function scanWeakKeys(rows) {
+  if (!Array.isArray(rows)) throw new TypeError('scanWeakKeys: rows must be an array');
+  const weak = [];
+  const byCode = {};
+  for (const row of rows) {
+    if (!row || row.scalar === undefined || row.scalar === null) continue;
+    const res = auditScalar(row.scalar);
+    const findings = res.findings.filter((f) => f.level !== 'info');
+    if (!findings.length) continue;
+    weak.push({
+      index: row.index,
+      scalar_hex: res.scalarHex,
+      scalar_decimal: typeof row.scalar === 'bigint' ? row.scalar.toString(10) : String(row.scalar),
+      bit_length: res.bitLength,
+      entropy_class: res.entropyClass,
+      findings: findings.map((f) => ({ level: f.level, code: f.code, message: f.message })),
+    });
+    for (const f of findings) byCode[f.code] = (byCode[f.code] || 0) + 1;
+  }
+  const critical = weak.filter((w) => w.findings.some((f) => f.level === 'critical')).length;
+  return {
+    scanned: rows.length,
+    flagged: weak.length,
+    critical,
+    byCode,
+    rows: weak,
   };
 }
 

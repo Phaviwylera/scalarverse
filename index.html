@@ -221,6 +221,12 @@
   <textarea id="auditInput" class="input" rows="2" style="width:100%;margin-top:8px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Consolas,monospace" placeholder="0x8f2a… key hex, decimal scalar, or a phrase"></textarea>
   <div class="buttonrow" style="margin-top:8px"><button id="auditKeyBtn" class="btn">Audit scalar</button><button id="auditPhraseBtn" class="btn">Inspect phrase → keys</button></div>
   <div class="auditres" id="auditResults"><div class="hint">Findings appear here. Critical = do not use the key. Warn = migrate if it was ever funded.</div></div>
+  <div class="divider"></div>
+  <div class="eyebrow">Weak keys in this universe</div>
+  <p class="sub" style="margin-top:6px">Audit every key this session generated and list the ones that carry a weak-key finding. The keys are drawn at random, so a flag here means a pattern survived the draw — 6+ sequential hex digits, an ASCII run, a repeated token — not that the generator is unsound. Uniform keys are not listed.</p>
+  <div class="buttonrow" style="margin-top:8px"><button id="weakScanBtn" class="btn primary">Scan this universe for weak keys</button></div>
+  <div class="buttonrow" style="margin-top:6px"><button id="weakTxtBtn" class="btn" disabled>Download weak keys · .txt</button><button id="weakJsonBtn" class="btn" disabled>Download audit report · .json</button></div>
+  <div class="auditres" id="weakResults"><div class="hint">Scan to list the flagged keys, then download either the two-field key list or the full report.</div></div>
   <div class="disclaimer">Simulation — scalars are randomly generated. Addresses are deterministically derived via standard secp256k1 math (Ethereum EIP-55, Bitcoin P2PKH) and are real-format addresses of NEW random keys. Never fund them. Optional Live Sync queries public RPC endpoints for aggregate block statistics only — no wallet balances, no key material.</div>
 </section>
 <div class="bottom-hint"><b>Drag</b> to orbit &nbsp;·&nbsp; <b>Scroll</b> to zoom &nbsp;·&nbsp; <b>Click</b> a star to inspect &nbsp;·&nbsp; <b>← ↑ ↓ →</b> step star to star &nbsp;·&nbsp; <b>Locate</b> any scalar</div><div class="toast" id="toast">Universe generated</div>

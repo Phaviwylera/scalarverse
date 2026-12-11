@@ -12,6 +12,7 @@
 import { pointFromScalar, defaultModel } from './keyspace.js';
 import { randomScalars, fillRange } from './population.js';
 import { deriveWallet, ethereumAddressOf, scalarHex } from './derivation.js';
+import { scanWeakKeys } from './audit.js';
 import { buildWalletTxt, buildDumpJson, buildReadinessManifest, buildAddressTxt, addressTxtCount, walletFilename } from './export.js';
 import { computeVim, VIM_DEFAULTS, kthNeighborDistancesAsync } from './metrics.js';
 import { generateProbes } from './probes.js';
@@ -462,6 +463,46 @@ export async function handleMessage(msg, post) {
         signed: true,
         broadcast: 'not attempted — broadcast the raw transaction yourself',
         ...signed,
+      });
+      return;
+    }
+
+    if (msg.type === 'weakKeys') {
+      // DEFENSIVE AUDIT over the session's OWN generated sample. This is not a
+      // search for a target and it does not inspect anyone else's keys: it
+      // reports which of this simulation's own random draws happen to carry a
+      // pattern a key-auditor would flag. Uniform keys are omitted.
+      if (!state.words || !state.n) throw new Error('weakKeys: no generated population — generate a universe first');
+      const { words, wordCount: wc, n, bits } = state;
+      const t0 = Date.now();
+      const rows = new Array(n);
+      for (let i = 0; i < n; i++) rows[i] = { index: i, scalar: scalarFromWords(words, i * wc, wc) };
+      await yieldToLoop();
+      const scan = scanWeakKeys(rows);
+      // Derive an address only for the rows that were flagged. At ~1 ms each
+      // this is trivial for a few hundred rows and would be minutes for the
+      // whole sample, which is exactly why the audit itself does not do it.
+      const listed = [];
+      for (let r = 0; r < scan.rows.length; r++) {
+        const w = scan.rows[r];
+        const scalar = scalarFromWords(words, w.index * wc, wc);
+        const address = ethereumAddressOf(scalar);
+        if (!address) continue;
+        listed.push({ ...w, public_address_hex: address, star: w.index + 1 });
+        if (r % 200 === 0) {
+          post({ type: 'progress', id, done: r, total: scan.rows.length });
+          await yieldToLoop();
+        }
+      }
+      post({
+        type: 'result', id,
+        n, bits,
+        scanned: scan.scanned,
+        flagged: listed.length,
+        critical: scan.critical,
+        byCode: scan.byCode,
+        rows: listed,
+        elapsedMs: Date.now() - t0,
       });
       return;
     }
