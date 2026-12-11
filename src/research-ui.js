@@ -3,6 +3,7 @@ import {
   HARDNESS, enumerateYears, exclusionBits,
   VULN_CLASSES, parseSignatures, auditNonces, sameNonceDemo
 } from './research.js';
+import { kangaroo, brainwallet, entropyCollapse } from './lab.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -151,12 +152,85 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 
+/* ---- lab: kangaroo ---- */
+function runKangaroo() {
+  const out = $('#kangOut');
+  out.classList.add('show');
+  const bits = parseInt($('#kangBits').value, 10);
+  out.innerHTML = `<div class="verdict warn">Running kangaroo on a 2<sup>${bits}</sup> interval… the tab may pause for a moment.</div>`;
+  const btn = $('#kangBtn'); btn.disabled = true;
+  setTimeout(() => {
+    try {
+      const r = kangaroo(bits);
+      const cls = r.correct ? 'good' : 'bad';
+      out.innerHTML =
+        `<div class="verdict ${cls}">${r.correct
+          ? 'Secret recovered and verified — a key confined to this interval falls fast.'
+          : 'Did not converge this run (rare) — try again or a smaller interval.'}</div>` +
+        `<div class="kv"><span>Interval width</span><strong>2^${bits} = ${Number(r.intervalWidth).toLocaleString('en-US')}</strong></div>` +
+        `<div class="kv"><span>Secret (prefix)</span><strong>${r.secretPrefix}</strong></div>` +
+        `<div class="kv"><span>Measured group operations</span><strong>${r.groupOps.toLocaleString('en-US')}</strong></div>` +
+        `<div class="kv"><span>Prediction (≈2√L)</span><strong>${r.predicted2SqrtL.toLocaleString('en-US')}</strong></div>` +
+        `<div class="kv"><span>Wall-clock</span><strong>${r.ms} ms</strong></div>` +
+        `<div class="note" style="margin-top:12px">Same order as the 2√L prediction. Now read it the other way: at 2^128 this same method needs ~2^64 operations — the wall. Kangaroo only works because the interval here is tiny and known. The full keyspace has no interval to hand it.</div>`;
+    } catch (e) {
+      out.innerHTML = `<div class="verdict bad">${escapeHtml(e.message)}</div>`;
+    } finally { btn.disabled = false; }
+  }, 30);
+}
+
+/* ---- lab: brainwallet ---- */
+function runBrain() {
+  const out = $('#bwOut');
+  out.classList.add('show');
+  let r;
+  try { r = brainwallet($('#bwInput').value); }
+  catch (e) { out.innerHTML = `<div class="verdict bad">${escapeHtml(e.message)}</div>`; return; }
+  const cls = r.verdict === 'strong' ? 'good' : (r.verdict === 'moderate' ? 'warn' : 'bad');
+  let html = `<div class="verdict ${cls}">Verdict: ${r.verdict.toUpperCase()} — ${r.verdict === 'strong'
+    ? 'but a CSPRNG key is still safer than any phrase.'
+    : 'this phrase is guessable. Never fund a key derived from it.'}</div>`;
+  html += `<div class="kv"><span>Charset entropy</span><strong>${r.entropyBits} bits</strong></div>`;
+  if (r.eth) html += `<div class="kv"><span>Derived ETH address</span><strong style="font-size:11px">${escapeHtml(r.eth)}</strong></div>`;
+  if (r.btc) html += `<div class="kv"><span>Derived BTC address</span><strong style="font-size:11px">${escapeHtml(r.btc)}</strong></div>`;
+  for (const f of (r.findings || [])) {
+    html += `<div class="kv"><span>${f.level}</span><strong style="font-size:11px;color:${f.level === 'critical' ? '#ff8a7a' : '#ffd58a'}">${escapeHtml(f.message)}</strong></div>`;
+  }
+  out.innerHTML = html;
+}
+
+/* ---- lab: entropy collapse ---- */
+async function runCollapse() {
+  const out = $('#ecOut');
+  out.classList.add('show');
+  const bits = parseInt($('#ecBits').value, 10);
+  out.innerHTML = `<div class="verdict warn">Deriving sample keys…</div>`;
+  try {
+    const r = await entropyCollapse(bits);
+    let html = `<div class="verdict bad">A 2<sup>${bits}</sup> seed space means 2<sup>${bits}</sup> possible keys — the whole set is enumerable.</div>`;
+    html += `<div class="kv"><span>Possible keys</span><strong>${r.spaceSize.toLocaleString('en-US')}</strong></div>`;
+    html += `<div class="kv"><span>Collapse vs 2²⁵⁶</span><strong>2^${bits} instead of 2^256 (−${r.collapseFactorLog2} bits)</strong></div>`;
+    html += `<div class="kv"><span>Enumerate at 10⁷ keys/s</span><strong>${r.enumerateSeconds < 1 ? (r.enumerateSeconds * 1000).toFixed(0) + ' ms' : r.enumerateSeconds.toFixed(1) + ' s'}</strong></div>`;
+    html += `<div class="kv"><span>Same seed → same key</span><strong>${r.deterministic ? 'yes (deterministic)' : 'no'}</strong></div>`;
+    for (const s of r.samples) {
+      html += `<div class="kv"><span>seed ${s.seed}</span><strong style="font-size:11px">${s.keyPrefix}</strong></div>`;
+    }
+    html += `<div class="note" style="margin-top:12px">${escapeHtml(r.note)}</div>`;
+    out.innerHTML = html;
+  } catch (e) {
+    out.innerHTML = `<div class="verdict bad">${escapeHtml(e.message)}</div>`;
+  }
+}
+
 /* ---- boot ---- */
 try {
   renderHardness();
   renderVulns();
   $('#auditBtn').addEventListener('click', runAudit);
   $('#demoBtn').addEventListener('click', runDemo);
+  $('#kangBtn').addEventListener('click', runKangaroo);
+  $('#bwBtn').addEventListener('click', runBrain);
+  $('#ecBtn').addEventListener('click', runCollapse);
   window.__scalarverseResearchBooted = true;
 } catch (e) {
   const w = document.querySelector('.wrap');
