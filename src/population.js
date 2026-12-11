@@ -48,6 +48,21 @@ export const DEFAULT_SAMPLE = 200000;
 export const MAX_REQUESTED_TOTAL = 20000000000n;
 
 /**
+ * The lowest bit width whose ENTIRE space lies above 2^64.
+ *
+ * A 2^64 space is {0 … 2^64−1}, every value of which is below 2^64 — so a
+ * 64-bit population is, without exception, a population of brute-forceable
+ * keys. 2^96 is the smallest width where the overwhelming majority of draws
+ * sit above the floor (P(draw < 2^64) = 2^-32 at 96 bits, versus 2^-192 at
+ * 256).
+ *
+ * This is the same floor scripts/sweep-range.mjs enforces as a refusal; it is
+ * mirrored here so the generator cannot produce a key the sweep would refuse
+ * to write.
+ */
+export const MIN_POPULATION_BITS = 96;
+
+/**
  * Mock scalars of the given bit width.
  *
  * By default these are CRYPTOGRAPHICALLY random, which means the same call
@@ -58,6 +73,10 @@ export const MAX_REQUESTED_TOTAL = 20000000000n;
  * arguments (docs/FIP.md, falsification check F1b).
  */
 export function randomScalars(n, bits, seed = null) {
+  if (!Number.isInteger(bits) || bits < MIN_POPULATION_BITS) {
+    throw new RangeError('randomScalars: bits must be an integer >= ' + MIN_POPULATION_BITS
+      + ' (got ' + bits + '). A space narrower than 2^96 cannot clear the 2^64 key floor.');
+  }
   const words = Math.ceil(bits / 32);
   const raw = new Uint32Array(n * words);
   if (seed !== null && seed !== undefined) {

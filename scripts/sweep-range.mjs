@@ -23,21 +23,27 @@
  * correspondence adjacent rather than scattered. Treat the output file as a
  * key store.
  *
- * ── Why the range you pick matters ───────────────────────────────────────
+ * ── The 2^64 floor, and why it is a refusal ─────────────────────────────
  *
- * src/audit.js classifies small scalars as weak, and this script reports that
- * classification per row class rather than silently emitting keys:
+ * NOTHING below 2^64 is ever written. `--from` must be >= 2^64; a range that
+ * dips under it is refused before a single key is derived. Two reasons, and
+ * the second is the one that matters:
  *
- *   < 2^32   PUZZLE_RANGE   published puzzle ranges, scanned continuously by
- *                           third parties; funds there are effectively public
- *   < 2^64   SMALL_SCALAR   brute-forceable, not a safe key
- *   >= 2^128 not reachable by any sweep at any rate; the honest floor for a
- *                           random draw is the full 256-bit space
+ *   < 2^32    published puzzle ranges. These are swept continuously by third
+ *             parties; a key there is effectively public the moment it exists.
+ *   < 2^64    brute-forceable. A GPU rig reaches 2^64 in days. A key that can
+ *             be found by someone else is not a key, it is a coincidence.
  *
- * The script does not refuse — enumerating a range is a legitimate operation
- * (it is how puzzle solutions are checked, and how the keyspace's own
- * structure is inspected) — but it prints the classification and the cost
- * before it starts, so nobody mistakes a sweep for sampling.
+ * A warning would have been enough for an operator who reads warnings. The
+ * floor is enforced because the failure mode is silent: the file looks like
+ * every other file, and nothing about it says "these are already found." The
+ * only safe default for a range that cannot hold a safe key is to refuse it.
+ *
+ * The upper end is not enforced, because 2^256 is the secp256k1 key space and
+ * every value below N is a legitimate draw. `--from 2^64 --count 1000000`
+ * produces sequentially-derived keys in the valid range; they are still
+ * sequential, and therefore still a pattern rather than a random draw, which
+ * the banner says plainly.
  *
  * ── Cost ─────────────────────────────────────────────────────────────────
  *
@@ -53,8 +59,32 @@ import { fileURLToPath } from 'node:url';
 import { deriveWallet } from '../src/derivation.js';
 import { auditScalar } from '../src/audit.js';
 import { PUZZLE_RANGE, SMALL_RANGE } from '../src/audit.js';
+import { N as SECP256K1_N } from '../src/secp256k1.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+/**
+ * The hard floor. 2^64 — the audit module's `SMALL_RANGE`, promoted here from
+ * a warning threshold to a refusal boundary.
+ */
+export const MIN_SWEEP_SCALAR = 1n << 64n;
+
+/**
+ * The exclusivity of a sweep is in the file, so the check is too: no range may
+ * begin below the floor, and no range may produce a scalar outside the
+ * secp256k1 key range [1, N-1].
+ */
+export function assertSweepable(from, to) {
+  if (from < MIN_SWEEP_SCALAR) {
+    throw new Error('refusing: --from ' + from + ' is below 2^64 ('
+      + MIN_SWEEP_SCALAR + '). Scalars below 2^64 are brute-forceable and, below '
+      + '2^32, are in published puzzle range. No key below 2^64 is written by this script.');
+  }
+  if (to > SECP256K1_N) {
+    throw new Error('refusing: the range reaches ' + to + ', beyond the secp256k1 key '
+      + 'range (N = ' + SECP256K1_N + '). Scalars at or above N are not valid keys.');
+  }
+}
 
 /** Parse CLI flags into { from, count, to, out, limit }. */
 export function parseArgs(argv) {
@@ -98,6 +128,7 @@ export function resolveRange(flags) {
   }
   if (to <= from) throw new Error('the range is empty: --to must exceed --from');
   const count = to - from;
+  assertSweepable(from, to);
   return { from, to, count };
 }
 
@@ -159,12 +190,15 @@ if (isMain) {
 
     log('range      : [' + from + ', ' + to + ')  exclusive end');
     log('rows       : ' + count.toLocaleString('en-US'));
-    log('audit      : ' + (classes.length ? classes.join(', ') : 'spans above 2^64'));
-    if (classes.includes('PUZZLE_RANGE')) {
-      log('  WARNING  : scalars below 2^32 are in published puzzle range — scanned by');
-      log('             third parties continuously. Addresses at these scalars are public.');
-    } else if (classes.includes('SMALL_SCALAR')) {
-      log('  WARNING  : scalars below 2^64 are brute-forceable. Not a safe key.');
+    log('floor      : 2^64 = ' + MIN_SWEEP_SCALAR + ' (enforced, not warned)');
+    log('audit      : ' + (classes.length ? classes.join(', ') : 'above the floor'));
+    // classifyRange can only return above-floor classes now that resolveRange
+    // refuses below MIN_SWEEP_SCALAR; the check stays so a future caller that
+    // skips resolveRange cannot quietly reintroduce the old behaviour.
+    if (classes.includes('PUZZLE_RANGE') || classes.includes('SMALL_SCALAR')) {
+      log('  WARNING  : this range is below the enforced floor. It should be unreachable');
+      log('             through resolveRange(); refusing to proceed.');
+      process.exit(1);
     }
     log('estimated  : ' + (estSec < 120 ? estSec.toFixed(0) + 's'
       : estSec < 7200 ? (estSec / 60).toFixed(1) + 'min'

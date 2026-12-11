@@ -3888,7 +3888,7 @@ section('TSW — tightening stops at the ERR-funded boundary, not at the brief\'
 section('TSW — the window is real, and its intended use is refused');
 {
   const model = defaultModel();
-  const scalars = drawScalars(1500, 64, 20261210);
+  const scalars = drawScalars(1500, 96, 20261210);
   const r = runTSW({ model, scalars, intent: 'locate existing funds', opts: { runs: 1, iterations: 20, alpha: 0.82, states: 16, points: 160, draws: 300 } });
 
   assert(r.ok === true, 'the full pipeline produces a window');
@@ -4154,7 +4154,7 @@ section('KGS — the schema boundary is enforced, and enforced precisely');
 section('KGS — the live graph, built from the modules rather than transcribed');
 {
   const model = defaultModel();
-  const scalars = drawScalars(300, 64, 7);
+  const scalars = drawScalars(300, 96, 7);
   const g = buildKGS({ model, scalars, exists: (p) => existsSync(p), opts: { runs: 1, states: 12, points: 140, draws: 300 } });
 
   const problems = verifyKGS(g);
@@ -4394,7 +4394,7 @@ section('DTE — the verifier rejects the ways a directive set goes wrong');
 section('DTE — the live graph, and what an attempted override does to the directives');
 {
   const model = defaultModel();
-  const scalars = drawScalars(300, 64, 7);
+  const scalars = drawScalars(300, 96, 7);
   const build = (overrideLedger = []) => buildKGS({
     run: 'dte-live', model, scalars, overrideLedger,
     exists: (p) => existsSync(p), opts: { runs: 1, states: 12, points: 140, draws: 300 },
@@ -7393,6 +7393,28 @@ section('export — the plain address list carries two values and no key materia
   assert(addressTxtCount(rows) === buildAddressTxt(rows).trimEnd().split('\n').length, 'count matches the built file');
 }
 
+// ------------------------------------------ the 2^64 floor on generation too
+section('population — no generated key can fall below the 2^64 floor');
+{
+  const { MIN_POPULATION_BITS, randomScalars: sampleScalars } = await import('../src/population.js');
+  assert(MIN_POPULATION_BITS === 96, 'the generator floor is 96 bits (' + MIN_POPULATION_BITS + ')');
+  // 2^64 space = {0 … 2^64−1}: every value is below the floor, so a 64-bit
+  // population is a population of brute-forceable keys by construction.
+  assertThrows(() => sampleScalars(10, 64, null), />= 96/, 'a 64-bit population is refused');
+  assertThrows(() => sampleScalars(10, 32, null), />= 96/, 'a 32-bit population is refused (puzzle range)');
+  assertThrows(() => sampleScalars(10, 95, null), />= 96/, 'one bit below the floor is refused');
+  const ok = sampleScalars(10, 96, 7);
+  assert(ok.length === 10, '96 bits is allowed');
+  assert(ok.every((v) => typeof v === 'bigint'), 'and yields bigints');
+  // at 96 bits a draw below 2^64 is possible but vanishingly rare: P = 2^-32
+  const draws = sampleScalars(2000, 96, 20261211);
+  const below = draws.filter((v) => v < (1n << 64n)).length;
+  assert(below === 0, 'a 2,000-draw sample at 96 bits contains no sub-floor scalar (got ' + below + ')');
+  // and at the shipped 256-bit setting it is impossible in practice: P = 2^-192
+  const full = sampleScalars(2000, 256, 20261211);
+  assert(full.every((v) => v >= (1n << 64n)), 'and none at 256 bits either');
+}
+
 // ------------------------------------------- sequential range sweep (script)
 section('sweep-range — sequential enumeration, and the honest warning it carries');
 {
@@ -7400,26 +7422,49 @@ section('sweep-range — sequential enumeration, and the honest warning it carri
     await import('../scripts/sweep-range.mjs');
 
   // argument parsing refuses ambiguity rather than guessing
-  assertResolves(() => resolveRange(parseArgs(['--from', '10000000', '--count', '10'])),
-    (r) => r.from === 10000000n && r.count === 10n && r.to === 10000010n, 'from+count resolves to an exclusive end');
-  assertResolves(() => resolveRange(parseArgs(['--from', '5', '--to', '9'])),
+  const FLOOR = (2n ** 64n).toString();
+  assertResolves(() => resolveRange(parseArgs(['--from', FLOOR, '--count', '10'])),
+    (r) => r.from === 2n ** 64n && r.count === 10n && r.to === 2n ** 64n + 10n,
+    'from+count resolves to an exclusive end');
+  assertResolves(() => resolveRange(parseArgs(['--from', FLOOR, '--to', String(2n ** 64n + 4n)])),
     (r) => r.count === 4n, 'from+to resolves');
-  assertThrows(() => resolveRange(parseArgs(['--from', '1', '--to', '9', '--count', '4'])), /not both/,
+  assertThrows(() => resolveRange(parseArgs(['--from', FLOOR, '--to', FLOOR, '--count', '4'])), /not both/,
     'passing both --to and --count is refused');
-  assertThrows(() => resolveRange(parseArgs(['--from', '9', '--to', '9'])), /empty/,
+  assertThrows(() => resolveRange(parseArgs(['--from', FLOOR, '--to', FLOOR])), /empty/,
     'an empty range is refused, not silently zero rows');
   assertThrows(() => resolveRange(parseArgs(['--count', '4'])), /--from is required/,
     'a range without a start is refused');
 
-  // the audit classification is the existing module's, not a new opinion
+  // ── the 2^64 floor is a REFUSAL, not a warning ──────────────────────
+  const { MIN_SWEEP_SCALAR, assertSweepable } = await import('../scripts/sweep-range.mjs');
+  assert(MIN_SWEEP_SCALAR === 2n ** 64n, 'the floor is exactly 2^64 (' + MIN_SWEEP_SCALAR + ')');
+
+  // anything that starts below the floor is refused outright
+  assertThrows(() => resolveRange(parseArgs(['--from', '10000000', '--count', '10'])),
+    /below 2\^64/, 'a range starting at 10,000,000 is REFUSED (below 2^64)');
+  assertThrows(() => resolveRange(parseArgs(['--from', String(2n ** 64n - 1n), '--count', '10'])),
+    /below 2\^64/, 'one below the floor is refused');
+  assertThrows(() => resolveRange(parseArgs(['--from', '1', '--to', String(2n ** 64n + 5n)])),
+    /below 2\^64/, 'a range that STARTS below the floor is refused even if it ends above it');
+
+  // the floor itself is inclusive
+  assertResolves(() => resolveRange(parseArgs(['--from', String(2n ** 64n), '--count', '10'])),
+    (r) => r.from === 2n ** 64n && r.count === 10n, 'a range starting exactly at 2^64 is allowed');
+
+  // and nothing may exceed the secp256k1 order
+  const { N: SECP_N } = await import('../src/secp256k1.js');
+  assertThrows(() => assertSweepable(2n ** 64n, SECP_N + 1n), /secp256k1 key/,
+    'a range reaching past the curve order is refused');
+
+  // the audit classification still runs, for ranges that are legal
+  assert(!classifyRange(2n ** 64n, 2n ** 64n + 10n).includes('PUZZLE_RANGE'),
+    'a legal range is not classified PUZZLE_RANGE');
+  assert(!classifyRange(2n ** 64n, 2n ** 64n + 10n).includes('SMALL_SCALAR'),
+    'and not SMALL_SCALAR either, since it is at or above the floor');
+  // classifyRange still KNOWS about the low classes — the fact that they are
+  // now unreachable through resolveRange is the point, not that they vanished
   assert(classifyRange(10000000n, 10000010n).includes('PUZZLE_RANGE'),
-    'a range starting at 10,000,000 is classified PUZZLE_RANGE (below 2^32)');
-  assert(!classifyRange(2n ** 40n, 2n ** 40n + 10n).includes('PUZZLE_RANGE'),
-    'a range above 2^32 is not');
-  assert(classifyRange(2n ** 40n, 2n ** 40n + 10n).includes('SMALL_SCALAR'),
-    'but is still SMALL_SCALAR below 2^64');
-  assert(!classifyRange(2n ** 70n, 2n ** 70n + 10n).includes('SMALL_SCALAR'),
-    'and above 2^64 neither warning applies');
+    'the classifier still recognises a low range if it is handed one');
 
   // the output format is identical to the in-app export
   const line = sweepLine(10000000n);
