@@ -33,24 +33,34 @@
  * higher-order orchestrator over SubmitTarget — how fast it runs and how
  * robustly it fails, never what the rows mean. Three strategies:
  *
- *   StreamMode   — lazy async generator; yields each ScannerAgentPayload
- *                  the moment it is built (consumable by
- *                  stream.Readable.from), skips bad rows without halting,
- *                  returns a summary { yielded, failed, failures }.
- *   BatchMode    — chunked (B ∈ [10, 100], default 10) with an event-loop
- *                  tick between chunks; returns one aggregate
- *                  { payloads, failures, chunks, … } for bulk ingestion.
- *   AdaptiveMode — initial pass, then an injected async aggregator
- *                  reading (ΔAgg). When ΔAgg > τ (default 5%), an injected
- *                  rescore re-ranks the whole array against the new
- *                  baseline and the shifted top set is re-submitted
- *                  (fresh payloads under `refreshed`).
+ *   StreamMode   — two feed shapes. (a) No stream given: lazy async
+ *                  generator yielding each ScannerAgentPayload the moment
+ *                  it is built (stream.Readable.from-ready); bad rows skip
+ *                  without halting; returns { status, yielded, failed,
+ *                  failures, elapsedMs }. (b) options.stream given (a
+ *                  duck-typed { push } feed): payloads are pushed as built,
+ *                  failures pushed as { error: 'SubmissionFailure', reason,
+ *                  original_row, … }, and the feed itself is returned.
+ *   BatchMode    — chunked (B ∈ [10, 100], default 50) with an event-loop
+ *                  tick between chunks; one aggregate { status, payloads,
+ *                  failures, chunkSize, chunks, total, elapsedMs }.
+ *   AdaptiveMode — initial chunked pass, then the injected
+ *                  getLiveAggregatorMetrics() reading (ΔAgg, calculated by
+ *                  the seam against the manifest baseline). When ΔAgg > τ
+ *                  (default 5%), the injected reRankManifest(rows, reading)
+ *                  re-ranks the whole array against the new baseline and
+ *                  the top set is re-run through the batch pass — the
+ *                  envelope's `payloads` BECOMES the re-submitted set.
  *
- * I/O seams are injected, never implemented here: `options.queryAggregates`
- * and `options.rescore` are caller-supplied functions; this module opens
- * no sockets and performs no signing. Failures are typed SubmitTargetError
- * with stable codes: E_INPUT, E_RANGE, E_PAIR, E_STRATEGY, E_ADAPTIVE,
- * E_AGGREGATOR, E_RESCORE.
+ * status is 'OK', or 'SUCCESS_EMPTY_SET' for an empty manifestArray (an
+ * empty set short-circuits before the aggregator is ever called).
+ *
+ * I/O seams are injected, never implemented here: options.getLiveAggregatorMetrics
+ * and options.reRankManifest are caller-supplied functions; this module
+ * opens no sockets, performs no SNR math, and signs nothing. Failures are
+ * typed SubmitTargetError with stable codes: E_INPUT, E_RANGE, E_PAIR,
+ * E_STRATEGY, E_ADAPTIVE, E_AGGREGATOR, E_RESCORE. Per-row data errors
+ * never abort a pass — they become failure records.
  *
  * @typedef {object} HFPSManifestRow
  * @property {string} scalarHex - The scalar identifier (from HFPS analysis); snake_case alias: scalar_hex.
@@ -145,22 +155,32 @@ export function SubmitTarget(manifestRow) {
 // --- ProcessTargetSet: the orchestrator over SubmitTarget -------------------
 
 export const PROCESS_STRATEGIES = Object.freeze(['StreamMode', 'BatchMode', 'AdaptiveMode']);
-export const PROCESS_DEFAULTS = Object.freeze({ chunkSize: 10, driftThreshold: 0.05 });
+export const PROCESS_DEFAULTS = Object.freeze({ chunkSize: 50, driftThreshold: 0.05 });
 
 /** Hand one event loop turn back between chunks so large sets never block. */
 const yieldTick = () => new Promise((resolve) => { setTimeout(resolve, 0); });
 
-/** Uniform failure record: typed code + row index + phase, pushed + notified. */
-function makeRecorder(onError, failures) {
+/** Row identity for ranking comparisons: the scalar, normalized. */
+const idOf = (row) => String(row.scalar_hex !== undefined ? row.scalar_hex : row.scalarHex).toLowerCase();
+
+/** The canonical failure record — pushed to feeds, collected, notified. */
+function buildFailure(err, index, phase, row) {
+  return {
+    error: 'SubmissionFailure',
+    reason: String((err && err.message) || err),
+    code: (err && err.code) || 'E_UNKNOWN',
+    original_row: row,
+    index,
+    phase,
+  };
+}
+
+function makeRecorder(onError, failures, rows) {
   return (err, index, phase) => {
-    const failure = {
-      index,
-      phase,
-      code: (err && err.code) || 'E_UNKNOWN',
-      message: String((err && err.message) || err),
-    };
+    const failure = buildFailure(err, index, phase, rows[index]);
     failures.push(failure);
     if (typeof onError === 'function') onError(failure);
+    return failure;
   };
 }
 
@@ -170,11 +190,16 @@ function assertChunkSize(chunkSize) {
   }
 }
 
-/** StreamMode — lazy: nothing is derived until the consumer asks for it. */
-async function* streamMode(rows, { onError }) {
+const statusOf = (rows) => (rows.length === 0 ? 'SUCCESS_EMPTY_SET' : 'OK');
+
+/**
+ * StreamMode, feed-shape (a): lazy generator — nothing is derived until
+ * the consumer asks; successes only, failures in the returned summary.
+ */
+async function* streamGenerator(rows, { onError }) {
   const t0 = Date.now();
   const failures = [];
-  const note = makeRecorder(onError, failures);
+  const note = makeRecorder(onError, failures, rows);
   let yielded = 0;
   for (let i = 0; i < rows.length; i++) {
     try {
@@ -184,18 +209,36 @@ async function* streamMode(rows, { onError }) {
       note(err, i, 'initial');       // a bad row skips; the stream survives
     }
   }
-  return { strategy: 'StreamMode', yielded, failed: failures.length, failures, elapsedMs: Date.now() - t0 };
+  return { strategy: 'StreamMode', status: statusOf(rows), yielded, failed: failures.length, failures, elapsedMs: Date.now() - t0 };
 }
 
-/** BatchMode — chunked pass (B ∈ [10, 100]), one aggregate out. */
-async function batchPass(rows, { chunkSize, onError }, failures) {
-  const note = makeRecorder(onError, failures);
+/**
+ * StreamMode, feed-shape (b): a caller-supplied stream interface. Payloads
+ * push as built; failures push as SubmissionFailure records — the feed
+ * itself comes back (RETURN STREAM_FEED).
+ */
+function streamIntoFeed(rows, { onError, stream }) {
+  const failures = [];
+  const note = makeRecorder(onError, failures, rows);
+  for (let i = 0; i < rows.length; i++) {
+    try {
+      stream.push(SubmitTarget(rows[i]));
+    } catch (err) {
+      stream.push(note(err, i, 'initial'));
+    }
+  }
+  return stream;
+}
+
+/** The shared chunked pass — BatchMode's loop and AdaptiveMode's re-run. */
+async function batchPass(rows, { chunkSize, onError }, failures, phase = 'initial') {
+  const note = makeRecorder(onError, failures, rows);
   const payloads = [];
   for (let i = 0; i < rows.length; i++) {
     try {
       payloads.push(SubmitTarget(rows[i]));
     } catch (err) {
-      note(err, i, 'initial');
+      note(err, i, phase);
     }
     if ((i + 1) % chunkSize === 0 && i + 1 < rows.length) await yieldTick();
   }
@@ -208,6 +251,7 @@ async function batchMode(rows, { chunkSize, onError }) {
   const payloads = await batchPass(rows, { chunkSize, onError }, failures);
   return {
     strategy: 'BatchMode',
+    status: statusOf(rows),
     payloads,
     failures,
     chunkSize,
@@ -217,18 +261,38 @@ async function batchMode(rows, { chunkSize, onError }) {
   };
 }
 
-/** AdaptiveMode — initial pass, drift check, conditional re-rank + re-submit. */
-async function adaptiveMode(rows, { chunkSize, driftThreshold, topCount, queryAggregates, rescore, onError }) {
+/**
+ * AdaptiveMode — initial pass, drift check, conditional re-rank + re-run.
+ * On ΔAgg > τ the re-ranked top set is re-submitted and the envelope's
+ * `payloads` becomes that set (RETURN finalPayloads); below τ the initial
+ * findings stand. An empty set returns SUCCESS_EMPTY_SET before the
+ * aggregator is ever consulted.
+ */
+async function adaptiveMode(rows, { chunkSize, driftThreshold, topCount, getLiveAggregatorMetrics, reRankManifest, onError }) {
   const t0 = Date.now();
   const failures = [];
-  const payloads = await batchPass(rows, { chunkSize, onError }, failures);
+  const initial = await batchPass(rows, { chunkSize, onError }, failures);
+
+  if (rows.length === 0) {
+    return {
+      strategy: 'AdaptiveMode',
+      status: 'SUCCESS_EMPTY_SET',
+      payloads: [],
+      failures,
+      drift: null,                 // never evaluated — nothing to drift against
+      chunkSize,
+      chunks: 0,
+      topCount: 0,
+      elapsedMs: Date.now() - t0,
+    };
+  }
 
   // The live_aggregator seam: injected, awaited, validated — never fetched here.
   let reading;
   try {
-    reading = await queryAggregates();
+    reading = await getLiveAggregatorMetrics();
   } catch (err) {
-    throw new SubmitTargetError('E_AGGREGATOR', 'queryAggregates failed: ' + String((err && err.message) || err));
+    throw new SubmitTargetError('E_AGGREGATOR', 'getLiveAggregatorMetrics failed: ' + String((err && err.message) || err));
   }
   if (!reading || typeof reading.deltaAgg !== 'number' || !Number.isFinite(reading.deltaAgg) || reading.deltaAgg < 0) {
     throw new SubmitTargetError('E_AGGREGATOR', 'reading must carry a finite deltaAgg >= 0');
@@ -241,47 +305,43 @@ async function adaptiveMode(rows, { chunkSize, driftThreshold, topCount, queryAg
     orderChanged: false,
     resubmitted: false,
   };
-  let refreshed;
+  let payloads = initial;
+
   if (drift.exceeded) {
-    // Re-rank the ENTIRE array against the new baseline: rescore is the
-    // injected baseline math (this module performs no SNR calculation).
-    const top = Math.min(topCount, rows.length);
-    const scored = rows.map((row, i) => {
-      const score = rescore(row, reading);
-      if (typeof score !== 'number' || !Number.isFinite(score)) {
-        throw new SubmitTargetError('E_RESCORE', 'rescore must return a finite number (row ' + i + ' → ' + score + ')');
-      }
-      return { i, score };
-    });
-    scored.sort((a, b) => (b.score - a.score) || (a.i - b.i));   // desc, ties: original order
-
-    // Did the top set actually move? Identity = the row's scalar.
-    const idOf = (row) => String(row.scalar_hex !== undefined ? row.scalar_hex : row.scalarHex).toLowerCase();
-    const oldTop = rows.slice(0, top).map(idOf);
-    const newTop = scored.slice(0, top).map((s) => idOf(rows[s.i]));
-    drift.orderChanged = newTop.length !== oldTop.length || newTop.some((id, k) => id !== oldTop[k]);
-
-    if (drift.orderChanged) {
-      // Re-submit the shifted top set: fresh packets, fresh UUIDs.
-      refreshed = [];
-      const note = makeRecorder(onError, failures);
-      for (const s of scored.slice(0, top)) {
-        try {
-          refreshed.push(SubmitTarget(rows[s.i]));
-        } catch (err) {
-          note(err, s.i, 'refresh');
-        }
-      }
-      drift.resubmitted = refreshed.length > 0;
+    // Re-rank the ENTIRE array against the new baseline: reRankManifest is
+    // the injected SNR/baseline math — this module performs none of it.
+    const ranked = reRankManifest(rows, reading);
+    if (!Array.isArray(ranked)) {
+      throw new SubmitTargetError('E_RESCORE', 'reRankManifest must return an array');
     }
+    if (ranked.length !== rows.length) {
+      throw new SubmitTargetError('E_RESCORE', 'reRankManifest must return every row (' + rows.length + ' expected, got ' + ranked.length + ')');
+    }
+    const sameSet = (() => {
+      const a = rows.map(idOf).sort();
+      const b = ranked.map(idOf).sort();
+      return a.length === b.length && a.every((v, i) => v === b[i]);
+    })();
+    if (!sameSet) {
+      throw new SubmitTargetError('E_RESCORE', 'reRankManifest must return the same rows, re-ranked');
+    }
+
+    const top = Math.min(topCount, rows.length);
+    drift.orderChanged = ranked.slice(0, top).map(idOf).some((id, k) => id !== idOf(rows[k]));
+
+    // Re-run the execution with the new, statistically weighted set: the
+    // top of the re-ranked array goes back through the batch pass, and the
+    // envelope's payloads becomes the result of that run.
+    payloads = await batchPass(ranked.slice(0, top), { chunkSize, onError }, failures, 'refresh');
+    drift.resubmitted = payloads.length > 0;
   }
 
   return {
     strategy: 'AdaptiveMode',
+    status: 'OK',
     payloads,
     failures,
     drift,
-    ...(refreshed ? { refreshed } : {}),
     chunkSize,
     chunks: Math.ceil(rows.length / chunkSize),
     topCount: Math.min(topCount, rows.length),
@@ -295,12 +355,15 @@ async function adaptiveMode(rows, { chunkSize, driftThreshold, topCount, queryAg
  * @param {HFPSManifestRow[]} manifestArray - ranked rows (input order = the
  *   original ranking; either field spelling).
  * @param {'StreamMode'|'BatchMode'|'AdaptiveMode'} processingStrategy
- * @param {object} [options] - chunkSize (10..100, Batch/Adaptive),
- *   driftThreshold (τ, default 0.05), topCount (Adaptive),
- *   queryAggregates + rescore (required for AdaptiveMode — the injected
- *   I/O and baseline-math seams), onError (failure callback, all modes).
- * @returns {AsyncGenerator<ScannerAgentPayload, object>} StreamMode, or a
- *   Promise of the mode's aggregate for BatchMode / AdaptiveMode.
+ * @param {object} [options] - chunkSize (10..100, default 50; Batch/Adaptive),
+ *   driftThreshold (τ, default 0.05), topCount (Adaptive, default = all rows),
+ *   getLiveAggregatorMetrics + reRankManifest (required for AdaptiveMode —
+ *   the injected I/O and re-ranking seams), stream (StreamMode: a duck-typed
+ *   { push } feed to drive instead of the generator), onError (failure
+ *   callback, all modes).
+ * @returns {AsyncGenerator<ScannerAgentPayload, object>} StreamMode without a
+ *   feed; the feed itself with one; a Promise of the mode's aggregate for
+ *   BatchMode / AdaptiveMode.
  * @throws {SubmitTargetError} synchronously on configuration errors
  *   (E_INPUT / E_STRATEGY / E_ADAPTIVE); per-row data errors never throw —
  *   they are recorded as failures and the pass continues.
@@ -315,18 +378,23 @@ export function ProcessTargetSet(manifestArray, processingStrategy, options = {}
   const {
     chunkSize = PROCESS_DEFAULTS.chunkSize,
     driftThreshold = PROCESS_DEFAULTS.driftThreshold,
-    topCount = manifestArray.length,
-    queryAggregates,
-    rescore,
+    topCount = Math.max(1, manifestArray.length),   // an empty set still needs a valid default
+    getLiveAggregatorMetrics,
+    reRankManifest,
+    stream,
     onError,
   } = options;
   if (onError !== undefined && typeof onError !== 'function') {
     throw new SubmitTargetError('E_INPUT', 'onError must be a function');
   }
+  if (stream !== undefined && stream !== null && typeof stream.push !== 'function') {
+    throw new SubmitTargetError('E_INPUT', 'options.stream must expose a push(payload) function');
+  }
 
   switch (processingStrategy) {
     case 'StreamMode':
-      return streamMode(manifestArray, { onError });
+      if (stream !== undefined && stream !== null) return streamIntoFeed(manifestArray, { onError, stream });
+      return streamGenerator(manifestArray, { onError });
 
     case 'BatchMode':
       assertChunkSize(chunkSize);
@@ -342,10 +410,10 @@ export function ProcessTargetSet(manifestArray, processingStrategy, options = {}
       }
       // AdaptiveMode declares its dependencies up front: a missing seam is a
       // configuration error now, never a surprise halfway through live data.
-      if (typeof queryAggregates !== 'function' || typeof rescore !== 'function') {
-        throw new SubmitTargetError('E_ADAPTIVE', 'AdaptiveMode requires options.queryAggregates and options.rescore functions');
+      if (typeof getLiveAggregatorMetrics !== 'function' || typeof reRankManifest !== 'function') {
+        throw new SubmitTargetError('E_ADAPTIVE', 'AdaptiveMode requires options.getLiveAggregatorMetrics and options.reRankManifest functions');
       }
-      return adaptiveMode(manifestArray, { chunkSize, driftThreshold, topCount, queryAggregates, rescore, onError });
+      return adaptiveMode(manifestArray, { chunkSize, driftThreshold, topCount, getLiveAggregatorMetrics, reRankManifest, onError });
     }
 
     default:
