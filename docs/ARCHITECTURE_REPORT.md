@@ -208,7 +208,7 @@ Generation is deliberately **chunked with yields** so `deriveOne`/`vimDetail` do
 Two fixed panels over a full-viewport canvas (plus vignette, top bar, bottom hint, toast):
 
 - **Left panel** — Universe overview (space size 2^64…2^256, N_wallets input "no ceiling", Generate, Pick); engine layer toggles (nebula/foam/lattice/twinkle/Ω overlay); Ω readouts + formula; SIH stress-test; ATF controls + candidates/mandate; IROI; ODAL executive view; EDFP fusion + RADV weights; Arbiter; boundary probes; lookup; export scope/buttons; Live Sync (chain, endpoint, auto).
-- **Right panel** — Star inspector (record, private key, addresses, Ω components, download Wallet_*.txt), locate-a-scalar, offline signing form (ETH EIP-1559 / BTC P2PKH), defensive key audit, safety disclaimer.
+- **Right panel** — star-number jump field at the very top (1-based, grouped input accepted; invalid/out-of-range refused without touching the inspector), Star inspector (record, private key, addresses, Ω components, download Wallet_*.txt), locate-a-scalar, offline signing form (ETH EIP-1559 / BTC P2PKH), defensive key audit, safety disclaimer.
 
 `ui.js` is a single `initUI(handlers)` closure wiring every id; it owns toasts, progress bars, and HTML templates (all escaped inline). It never computes engine facts — it renders what main.js/worker computed. Handlers that need engine data are `async` and always route through `main.js`'s `callWorker`.
 

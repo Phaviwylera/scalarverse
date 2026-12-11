@@ -960,6 +960,26 @@ const ui = initUI({
     // computed from the contract alone.
     return { ...res, ...missFallback(a, isEth ? 'ethereum' : 'bitcoin') };
   },
+  onLocateStarNumber: async (raw) => {
+    if (!scalarWords) { ui.toast('Generate a universe first'); return { found: false }; }
+    const cleaned = String(raw || '').trim().replace(/[,_\s]/g, '');
+    if (!/^\d+$/.test(cleaned)) { ui.toast('Enter a star number (digits, e.g. 612)'); return { found: false, invalid: true }; }
+    const num = BigInt(cleaned);
+    if (num < 1n) { ui.toast('Star numbers start at 1'); return { found: false, invalid: true }; }
+    if (num > BigInt(sampled)) {
+      ui.toast('Only ' + formatGrouped(BigInt(sampled)) + ' stars exist in this session’s sample — the largest is #' + formatGrouped(BigInt(sampled)));
+      return { found: false, outOfRange: true };
+    }
+    const idx = Number(num - 1n);
+    const reveal = revealStar(idx);
+    const p = pointFromScalar(scalarAt(idx), bits, model);
+    // fly to the resolved position directly — don't wait on the worker roundtrip
+    controls.flyTo(new THREE.Vector3(p.x, p.y, p.z), locateDistance(idx, { sampled, size: p.size }));
+    selectIndex(idx, false);
+    placeMarker(p.x, p.y, p.z);
+    ui.toast('Star #' + formatGrouped(BigInt(idx + 1)) + ' located');
+    return { found: true, index: idx, reveal };
+  },
   onLocateSVD: async () => {
     if (!scalarWords) { ui.toast('Generate a universe first'); return null; }
     const res = await callWorker({ type: 'svd' });

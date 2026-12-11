@@ -71,6 +71,24 @@ export function initUI(handlers) {
   $('lookupBtn').onclick = doLookup;
   $('lookupAddr').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLookup(); });
 
+  // --- jump to star number (1-based) -----------------------------------
+  const jumpToStar = async () => {
+    const btn = $('starNoBtn');
+    btn.disabled = true;
+    const label0 = btn.textContent;
+    btn.textContent = '⟳ Locating…';
+    try {
+      await handlers.onLocateStarNumber($('starNoInput').value);
+    } catch (err) {
+      console.error(err);
+      toast('Locate failed: ' + (err && err.message || err));
+    }
+    btn.disabled = false;
+    btn.textContent = label0;
+  };
+  $('starNoBtn').onclick = jumpToStar;
+  $('starNoInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') jumpToStar(); });
+
   // --- inverse index (sample-wide address → star) ------------------------
   $('indexBuildBtn').onclick = async (e) => {
     const btn = e.currentTarget;
