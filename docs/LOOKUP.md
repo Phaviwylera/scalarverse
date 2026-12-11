@@ -126,6 +126,58 @@ about the sample and nothing about the address. In seeded mode the population
 is reproducible, so the index is reproducible too — that is the model
 verification property this feature exists for.
 
+### 1.3b Why the index cannot cover the keyspace, and what to do about it
+
+A MISS is the single most common source of confusion in this product, so the
+numbers belong in the spec rather than in a conversation.
+
+The forward map is available for every scalar: `scalar → hash → position` is a
+pure function, which is why **Locate** answers for any of the 2^256 values.
+The reverse map is not available at all, because the forward chain is one-way:
+
+```
+scalar ──secp256k1──► point ──keccak256──► address
+```
+
+keccak256 cannot be inverted, so "which scalar produced this address?" has
+exactly one mechanical answer: derive every candidate and compare. That is
+what the inverse index does — over the sample.
+
+| Coverage | Entries | Bytes | Time to build |
+|---|---|---|---|
+| default sample | 200,000 | ~10 MB | ~2.7 min |
+| raised cap | 2,000,000 | ~104 MB | ~27 min |
+| whole keyspace | 1.16 × 10^77 | ~3.7 × 10^78 B | ~3.0 × 10^66 years |
+
+The keyspace row is not a performance problem, it is a physics one: at 10^12
+bits/gram the table would weigh ~1.5 × 10^34 solar masses. **No system
+anywhere holds a complete `address → scalar` table**, and the fact that none
+exists is what makes a private key worth anything.
+
+**The practical answer is scoped enumeration, not exhaustive storage.** If you
+control a small range, you can enumerate it yourself:
+
+```
+node scripts/sweep-range.mjs --from 10000000 --count 1000000 --out sweep.txt
+```
+
+That writes the same two-value format as the in-app export
+(`<address> <scalar>`, one per line, no key material beyond the scalar itself —
+which *is* the private key). The script prints the `src/audit.js`
+classification of the range before starting, because enumeration and sampling
+are not the same act:
+
+- below `2^32` (the `src/audit.js` puzzle floor): published puzzle ranges,
+  scanned continuously by third parties; addresses there are effectively
+  public
+- below `2^64` (the audit small-scalar floor): brute-forceable, not a safe key
+- a sweep to `2^128` would need 1.77 × 10^31 times the entries a 1 GB budget
+  holds (a 1 GB budget is ~19.2 million rows, reaching 2^24.8 from 10^7)
+
+Sequential keys are never the output of this system's generator, which draws
+the full 256-bit space by design. The sweep exists so the enumeration is
+honest and labelled, not so it can be mistaken for the generator.
+
 ### 1.4 The stage trace
 
 Every stage is recorded with its status — `OK`, `DEGRADED` (ran with less input),
