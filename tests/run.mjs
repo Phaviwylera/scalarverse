@@ -18,6 +18,7 @@ import {
 } from '../src/metrics.js';
 import { buildReadinessManifest, READINESS_SCHEMA_ID } from '../src/export.js';
 import { SubmitTarget, SubmitTargetError, SUBMIT_PACKET_FIELDS, ProcessTargetSet, PROCESS_STRATEGIES, PROCESS_DEFAULTS } from '../src/submit.js';
+import { PredictiveUtilityLayer, PUL_STATUS, THRESHOLD_SOURCE_V1, PUL_DEFAULTS, MAGNITUDE_VERDICT, computeMargins } from '../src/predict.js';
 import { auditScalar, derivePhraseKeys, scorePhrase, PUZZLE_RANGE } from '../src/audit.js';
 import { makeScalarStream, nearestDistance, populationSpacing, generateProbes } from '../src/probes.js';
 import { hmacSha256 } from '../src/hashes.js';
@@ -6812,6 +6813,128 @@ function ufgHasNoPromise(node) {
   }
   return true;
 }
+
+// --------------------------------------------------- predictive utility layer
+section('PredictiveUtilityLayer (guards, projection, magnitude)');
+// manifest mirrors examples/hfps-topk.csv ranks 1..10 (real snrMax outputs)
+const PUL_MANIFEST = [
+  6603039088622.21, 6446055835488.345, 6294159416480.031, 6246136781326.632, 5980996274712.616,
+  5838287555671.215, 5776338007658.691, 5761203507088.703, 5677338909405.862, 5675816860841.718,
+];
+const P1_MES = 0.287513;            // V3 P1 fixture execution (PROVISIONAL, n=1)
+const V1_SCALE = 1.56486001159e11;  // V1 extension: lambda_sup * E[L]
+const PUL_OPTS = { manifest: PUL_MANIFEST, perturbationScale: V1_SCALE, thresholdSource: THRESHOLD_SOURCE_V1 };
+
+// published contract
+assert(PUL_STATUS.OK === 'OK' && PUL_STATUS.THRESHOLD_UNAVAILABLE === 'THRESHOLD_UNAVAILABLE'
+  && PUL_STATUS.INSUFFICIENT_HISTORY === 'INSUFFICIENT_HISTORY'
+  && PUL_STATUS.NO_FAILURE_PROJECTED === 'NO_FAILURE_PROJECTED'
+  && PUL_STATUS.NO_BOUNDARY_MARGIN === 'NO_BOUNDARY_MARGIN', 'status contract strings');
+assert(PUL_DEFAULTS.horizonMax === 48 && PUL_DEFAULTS.lowConfidenceN === 24, 'PUL defaults');
+assert(THRESHOLD_SOURCE_V1 === 'V1@95%', 'threshold provenance constant');
+
+// real manifest margins
+const pulMargins = computeMargins(PUL_MANIFEST);
+assert(pulMargins.ΔSNR_exit === 142708719041.40137, 'exit margin = gap(5->6) from the manifest');
+assert(pulMargins.ΔSNR_min === 48022635153.399414, 'min within-top5 gap from the manifest');
+
+// guard 1: missing threshold
+let pr = PredictiveUtilityLayer(P1_MES, [0.26, 0.275], null, PUL_OPTS);
+assert(pr.status === PUL_STATUS.THRESHOLD_UNAVAILABLE && pr.reason === 'missing_threshold',
+  'null threshold -> THRESHOLD_UNAVAILABLE');
+assert(pr.N_windows === null && pr.magnitude === null && pr.fit === null,
+  'threshold guard blocks both axes');
+
+// guard 1: wrong provenance source
+pr = PredictiveUtilityLayer(P1_MES, [0.26, 0.275], 0.35, { ...PUL_OPTS, thresholdSource: 'V1@99%' });
+assert(pr.status === PUL_STATUS.THRESHOLD_UNAVAILABLE && pr.reason === 'source_mismatch',
+  'non-V1@95% threshold source -> THRESHOLD_UNAVAILABLE');
+
+// guard 1: V1's lambda-scale boundary injected as a MES threshold
+pr = PredictiveUtilityLayer(P1_MES, [], 475481213575.98914, PUL_OPTS);
+assert(pr.status === PUL_STATUS.THRESHOLD_UNAVAILABLE && pr.reason === 'threshold_not_mes_units',
+  'lambda-scale value rejected as a MES-unit threshold');
+assert(pr.threshold.value === 475481213575.98914, 'rejected threshold is echoed for diagnosis');
+
+// guard ordering: threshold guard runs before the history guard
+pr = PredictiveUtilityLayer(P1_MES, [], null, PUL_OPTS);
+assert(pr.status === PUL_STATUS.THRESHOLD_UNAVAILABLE && pr.reason === 'missing_threshold',
+  'threshold guard precedes history guard');
+
+// guard 2: insufficient history (n = 1, the current V3 state)
+pr = PredictiveUtilityLayer(P1_MES, [], 0.35, PUL_OPTS);
+assert(pr.status === PUL_STATUS.INSUFFICIENT_HISTORY && pr.reason === 'history_below_minimum',
+  'n=1 -> INSUFFICIENT_HISTORY');
+assert(pr.history.n === 1 && pr.history.current === P1_MES, 'history report carries n and current');
+assert(pr.magnitude.status === 'OK' && pr.magnitude.verdict === MAGNITUDE_VERDICT.UNRELIABLE,
+  'magnitude axis still runs when the timeline gate is closed');
+assert(pr.magnitude.ε_cohort === 142708719041.40137, 'magnitude uses the real exit margin');
+assert(pr.caveats.some((c) => c.indexOf('LOW_CONFIDENCE') === 0), 'n=1 carries the LOW_CONFIDENCE caveat');
+
+// magnitude without a V1 scale stays pending
+pr = PredictiveUtilityLayer(P1_MES, [], 0.35, { manifest: PUL_MANIFEST, thresholdSource: THRESHOLD_SOURCE_V1 });
+assert(pr.magnitude.verdict === MAGNITUDE_VERDICT.PENDING_V1, 'no perturbationScale -> MAGNITUDE_PENDING_V1');
+
+// OK: exact linear trajectory (SSE 0 -> linear model wins the tie-break)
+pr = PredictiveUtilityLayer(0.28, [0.20, 0.24], 0.35, PUL_OPTS);
+assert(pr.status === PUL_STATUS.OK && pr.reason === null, 'linear series -> OK');
+assert(pr.model === 'linear' && pr.N_windows === 2, 'linear crossing projected at window 2');
+assert(pr.threshold.source === THRESHOLD_SOURCE_V1 && pr.threshold.value === 0.35, 'threshold reported');
+assert(pr.magnitude.verdict === MAGNITUDE_VERDICT.UNRELIABLE, 'verdict from real margins + V1 scale');
+assert(pr.caveats.some((c) => c.indexOf('mesToPerturbation') >= 0), 'axis-linkage caveat present');
+assert(pr.caveats.some((c) => c.indexOf('LOW_CONFIDENCE') === 0), 'n=3 is below the 24-window floor');
+
+// OK: P1 fixture current value with two prior windows (model selection active)
+pr = PredictiveUtilityLayer(P1_MES, [0.26, 0.275], 0.35, PUL_OPTS);
+assert(pr.status === PUL_STATUS.OK, 'P1 series -> OK');
+assert(Number.isInteger(pr.N_windows) && pr.N_windows >= 1 && pr.N_windows <= PUL_DEFAULTS.horizonMax,
+  'N_windows is an integer inside the horizon');
+assert(pr.fit.n === 3 && pr.fit.sse >= 0 && pr.history.n === 3, 'fit and history reported');
+
+// OK: already at or past the threshold
+pr = PredictiveUtilityLayer(0.4, [0.35, 0.38], 0.35, PUL_OPTS);
+assert(pr.status === PUL_STATUS.OK && pr.N_windows === 0
+  && pr.reason === 'already_at_or_past_threshold', 'current >= threshold -> N = 0');
+
+// NO_FAILURE_PROJECTED: non-increasing trajectory (linear wins on a perfect line)
+pr = PredictiveUtilityLayer(0.29, [0.30, 0.295], 0.35, PUL_OPTS);
+assert(pr.status === PUL_STATUS.NO_FAILURE_PROJECTED
+  && pr.reason === 'non_increasing_trajectory' && pr.N_windows === null,
+  'decreasing series -> NO_FAILURE_PROJECTED');
+
+// NO_FAILURE_PROJECTED: crossing beyond the horizon
+pr = PredictiveUtilityLayer(0.22, [0.20, 0.21], 0.95, PUL_OPTS);
+assert(pr.status === PUL_STATUS.NO_FAILURE_PROJECTED && pr.reason === 'beyond_horizon'
+  && pr.N_windows === null, 'small slope, far threshold -> beyond_horizon');
+
+// NO_FAILURE_PROJECTED: saturating fit asymptotes below the threshold
+pr = PredictiveUtilityLayer(0.287513, [0.28, 0.285], 0.95, PUL_OPTS);
+assert(pr.status === PUL_STATUS.NO_FAILURE_PROJECTED && pr.N_windows === null,
+  'decaying-growth series cannot reach a far threshold');
+assert(pr.reason === 'asymptote_at_or_below_threshold' || pr.reason === 'beyond_horizon',
+  'reason names the blocking condition (got: ' + pr.reason + ')');
+
+// NO_BOUNDARY_MARGIN: ranks tied at the cohort boundary
+pr = PredictiveUtilityLayer(P1_MES, [0.26, 0.275], 0.35,
+  { ...PUL_OPTS, manifest: [10, 9, 8, 7, 6, 6, 5] });
+assert(pr.status === PUL_STATUS.OK && pr.magnitude.status === PUL_STATUS.NO_BOUNDARY_MARGIN
+  && pr.magnitude.verdict === null && pr.magnitude.reason === 'exit_gap_not_positive',
+  'tied rank 5/6 -> NO_BOUNDARY_MARGIN on the magnitude axis only');
+
+// structural caller errors throw synchronously
+assertThrows(() => PredictiveUtilityLayer(1.5, [], 0.35, PUL_OPTS), /currentMES/, 'MES out of [0,1] throws');
+assertThrows(() => PredictiveUtilityLayer(P1_MES, 'nope', 0.35, PUL_OPTS), /previousMES_Series/,
+  'non-array series throws');
+assertThrows(() => PredictiveUtilityLayer(P1_MES, [0.26, NaN], 0.35, PUL_OPTS), /previousMES_Series\[1\]/,
+  'NaN inside the series throws');
+assertThrows(() => PredictiveUtilityLayer(P1_MES, [], 0.35, { thresholdSource: THRESHOLD_SOURCE_V1 }),
+  /manifest/, 'manifest is required even when the threshold guard will fire');
+assertThrows(() => PredictiveUtilityLayer(P1_MES, [], 0.35, { ...PUL_OPTS, manifest: [1, 2, 3, 4, 5] }),
+  /ranks/, 'manifest shorter than ranks 1..6 throws');
+assertThrows(() => PredictiveUtilityLayer(P1_MES, [], 0.35, { ...PUL_OPTS, perturbationScale: -1 }),
+  /perturbationScale/, 'negative perturbation scale throws');
+assertThrows(() => PredictiveUtilityLayer(P1_MES, [], 0.35, { ...PUL_OPTS, horizonMax: 0 }),
+  /horizonMax/, 'non-positive horizon throws');
 
 // ---------------------------------------------------------------- benchmark
 section('derivation benchmark');
