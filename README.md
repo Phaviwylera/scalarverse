@@ -1414,9 +1414,11 @@ scalar to locate its exact star. Then press **Stress-test SIH** and export the
 proof structure — that is the result. Pick the **top** of the scalar space
 (2^96 … 2^256) and set `N_wallets` (no ceiling; rendering samples up to
 200,000 points). Every scalar is drawn from `[2^64, top)`: at 2^256 that is
-2^64 = 18446744073709551616 up to 2^256 − 1. Nothing below 2^64 is ever
-generated — a key that small is brute-forceable, so it is excluded by
-construction rather than warned about.
+2^64 = 18446744073709551616 up to `N − 1`, the largest valid secp256k1 key
+(`N` is the curve order, so the 2^256 rung stops at `N` rather than at 2^256).
+Nothing below 2^64 is ever generated — a key that small is brute-forceable —
+and nothing at or above `N` is generated either, since such a scalar is not a
+key at all. Both bounds are excluded by construction, not warned about.
 
 ## Architecture
 

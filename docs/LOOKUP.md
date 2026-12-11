@@ -181,12 +181,21 @@ enforced rather than merely printed:
 | `2^64 … N-1` | allowed | the valid secp256k1 key space |
 
 **The space selector names the TOP, not the bottom.** Choosing `2^128` draws
-from `[2^64, 2^128)`, not `[0, 2^128)`; choosing `2^256` draws from
-`[2^64, 2^256)`. The bottom is always 2^64. So the maximum scalar any setting
-can produce is `2^bits − 1` — at 2^256 that is 2^256 − 1, the largest value a
-256-bit scalar can hold (2^256 itself needs 257 bits and is not a key). The
-smallest is 2^64. The 2^96 rung is the narrowest offered, because a selector
-at or below 2^64 would describe a space that lies entirely below the floor.
+from `[2^64, 2^128)`, not `[0, 2^128)`. The bottom is always 2^64, and the
+smallest scalar any setting produces is 2^64. For every rung below 2^256 the
+maximum is `2^bits − 1`.
+
+**The 2^256 rung is capped at the curve order.** Because `2^255 < N < 2^256`,
+that rung is the only one where `2^256` would exceed the key space: a scalar in
+`[N, 2^256)` has no point on the curve and is not a private key. The generator
+therefore draws `[2^64, N)` and the largest scalar it can produce is `N − 1`,
+the largest valid secp256k1 key. The rungs at or below 2^224 are unaffected,
+because `2^224 < N`. The difference between the two bounds is about
+2^-127.7 of the space — far too small to observe in any sample, which is
+exactly why it is excluded by construction rather than left to chance.
+
+The 2^96 rung is the narrowest offered, because a selector at or below 2^64
+would describe a space that lies entirely below the floor.
 
 A warning suffices only for an operator who reads warnings. The failure here is
 silent: the output file looks like any other, and nothing in it says "these are

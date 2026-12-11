@@ -28,6 +28,7 @@
  * stands for.
  */
 import { pointFromScalar } from './keyspace.js';
+import { N } from './secp256k1.js';
 
 /**
  * Largest MATERIALISED sample. Raising this is a straight trade of click
@@ -72,12 +73,22 @@ export const MIN_POPULATION_BITS = 96;
  * The inclusive-exclusive range a `bits` selector denotes.
  *
  *   bits = 128  ->  [2^64, 2^128)     NOT [0, 2^128)
- *   bits = 256  ->  [2^64, 2^256)
+ *   bits = 256  ->  [2^64, N)         where N is the secp256k1 curve order
  *
- * The upper bound is 2^bits, so the highest scalar `bits` can produce is
- * `2^bits - 1`. A 2^256 selector therefore tops out at 2^256 − 1 — the largest
- * value a 256-bit scalar can hold. (2^256 itself needs 257 bits and is not
- * representable as a key.)
+ * The upper bound is 2^bits, capped at the curve order `N`. The cap only bites
+ * at 256 bits, and it is the ONLY rung where it can: 2^255 < N < 2^256, so
+ * every narrower selector already lies entirely inside the key range. That is
+ * why the whole sub-256 ladder is unaffected.
+ *
+ * The cap is not cosmetic. A scalar in [N, 2^256) is not a private key — it
+ * has no point on the curve — and `deriveWallet` renders it as an explicit
+ * `INVALID: scalar outside secp256k1 key range` record. Drawing one would put
+ * a star in the universe that cannot carry an address. P(draw >= N) is
+ * 2^-127.7, which is why no sample ever showed it, but "unobservable in a
+ * sample" is not "impossible", so it is excluded by construction.
+ *
+ * The cost of the cap is that the 256 rung's maximum is `N - 1` rather than
+ * `2^256 - 1`; the two differ by about 2^-127.7 of the space.
  */
 export function drawRange(bits) {
   if (!Number.isInteger(bits) || bits < MIN_POPULATION_BITS) {
@@ -85,7 +96,8 @@ export function drawRange(bits) {
       + ' (got ' + bits + '). The selector names the top of the space; below 2^96 '
       + 'it would describe a range narrower than the 2^64 floor.');
   }
-  return { lo: MIN_SCALAR, hi: 1n << BigInt(bits) };
+  const top = 1n << BigInt(bits);
+  return { lo: MIN_SCALAR, hi: top < N ? top : N };
 }
 
 /**
@@ -109,8 +121,14 @@ export function drawRange(bits) {
  * Uniformity also rules out modulo reduction, which biases toward low values
  * by (2^bits mod range)/2^bits — tiny, but this generator's output is ranked,
  * audited and exported as key material.
+ *
+ * `next32` is a parameter so the bounds can be tested directly. Both rejects
+ * are unobservable from a real sample — P(draw >= N) is 2^-127.7 and the floor
+ * reject is 2^-192 at 256 bits — so a test that only draws from the OS entropy
+ * source can never exercise either branch. Injecting a word source that
+ * returns an out-of-range candidate proves the rejection actually rejects.
  */
-function sampleInRange(lo, hi, next32) {
+export function sampleInRange(lo, hi, next32) {
   const bits = hi.toString(2).length - 1;     // hi is a power of two
   const words = Math.max(1, Math.ceil(bits / 32));
   const maskBits = words * 32;
@@ -119,7 +137,7 @@ function sampleInRange(lo, hi, next32) {
     let d = 0n;
     for (let k = 0; k < words; k++) d = (d << 32n) | BigInt(next32());
     d &= mask;
-    if (d >= lo && d < hi) return d;          // reject below the floor
+    if (d >= lo && d < hi) return d;          // reject below floor, above N
   }
 }
 

@@ -7423,13 +7423,53 @@ section('population — no generated key can fall below the 2^64 floor');
   // 2^128 − 1, not 2^128, and its bottom is the floor rather than zero.
   {
     const { drawRange } = await import('../src/population.js');
-    for (const bits of [96, 128, 256]) {
+    const { N } = await import('../src/secp256k1.js');
+    for (const bits of [96, 128, 160, 192, 224]) {
       const { lo, hi } = drawRange(bits);
       assert(lo === FLOOR && hi === (1n << BigInt(bits)), bits + ' denotes [2^64, 2^' + bits + ')');
       assert(hi - 1n === (1n << BigInt(bits)) - 1n, 'so its largest scalar is 2^' + bits + ' − 1');
+      assert(hi < N, bits + ' lies entirely inside the key range, so the curve cap does not bite');
     }
-    assert(drawRange(256).hi - 1n === 2n ** 256n - 1n, 'the 256-bit maximum is 2^256 − 1');
+    // 2^255 < N < 2^256: the 256 rung is the ONLY one the cap can affect, and
+    // leaving it at 2^256 would emit scalars in [N, 2^256) that are not keys.
+    assert((1n << 255n) < N && N < (1n << 256n), 'the curve order sits between 2^255 and 2^256');
+    const full = drawRange(256);
+    assert(full.lo === FLOOR && full.hi === N, 'the 256 rung is capped at the curve order: [2^64, N)');
+    assert(full.hi - 1n === N - 1n, 'so its largest scalar is the largest valid key, N − 1');
     assertThrows(() => drawRange(64), />= 96/, 'a 2^64 selector would sit entirely below the floor and is refused');
+  }
+  // A sample can NEVER demonstrate these bounds — P(draw >= N) is 2^-127.7 and
+  // the floor reject is 2^-192 at 256 bits — so inject the candidates and
+  // prove the sampler rejects them. Without this, the bound could be deleted
+  // and every other assertion here would still pass.
+  {
+    const { sampleInRange } = await import('../src/population.js');
+    const { N } = await import('../src/secp256k1.js');
+    // Word source that replays a fixed candidate first, then a known-good one.
+    const words32 = (v) => {
+      const w = [];
+      for (let k = 7; k >= 0; k--) w.push(Number((v >> BigInt(k * 32)) & 0xffffffffn));
+      return w;
+    };
+    const replay = (bad, good) => {
+      const q = [...words32(bad), ...words32(good)];
+      return () => q.shift();
+    };
+    const good = (1n << 255n) + 12345n;
+    assert(sampleInRange(1n << 64n, N, replay(N, good)) === good,
+      'a candidate equal to N is REJECTED, not returned (N is not a valid key)');
+    assert(sampleInRange(1n << 64n, N, replay(N + 1n, good)) === good,
+      'and N + 1 is rejected too');
+    assert(sampleInRange(1n << 64n, N, replay((1n << 256n) - 1n, good)) === good,
+      'and the top of the 256-bit word space, 2^256 − 1, is rejected');
+    assert(sampleInRange(1n << 64n, N, replay((1n << 64n) - 1n, good)) === good,
+      'a candidate one below the floor is rejected');
+    assert(sampleInRange(1n << 64n, N, replay(0n, good)) === good,
+      'and zero is rejected');
+    assert(sampleInRange(1n << 64n, N, replay(N - 1n, good)) === N - 1n,
+      'but N − 1, the largest valid key, is accepted');
+    assert(sampleInRange(1n << 64n, N, replay(1n << 64n, good)) === 1n << 64n,
+      'and the floor itself is accepted (the bound is inclusive at the bottom)');
   }
   // Rejection must not renumber the stream: the seeded canon in examples/ is
   // published as reproducible, so this pins the exact draw the published
