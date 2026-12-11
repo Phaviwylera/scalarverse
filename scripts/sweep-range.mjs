@@ -23,16 +23,18 @@
  * correspondence adjacent rather than scattered. Treat the output file as a
  * key store.
  *
- * ── The 2^64 floor, and why it is a refusal ─────────────────────────────
+ * ── The 2^128 floor, and why it is a refusal ────────────────────────────
  *
- * NOTHING below 2^64 is ever written. `--from` must be >= 2^64; a range that
- * dips under it is refused before a single key is derived. Two reasons, and
- * the second is the one that matters:
+ * NOTHING below 2^128 is ever written. `--from` must be >= 2^128; a range
+ * that dips under it is refused before a single key is derived. Two reasons,
+ * and the second is the one that matters:
  *
- *   < 2^32    published puzzle ranges. These are swept continuously by third
- *             parties; a key there is effectively public the moment it exists.
- *   < 2^64    brute-forceable. A GPU rig reaches 2^64 in days. A key that can
- *             be found by someone else is not a key, it is a coincidence.
+ *   < 2^32     published puzzle ranges. These are swept continuously by third
+ *              parties; a key there is effectively public the moment it exists.
+ *   < 2^128    searchable. A GPU rig reaches 2^64 in days, and the trend does
+ *              not stop there. A key that can be found by someone else is not
+ *              a key, it is a coincidence. 2^128 is the first power of two
+ *              that no existing compute reaches.
  *
  * A warning would have been enough for an operator who reads warnings. The
  * floor is enforced because the failure mode is silent: the file looks like
@@ -40,7 +42,7 @@
  * only safe default for a range that cannot hold a safe key is to refuse it.
  *
  * The upper end is not enforced, because 2^256 is the secp256k1 key space and
- * every value below N is a legitimate draw. `--from 2^64 --count 1000000`
+ * every value below N is a legitimate draw. `--from 2^128 --count 1000000`
  * produces sequentially-derived keys in the valid range; they are still
  * sequential, and therefore still a pattern rather than a random draw, which
  * the banner says plainly.
@@ -64,10 +66,12 @@ import { N as SECP256K1_N } from '../src/secp256k1.js';
 const here = dirname(fileURLToPath(import.meta.url));
 
 /**
- * The hard floor. 2^64 — the audit module's `SMALL_RANGE`, promoted here from
- * a warning threshold to a refusal boundary.
+ * The hard floor. 2^128 — the same boundary `src/population.js` draws from,
+ * enforced here as a refusal rather than a warning. (`SMALL_RANGE` in the
+ * audit module stays at 2^64: it grades the keys a user already holds, and
+ * a 100-bit key really is only "small", not unsearchable.)
  */
-export const MIN_SWEEP_SCALAR = 1n << 64n;
+export const MIN_SWEEP_SCALAR = 1n << 128n;
 
 /**
  * The exclusivity of a sweep is in the file, so the check is too: no range may
@@ -76,9 +80,9 @@ export const MIN_SWEEP_SCALAR = 1n << 64n;
  */
 export function assertSweepable(from, to) {
   if (from < MIN_SWEEP_SCALAR) {
-    throw new Error('refusing: --from ' + from + ' is below 2^64 ('
-      + MIN_SWEEP_SCALAR + '). Scalars below 2^64 are brute-forceable and, below '
-      + '2^32, are in published puzzle range. No key below 2^64 is written by this script.');
+    throw new Error('refusing: --from ' + from + ' is below 2^128 ('
+      + MIN_SWEEP_SCALAR + '). Scalars below 2^128 are searchable and, below '
+      + '2^32, are in published puzzle range. No key below 2^128 is written by this script.');
   }
   if (to > SECP256K1_N) {
     throw new Error('refusing: the range reaches ' + to + ', beyond the secp256k1 key '
@@ -190,7 +194,7 @@ if (isMain) {
 
     log('range      : [' + from + ', ' + to + ')  exclusive end');
     log('rows       : ' + count.toLocaleString('en-US'));
-    log('floor      : 2^64 = ' + MIN_SWEEP_SCALAR + ' (enforced, not warned)');
+    log('floor      : 2^128 = ' + MIN_SWEEP_SCALAR + ' (enforced, not warned)');
     log('audit      : ' + (classes.length ? classes.join(', ') : 'above the floor'));
     // classifyRange can only return above-floor classes now that resolveRange
     // refuses below MIN_SWEEP_SCALAR; the check stays so a future caller that

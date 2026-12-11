@@ -1412,13 +1412,14 @@ Open the deployed page, drag to orbit, scroll to zoom, click a star to
 inspect its Ω state and identity record, or enter any decimal / `0x`-hex
 scalar to locate its exact star. Then press **Stress-test SIH** and export the
 proof structure — that is the result. Pick the **top** of the scalar space
-(2^96 … 2^256) and set `N_wallets` (no ceiling; rendering samples up to
-200,000 points). Every scalar is drawn from `[2^64, top)`: at 2^256 that is
-2^64 = 18446744073709551616 up to `N − 1`, the largest valid secp256k1 key
-(`N` is the curve order, so the 2^256 rung stops at `N` rather than at 2^256).
-Nothing below 2^64 is ever generated — a key that small is brute-forceable —
-and nothing at or above `N` is generated either, since such a scalar is not a
-key at all. Both bounds are excluded by construction, not warned about.
+(2^160 … 2^256) and set `N_wallets` (no ceiling; rendering samples up to
+200,000 points). Every scalar is drawn from `[2^128, top)`: at 2^256 that is
+2^128 = 340282366920938463463374607431768211456 up to `N − 1`, the largest
+valid secp256k1 key (`N` is the curve order, so the 2^256 rung stops at `N`
+rather than at 2^256). Nothing below 2^128 is ever generated — at 2^64 a GPU
+rig finds a key in days — and nothing at or above `N` is generated either,
+since such a scalar is not a key at all. Both bounds are excluded by
+construction, not warned about.
 
 ## Architecture
 

@@ -322,16 +322,16 @@ section('worker protocol (message pipeline)');
 globalThis.self = { postMessage: (m) => msgs.push(m), onmessage: null };
 await import('../src/worker.js');
 const wmsg = (data) => self.onmessage({ data });
-await wmsg({ type: 'generate', id: 101, n: 40, bits: 128 });
+await wmsg({ type: 'generate', id: 101, n: 40, bits: 256 });
 let wr = msgs.find((m) => m.id === 101 && m.type === 'result');
-assert(wr && wr.n === 40 && wr.positions.length === 120 && wr.words.length === 160, 'worker generate');
-await wmsg({ type: 'deriveOne', id: 102, scalarHex: '0x1c56f8a', bits: 128 });
+assert(wr && wr.n === 40 && wr.positions.length === 120 && wr.words.length === 320, 'worker generate (40 × 8 words at 256 bits)');
+await wmsg({ type: 'deriveOne', id: 102, scalarHex: '0x1c56f8a', bits: 256 });
 wr = msgs.find((m) => m.id === 102 && m.type === 'result');
 assert(wr && /^Wallet_[0-9a-f]{16}\.txt$/.test(wr.filename), 'worker deriveOne filename: ' + wr.filename);
 assert(wr.txt.includes('ScalarValue=' + BigInt('0x1c56f8a').toString(10)) && wr.txt.includes('PrivateKey_Hex=0x' + '1c56f8a'.padStart(64, '0')), 'worker txt content');
 const gen = msgs.find((m) => m.id === 101 && m.type === 'result');
 await wmsg({
-  type: 'deriveBatch', id: 103, words: gen.words, wordCount: 4, bits: 128,
+  type: 'deriveBatch', id: 103, words: gen.words, wordCount: 8, bits: 256,
   from: 0, to: 10, scope: 'visible', requestedTotal: '1000', sampleCount: 40,
 });
 wr = msgs.find((m) => m.id === 103 && m.type === 'result');
@@ -346,11 +346,11 @@ assert(msgs.some((m) => m.id === 104 && m.type === 'error'), 'worker error contr
 // background warm-up a click must be a cache lookup, the warm-up must be
 // idempotent and range-clamped, and a fresh population must clear the cache
 // (stale records from a previous universe must never be served).
-await wmsg({ type: 'generate', id: 110, n: 40, bits: 128 });
-await wmsg({ type: 'deriveOne', id: 111, scalarHex: '0xdeadbee', bits: 128 });
+await wmsg({ type: 'generate', id: 110, n: 40, bits: 256 });
+await wmsg({ type: 'deriveOne', id: 111, scalarHex: '0xdeadbee', bits: 256 });
 const d1 = msgs.find((m) => m.id === 111 && m.type === 'result');
 assert(d1 && !d1.cached, 'first derivation of a scalar computes');
-await wmsg({ type: 'deriveOne', id: 112, scalarHex: '0xdeadbee', bits: 128 });
+await wmsg({ type: 'deriveOne', id: 112, scalarHex: '0xdeadbee', bits: 256 });
 const d2 = msgs.find((m) => m.id === 112 && m.type === 'result');
 assert(d2 && d2.cached, 'second derivation served from the record cache');
 assert(d2.txt === d1.txt && d2.filename === d1.filename
@@ -367,7 +367,7 @@ assert(pf2.derived === 0 && pf2.already === 25, 'repeat prefetch is fully cached
 await wmsg({ type: 'prefetch', id: 115, from: 60, to: 80 });
 const pf3 = msgs.find((m) => m.id === 115 && m.type === 'result');
 assert(pf3 && pf3.derived === 0 && pf3.already === 0, 'out-of-range prefetch derives nothing');
-await wmsg({ type: 'generate', id: 116, n: 40, bits: 128 });
+await wmsg({ type: 'generate', id: 116, n: 40, bits: 256 });
 await wmsg({ type: 'prefetch', id: 117, from: 0, to: 25 });
 const pf4 = msgs.find((m) => m.id === 117 && m.type === 'result');
 assert(pf4 && pf4.derived === 25 && pf4.already === 0,
@@ -3888,7 +3888,7 @@ section('TSW — tightening stops at the ERR-funded boundary, not at the brief\'
 section('TSW — the window is real, and its intended use is refused');
 {
   const model = defaultModel();
-  const scalars = drawScalars(1500, 96, 20261210);
+  const scalars = drawScalars(1500, 160, 20261210);
   const r = runTSW({ model, scalars, intent: 'locate existing funds', opts: { runs: 1, iterations: 20, alpha: 0.82, states: 16, points: 160, draws: 300 } });
 
   assert(r.ok === true, 'the full pipeline produces a window');
@@ -4154,7 +4154,7 @@ section('KGS — the schema boundary is enforced, and enforced precisely');
 section('KGS — the live graph, built from the modules rather than transcribed');
 {
   const model = defaultModel();
-  const scalars = drawScalars(300, 96, 7);
+  const scalars = drawScalars(300, 160, 7);
   const g = buildKGS({ model, scalars, exists: (p) => existsSync(p), opts: { runs: 1, states: 12, points: 140, draws: 300 } });
 
   const problems = verifyKGS(g);
@@ -4394,7 +4394,7 @@ section('DTE — the verifier rejects the ways a directive set goes wrong');
 section('DTE — the live graph, and what an attempted override does to the directives');
 {
   const model = defaultModel();
-  const scalars = drawScalars(300, 96, 7);
+  const scalars = drawScalars(300, 160, 7);
   const build = (overrideLedger = []) => buildKGS({
     run: 'dte-live', model, scalars, overrideLedger,
     exists: (p) => existsSync(p), opts: { runs: 1, states: 12, points: 140, draws: 300 },
@@ -7445,40 +7445,39 @@ section('export — the plain address list carries two values and no key materia
   assert(addressTxtCount(rows) === buildAddressTxt(rows).trimEnd().split('\n').length, 'count matches the built file');
 }
 
-// ------------------------------------------ the 2^64 floor on generation too
-section('population — no generated key can fall below the 2^64 floor');
+// ----------------------------------------- the 2^128 floor on generation too
+section('population — no generated key can fall below the 2^128 floor');
 {
   const { MIN_POPULATION_BITS, randomScalars: sampleScalars } = await import('../src/population.js');
-  assert(MIN_POPULATION_BITS === 96, 'the generator floor is 96 bits (' + MIN_POPULATION_BITS + ')');
-  // 2^64 space = {0 … 2^64−1}: every value is below the floor, so a 64-bit
-  // population is a population of brute-forceable keys by construction.
-  assertThrows(() => sampleScalars(10, 64, null), />= 96/, 'a 64-bit population is refused');
-  assertThrows(() => sampleScalars(10, 32, null), />= 96/, 'a 32-bit population is refused (puzzle range)');
-  assertThrows(() => sampleScalars(10, 95, null), />= 96/, 'one bit below the floor is refused');
-  const ok = sampleScalars(10, 96, 7);
-  assert(ok.length === 10, '96 bits is allowed');
+  assert(MIN_POPULATION_BITS === 160, 'the narrowest selector is 160 bits (' + MIN_POPULATION_BITS + ')');
+  // The floor moved from 2^64 to 2^128: a 64-bit scalar is walkable by a GPU
+  // rig in days, so the old floor excluded only what was ALREADY trivially
+  // found. Everything at or below 2^128 is now refused outright — including
+  // the 96 and 128 rungs the UI used to offer, whose whole space lies below.
+  assertThrows(() => sampleScalars(10, 128, null), />= 160/, 'a 128-bit population is refused (whole space below the floor)');
+  assertThrows(() => sampleScalars(10, 96, null), />= 160/, 'a 96-bit population is refused');
+  assertThrows(() => sampleScalars(10, 64, null), />= 160/, 'a 64-bit population is refused');
+  assertThrows(() => sampleScalars(10, 32, null), />= 160/, 'a 32-bit population is refused (puzzle range)');
+  assertThrows(() => sampleScalars(10, 159, null), />= 160/, 'one bit below the narrowest rung is refused');
+  const ok = sampleScalars(10, 160, 7);
+  assert(ok.length === 10, '160 bits is allowed');
   assert(ok.every((v) => typeof v === 'bigint'), 'and yields bigints');
-  // At 96 bits the OLD generator leaked: it drew [0, 2^96) and a draw below
-  // 2^64 came out about once per 2^32 scalars. A sample can no longer show
-  // that, because the floor is now a rejection bound — so assert the
-  // CONSTRUCTION rather than a lucky sample: at every rung, including the one
-  // where the leak was worst, nothing below 2^64 survives.
-  const FLOOR = 1n << 64n;
-  for (const bits of [96, 128, 160, 192, 224, 256]) {
+  // Assert the CONSTRUCTION, not a lucky sample: at every rung nothing below
+  // the floor and nothing at or above the top survives.
+  const FLOOR = 1n << 128n;
+  for (const bits of [160, 192, 224, 256]) {
     const draws = sampleScalars(2000, bits, 20261211);
     const below = draws.filter((v) => v < FLOOR).length;
-    const top = 1n << BigInt(bits);
-    assert(below === 0, 'no 2^64-… sub-floor scalar at ' + bits + ' bits (got ' + below + ')');
-    assert(draws.every((v) => v >= FLOOR && v < top), 'every draw at ' + bits + ' bits lies in [2^64, 2^' + bits + ')');
+    assert(below === 0, 'no sub-floor scalar at ' + bits + ' bits (got ' + below + ')');
+    assert(draws.every((v) => v >= FLOOR && v < (1n << BigInt(bits))), 'every draw at ' + bits + ' bits lies in [2^128, 2^' + bits + ')');
   }
-  // The selector names the TOP, never the bottom: a 128-bit space runs to
-  // 2^128 − 1, not 2^128, and its bottom is the floor rather than zero.
+  // The selector names the TOP, never the bottom.
   {
     const { drawRange } = await import('../src/population.js');
     const { N } = await import('../src/secp256k1.js');
-    for (const bits of [96, 128, 160, 192, 224]) {
+    for (const bits of [160, 192, 224]) {
       const { lo, hi } = drawRange(bits);
-      assert(lo === FLOOR && hi === (1n << BigInt(bits)), bits + ' denotes [2^64, 2^' + bits + ')');
+      assert(lo === FLOOR && hi === (1n << BigInt(bits)), bits + ' denotes [2^128, 2^' + bits + ')');
       assert(hi - 1n === (1n << BigInt(bits)) - 1n, 'so its largest scalar is 2^' + bits + ' − 1');
       assert(hi < N, bits + ' lies entirely inside the key range, so the curve cap does not bite');
     }
@@ -7486,9 +7485,10 @@ section('population — no generated key can fall below the 2^64 floor');
     // leaving it at 2^256 would emit scalars in [N, 2^256) that are not keys.
     assert((1n << 255n) < N && N < (1n << 256n), 'the curve order sits between 2^255 and 2^256');
     const full = drawRange(256);
-    assert(full.lo === FLOOR && full.hi === N, 'the 256 rung is capped at the curve order: [2^64, N)');
+    assert(full.lo === FLOOR && full.hi === N, 'the 256 rung is capped at the curve order: [2^128, N)');
     assert(full.hi - 1n === N - 1n, 'so its largest scalar is the largest valid key, N − 1');
-    assertThrows(() => drawRange(64), />= 96/, 'a 2^64 selector would sit entirely below the floor and is refused');
+    assertThrows(() => drawRange(128), />= 160/, 'a 2^128 selector would sit entirely below the floor and is refused');
+    assertThrows(() => drawRange(96), />= 160/, 'and the withdrawn 2^96 rung is refused');
   }
   // A sample can NEVER demonstrate these bounds — P(draw >= N) is 2^-127.7 and
   // the floor reject is 2^-192 at 256 bits — so inject the candidates and
@@ -7508,19 +7508,22 @@ section('population — no generated key can fall below the 2^64 floor');
       return () => q.shift();
     };
     const good = (1n << 255n) + 12345n;
-    assert(sampleInRange(1n << 64n, N, replay(N, good)) === good,
+    const FLOOR128 = 1n << 128n;
+    assert(sampleInRange(FLOOR128, N, replay(N, good)) === good,
       'a candidate equal to N is REJECTED, not returned (N is not a valid key)');
-    assert(sampleInRange(1n << 64n, N, replay(N + 1n, good)) === good,
+    assert(sampleInRange(FLOOR128, N, replay(N + 1n, good)) === good,
       'and N + 1 is rejected too');
-    assert(sampleInRange(1n << 64n, N, replay((1n << 256n) - 1n, good)) === good,
+    assert(sampleInRange(FLOOR128, N, replay((1n << 256n) - 1n, good)) === good,
       'and the top of the 256-bit word space, 2^256 − 1, is rejected');
-    assert(sampleInRange(1n << 64n, N, replay((1n << 64n) - 1n, good)) === good,
+    assert(sampleInRange(FLOOR128, N, replay(FLOOR128 - 1n, good)) === good,
       'a candidate one below the floor is rejected');
-    assert(sampleInRange(1n << 64n, N, replay(0n, good)) === good,
+    assert(sampleInRange(FLOOR128, N, replay(1n << 64n, good)) === good,
+      'and the OLD 2^64 floor is now rejected as sub-floor (it used to be the bound)');
+    assert(sampleInRange(FLOOR128, N, replay(0n, good)) === good,
       'and zero is rejected');
-    assert(sampleInRange(1n << 64n, N, replay(N - 1n, good)) === N - 1n,
+    assert(sampleInRange(FLOOR128, N, replay(N - 1n, good)) === N - 1n,
       'but N − 1, the largest valid key, is accepted');
-    assert(sampleInRange(1n << 64n, N, replay(1n << 64n, good)) === 1n << 64n,
+    assert(sampleInRange(FLOOR128, N, replay(FLOOR128, good)) === FLOOR128,
       'and the floor itself is accepted (the bound is inclusive at the bottom)');
   }
   // Rejection must not renumber the stream: the seeded canon in examples/ is
@@ -7544,11 +7547,11 @@ section('sweep-range — sequential enumeration, and the honest warning it carri
     await import('../scripts/sweep-range.mjs');
 
   // argument parsing refuses ambiguity rather than guessing
-  const FLOOR = (2n ** 64n).toString();
+  const FLOOR = (2n ** 128n).toString();
   assertResolves(() => resolveRange(parseArgs(['--from', FLOOR, '--count', '10'])),
-    (r) => r.from === 2n ** 64n && r.count === 10n && r.to === 2n ** 64n + 10n,
+    (r) => r.from === 2n ** 128n && r.count === 10n && r.to === 2n ** 128n + 10n,
     'from+count resolves to an exclusive end');
-  assertResolves(() => resolveRange(parseArgs(['--from', FLOOR, '--to', String(2n ** 64n + 4n)])),
+  assertResolves(() => resolveRange(parseArgs(['--from', FLOOR, '--to', String(2n ** 128n + 4n)])),
     (r) => r.count === 4n, 'from+to resolves');
   assertThrows(() => resolveRange(parseArgs(['--from', FLOOR, '--to', FLOOR, '--count', '4'])), /not both/,
     'passing both --to and --count is refused');
@@ -7557,52 +7560,58 @@ section('sweep-range — sequential enumeration, and the honest warning it carri
   assertThrows(() => resolveRange(parseArgs(['--count', '4'])), /--from is required/,
     'a range without a start is refused');
 
-  // ── the 2^64 floor is a REFUSAL, not a warning ──────────────────────
+  // ── the 2^128 floor is a REFUSAL, not a warning ─────────────────────
   const { MIN_SWEEP_SCALAR, assertSweepable } = await import('../scripts/sweep-range.mjs');
-  assert(MIN_SWEEP_SCALAR === 2n ** 64n, 'the floor is exactly 2^64 (' + MIN_SWEEP_SCALAR + ')');
+  assert(MIN_SWEEP_SCALAR === 2n ** 128n, 'the floor is exactly 2^128 (' + MIN_SWEEP_SCALAR + ')');
 
   // anything that starts below the floor is refused outright
   assertThrows(() => resolveRange(parseArgs(['--from', '10000000', '--count', '10'])),
-    /below 2\^64/, 'a range starting at 10,000,000 is REFUSED (below 2^64)');
-  assertThrows(() => resolveRange(parseArgs(['--from', String(2n ** 64n - 1n), '--count', '10'])),
-    /below 2\^64/, 'one below the floor is refused');
-  assertThrows(() => resolveRange(parseArgs(['--from', '1', '--to', String(2n ** 64n + 5n)])),
-    /below 2\^64/, 'a range that STARTS below the floor is refused even if it ends above it');
+    /below 2\^128/, 'a range starting at 10,000,000 is REFUSED (below 2^128)');
+  assertThrows(() => resolveRange(parseArgs(['--from', String(2n ** 128n - 1n), '--count', '10'])),
+    /below 2\^128/, 'one below the floor is refused');
+  // the OLD floor is itself now below the new one: 2^64 no longer buys anything
+  assertThrows(() => resolveRange(parseArgs(['--from', String(2n ** 64n), '--count', '10'])),
+    /below 2\^128/, 'the old 2^64 floor is now refused as sub-floor');
+  assertThrows(() => resolveRange(parseArgs(['--from', '1', '--to', String(2n ** 128n + 5n)])),
+    /below 2\^128/, 'a range that STARTS below the floor is refused even if it ends above it');
 
   // the floor itself is inclusive
-  assertResolves(() => resolveRange(parseArgs(['--from', String(2n ** 64n), '--count', '10'])),
-    (r) => r.from === 2n ** 64n && r.count === 10n, 'a range starting exactly at 2^64 is allowed');
+  assertResolves(() => resolveRange(parseArgs(['--from', String(2n ** 128n), '--count', '10'])),
+    (r) => r.from === 2n ** 128n && r.count === 10n, 'a range starting exactly at 2^128 is allowed');
 
   // and nothing may exceed the secp256k1 order
   const { N: SECP_N } = await import('../src/secp256k1.js');
-  assertThrows(() => assertSweepable(2n ** 64n, SECP_N + 1n), /secp256k1 key/,
+  assertThrows(() => assertSweepable(2n ** 128n, SECP_N + 1n), /secp256k1 key/,
     'a range reaching past the curve order is refused');
 
   // the audit classification still runs, for ranges that are legal
-  assert(!classifyRange(2n ** 64n, 2n ** 64n + 10n).includes('PUZZLE_RANGE'),
+  assert(!classifyRange(2n ** 128n, 2n ** 128n + 10n).includes('PUZZLE_RANGE'),
     'a legal range is not classified PUZZLE_RANGE');
-  assert(!classifyRange(2n ** 64n, 2n ** 64n + 10n).includes('SMALL_SCALAR'),
+  assert(!classifyRange(2n ** 128n, 2n ** 128n + 10n).includes('SMALL_SCALAR'),
     'and not SMALL_SCALAR either, since it is at or above the floor');
   // classifyRange still KNOWS about the low classes — the fact that they are
   // now unreachable through resolveRange is the point, not that they vanished
   assert(classifyRange(10000000n, 10000010n).includes('PUZZLE_RANGE'),
     'the classifier still recognises a low range if it is handed one');
 
-  // the output format is identical to the in-app export
+  // the output format is identical to the in-app export.
+  // NOTE: sweepLine() is a pure formatter with no floor check of its own (the
+  // refusal lives in resolveRange/assertSweepable), so it can be exercised at
+  // any value; a real sweep can no longer START below 2^128.
   const line = sweepLine(10000000n);
   assert(/^0x[0-9a-fA-F]{40} 10000000$/.test(line), 'one line: "<address> <scalar>" (' + line + ')');
   assert(!/0x[0-9a-fA-F]{64}/.test(line), 'no key material in the line beyond the scalar itself');
 
-  // a tiny sweep is deterministic and contiguous
-  const a = sweepRange({ from: 10000000n, count: 5n });
-  const b = sweepRange({ from: 10000000n, count: 5n });
+  // a tiny sweep is deterministic and contiguous, from the true floor
+  const START = 2n ** 128n;
+  const a = sweepRange({ from: START, count: 5n });
+  const b = sweepRange({ from: START, count: 5n });
   assert(a.text === b.text, 'the same range always produces the same file');
   assert(a.count === 5, 'one row per scalar in the range');
   const scalars = a.text.trimEnd().split('\n').map((l) => l.split(' ')[1]);
-  assert(scalars.join(',') === '10000000,10000001,10000002,10000003,10000004',
+  assert(scalars.join(',') === [0, 1, 2, 3, 4].map((k) => (START + BigInt(k)).toString()).join(','),
     'the scalars are consecutive, not sampled');
   assert(a.checkpoints.length === 2, 'the audit is recorded at both ends of the range');
-  assert(a.checkpoints[0].findings.includes('PUZZLE_RANGE'), 'and carries the PUZZLE_RANGE finding');
 }
 
 // ---------------------------------------------------------------- DBR sidecar

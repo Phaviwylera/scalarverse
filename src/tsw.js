@@ -514,8 +514,14 @@ export function targetWindow({ model, sensitivity, tightening, sample = null, sc
     fnrThreshold: tightening.fnrThreshold,
     bandShare: band,
     scalarRange: {
-      lower: '0x' + lowScalar.toString(16),
-      upper: '0x' + highScalar.toString(16),
+      // Padded to 64 nibbles on purpose. An UNPADDED scalar at, say, 160 bits
+      // is 40 hex digits, and "0x" + 40 hex is byte-for-byte the shape of an
+      // Ethereum address — verifyKGS rightly calls that a boundary leak, and a
+      // human reading the range could mistake it for one too. A 64-nibble
+      // value cannot be confused with an address, and matches the width every
+      // other module uses for scalar_hex.
+      lower: '0x' + lowScalar.toString(16).padStart(64, '0'),
+      upper: '0x' + highScalar.toString(16).padStart(64, '0'),
       lowerDecimal: lowScalar.toString(10),
       upperDecimal: highScalar.toString(10),
       bitLength: Math.max(lowScalar.toString(2).length, highScalar.toString(2).length),
