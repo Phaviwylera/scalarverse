@@ -242,7 +242,25 @@ export function buildNullDistribution({ model, size = SNR_DEFAULTS.nullSize, bit
     mu[t] = m;
     sigma[t] = Math.max(Math.sqrt(v), sigmaFloor);
   }
-  return { mu, sigma, condition, key, size: R, bits, sigmaFloor };
+  // Baseline signal: the average S of the aggregate-conditioned null
+  // itself — the "Aggregate Chain Statistics baseline" every candidate
+  // must exceed (docs/HFPS.md §2, Threshold_Critical numerator).
+  let nullSigSum = 0;
+  for (let j = 0; j < R; j++) {
+    let x = BigInt(j);
+    for (let b = 7; b >= 0; b--) { counter[b] = Number(x & 0xffn); x >>= 8n; }
+    ref.set(hmacSha256(key, counter));
+    maskToBits(ref, bits);
+    hashStructureFeatures(ref, key, feat);
+    let acc = 0;
+    for (let t = 0; t < d; t++) {
+      const z = (feat[t] - mu[t]) / sigma[t];
+      acc += z * z;
+    }
+    nullSigSum += Math.sqrt(acc);
+  }
+  const nullSignalMean = nullSigSum / R;
+  return { mu, sigma, condition, key, size: R, bits, sigmaFloor, nullSignalMean };
 }
 
 /**
@@ -365,15 +383,25 @@ export async function computeSnrMax({
   await yieldTo();
 
   const snr = new Float64Array(n);
-  let sSum = 0, sMax = 0, nSum = 0, nMin = Infinity, nAtFloor = 0;
+  let sSum = 0, sMax = 0, nSum = 0, nMin = Infinity, nAtFloor = 0, snrSum = 0;
   for (let i = 0; i < n; i++) {
     snr[i] = signal[i] / noise[i];
     sSum += signal[i];
+    snrSum += snr[i];
     if (signal[i] > sMax) sMax = signal[i];
     nSum += noise[i];
     if (noise[i] < nMin) nMin = noise[i];
     if (noise[i] <= noiseFloor) nAtFloor++;
   }
+
+  // Threshold_Critical — the empirical activation threshold of the HFPS
+  // extraction set S_Act (docs/HFPS.md §2): the average SNR_Max of the
+  // Aggregate Chain Statistics baseline, i.e. the null ensemble's mean
+  // signal (hashes.js output randomized against the aggregates) over the
+  // population's mean density uncertainty (the noise floor derived from
+  // the aggregate-mapped field ℳ). A candidate must be louder than this.
+  const noiseMean = nSum / n;
+  const thresholdCritical = nullDist.nullSignalMean / noiseMean;
 
   const order = rankBySnr(snr);
   const k = Math.max(1, Math.min(K | 0 || SNR_DEFAULTS.K, n));
@@ -402,9 +430,12 @@ export async function computeSnrMax({
     stats: {
       signalMean: sSum / n,
       signalMax: sMax,
-      noiseMean: nSum / n,
+      noiseMean,
       noiseMin: nMin,
       noiseAtFloor: nAtFloor,
+      snrMean: snrSum / n,
+      nullSignalMean: nullDist.nullSignalMean,
+      thresholdCritical,
       n,
     },
     elapsedMs: Date.now() - t0,

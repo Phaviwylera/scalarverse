@@ -197,6 +197,7 @@ Everything here is pure and isomorphic (runs in worker and Node tests), which is
 | `indexSample` | one-pass inverse index build (both key families per point); resumable | coverage, distinct counts, collisions, throughput |
 | `indexStatus` | inverse-index coverage/health report | built flag, covered/n, distinct ETH/BTC, collisions |
 | `snrMax` | SNR_Max primary selection criterion: hash-structure signal S vs 27-cell ℳ density variance N; top-K ranked tuples | top-K `(scalar_hex, public_address_hex, snr_max)` (session sample only; SVD decommissioned) |
+| `hfps` | HFPS extraction layer: end-to-end derivation proof of the stored ranking (all K), Target Manifest for the top M = 10 | manifest JSON (scalar/address/private_key/snr_max + validation + unsigned template); staging only — signing stays in `signTransfer` |
 | `signTransfer` | EIP-1559 / P2PKH signing (provenance-gated to session sample) | signed tx (not broadcast) |
 
 Generation is deliberately **chunked with yields** so `deriveOne`/`vimDetail` don't queue behind a multi-second build.

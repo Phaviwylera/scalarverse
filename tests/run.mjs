@@ -29,6 +29,9 @@ import {
   aggregateCondition, aggregateKey, maskToBits, hashStructureFeatures,
   buildNullDistribution, noiseField, computeSnrMax, buildSnrDocument,
 } from '../src/snr.js';
+import {
+  extract as hfpsExtract, validateTuple, HFPS_SCHEMA_ID, HFPS_DEFAULTS,
+} from '../src/hfps.js';
 import { buildProofStructure, PROOF_SCHEMA_ID } from '../src/proof.js';
 import {
   evaluateATF, rankCandidates, assertTransition, commitSequence,
@@ -873,6 +876,8 @@ section('SNR_Max — signal-to-noise maximization (simulation-internal)');
     assert(rec.valid && rec.public_ethereum_address === t.public_address_hex, 'tuple address re-derives from the tuple scalar (session sample)');
   }
   assert(typeof snr.nullCondition === 'string' && snr.nullCondition.includes('scalarverse.snr-null/1'), 'result carries the aggregate conditioning it used');
+  assert(snr.threshold && Number.isFinite(snr.threshold.critical) && snr.threshold.critical > 0, 'result reports Threshold_Critical (average SNR of the aggregate baseline)');
+  assert(snr.top[0].snr_max > snr.threshold.critical, 'rank 1 is louder than the baseline threshold');
   assert(Number.isFinite(snr.signal.mean) && Number.isFinite(snr.noise.min), 'result reports signal/noise summary statistics');
   assert(Number.isInteger(snr.noise.atFloor) && snr.noise.atFloor >= 0 && snr.noise.atFloor < snr.n, 'result reports how many stars sit on the noise floor');
 
@@ -901,6 +906,107 @@ section('SNR_Max — signal-to-noise maximization (simulation-internal)');
   assert(snrDisk.ranked.every((t, i, a) => i === 0 || a[i - 1].snr_max > t.snr_max), 'on-disk artifact is strictly ordered by SNR_Max');
   assert(snrDisk.ranked.every((t) => /^0x[0-9a-f]{64}$/.test(t.scalar_hex) && /^0x[0-9a-fA-F]{40}$/.test(t.public_address_hex) && Number.isFinite(t.snr_max) && t.snr_max > 0), 'on-disk tuples are (scalar, address) pairs with finite positive SNR_Max');
   assert(snrDisk.stats && snrDisk.stats.signal && snrDisk.stats.noise && Number.isInteger(snrDisk.stats.noise.atFloor), 'on-disk stats carry signal/noise summaries incl. floor share');
+}
+
+// ------------------------------------- HFPS (high-fidelity proving subsystem)
+section('HFPS — high-fidelity proving subsystem (proving + staging)');
+{
+  // --- module-level extract over a known population ----------------------
+  const pop = buildPopulation({ n: 16, seed: 7 });
+  const mk = (i, snr) => {
+    const w = deriveWallet(pop.scalars[i]);
+    return { rank: 0, index: i, scalar_hex: w.scalar_hex, public_address_hex: w.public_ethereum_address, snr_max: snr, signal: 1, noise: 1 };
+  };
+  const topK = [];
+  for (let i = 0; i < 12; i++) topK.push(mk(i, 100 - i)); // index 0 has the top SNR
+  const scalarAt = (i) => pop.scalars[i];
+
+  const res = hfpsExtract(topK, { scalarAt, M: 10, params: { K: 12 }, condition: '{"schema":"scalarverse.snr-null/1"}' });
+  assert(res.manifest.schema === HFPS_SCHEMA_ID && res.manifest.metric === 'SNR_Max', 'manifest carries the HFPS schema and metric');
+  assert(res.manifest.count === 10 && res.manifest.targets.length === 10, 'top M = 10 packaged');
+  assert(res.manifest.validation.tuples_checked === 12 && res.manifest.validation.all_ok === true, 'every ranked tuple was proven before packaging');
+  const row = res.manifest.targets[0];
+  assert(row.rank === 1 && row.index === 0 && row.snr_max === 100, 'rank 1 is the strictly-highest SNR_Max row');
+  assert(/^0x[0-9a-f]{64}$/.test(row.scalar_hex) && /^0x[0-9a-fA-F]{40}$/.test(row.public_address_hex), 'mandated fields: scalar hex + public address hex');
+  assert(row.private_key_hex === row.scalar_hex, 'mandated field: derived private key hex (≡ scalar)');
+  assert(Number.isFinite(row.snr_max) && row.snr_max > 0, 'mandated field: SNR_Max rationale');
+  assert(row.validation.ok === true && Object.values(row.validation.checks).every((v) => v === null || v === true), 'attestation: every derivation/lookup/provenance check passed');
+  assert(/^0x04[0-9a-f]{128}$/.test(row.validation.public_key_uncompressed) && /^0x0[23][0-9a-f]{64}$/.test(row.validation.public_key_compressed), 'attestation carries the derived public keys (Scalar → Public Key leg proven)');
+  assert(row.simulated_transfer_template.ethereum.signed === false && row.simulated_transfer_template.warning.includes('Do not broadcast'), 'template is unsigned and says do-not-broadcast');
+  assert(row.signing_hook.worker_message === 'signTransfer' && row.signing_hook.signers.ethereum === 'txsign.signEip1559', 'signing hook points at the existing gated path, not a new signer');
+  assert(typeof res.json === 'string' && JSON.parse(res.json).count === 10, 'json serializes the manifest');
+
+  // strict ordering is re-applied inside extract, independent of input order
+  const shuffled = hfpsExtract([...topK].reverse(), { scalarAt, M: 10 });
+  assert(shuffled.manifest.targets.map((t) => t.index).join(',') === res.manifest.targets.map((t) => t.index).join(','), 'extract re-ranks strictly by SNR_Max regardless of input order');
+
+  // activation threshold: S_Act keeps only tuples strictly above Threshold_Critical
+  const resT = hfpsExtract(topK, { scalarAt, M: 10, threshold: 95, baseline: { threshold_critical: 95, null_signal_mean: 4.0 } });
+  assert(resT.manifest.selection.set === 'S_Act' && resT.manifest.selection.threshold_critical === 95, 'selection block records the set and the threshold');
+  assert(resT.manifest.count === 5, 'S_Act = { snr_max > Threshold_Critical } filtered the top-10 cap (100..96 above 95, 95 and below excluded)');
+  assert(resT.manifest.targets.every((t) => t.snr_max > 95), 'every member is strictly louder than the threshold');
+  assert(resT.manifest.selection.threshold_definition.includes('Aggregate Chain Statistics baseline'), 'the threshold definition names its baseline');
+  const resNone = hfpsExtract(topK, { scalarAt, M: 10, threshold: 1e30 });
+  assert(resNone.manifest.count === 0 && resNone.summary.topIndex === null, 'a threshold above every candidate yields an empty S_Act, never a silent fallback');
+
+  // validation rigor: a corrupted tuple or a foreign scalar aborts the extract
+  const badAddr = topK.map((t, i) => (i === 3 ? { ...t, public_address_hex: '0x000000000000000000000000000000000000dEaD' } : t));
+  assertThrows(() => hfpsExtract(badAddr, { scalarAt, M: 10 }), /failed validation at index 3/, 'a tuple whose address does not re-derive is refused');
+  const foreign = (i) => (i === 5 ? pop.scalars[15] + 1n : pop.scalars[i]);
+  assertThrows(() => hfpsExtract(topK, { scalarAt: foreign, M: 10 }), /provenance/, 'a tuple whose scalar is not the session draw at that index is refused');
+  const vBad = validateTuple(mk(1, 1), { scalarAt });
+  assert(vBad.ok === true && vBad.checks.provenance === true && vBad.checks.lookup_s1 === true, 'validateTuple proves the chain end-to-end for a known-good tuple');
+
+  // --- worker message over the real SNR ranking --------------------------
+  const posts = [];
+  const post = (m) => posts.push(m);
+  const { handleMessage } = await import('../src/worker-core.js');
+  await handleMessage({ type: 'generate', n: 1200, bits: 256, seed: 5150, id: 975 }, post);
+  posts.length = 0;
+  await handleMessage({ type: 'snrMax', id: 976 }, post);
+  const snr = posts.find((m) => m.id === 976 && m.type === 'result');
+  assert(snr && snr.top.length === 100, 'ranking stored for the extraction layer');
+  posts.length = 0;
+  await handleMessage({ type: 'hfps', id: 977 }, post);
+  const hf = posts.find((m) => m.id === 977 && m.type === 'result');
+  assert(hf && hf.schema === HFPS_SCHEMA_ID, 'hfps replies with the manifest schema');
+  assert(hf.K_checked === 100 && hf.count === 10, 'proves all K = 100, packages M = 10');
+  assert(hf.validation.provenance_ok === 100 && hf.validation.all_ok === true, 'session provenance proven for every checked tuple');
+  assert(hf.selection && hf.selection.set === 'S_Act' && Number.isFinite(hf.selection.threshold_critical) && hf.selection.threshold_critical > 0, 'hfps applies Threshold_Critical to the selection set');
+  assert(hf.targets.every((t) => t.snr_max > hf.selection.threshold_critical), 'every S_Act member is strictly above the aggregate-baseline threshold');
+  assert(hf.targets[0].snr_max === snr.top[0].snr_max && hf.targets[0].scalar_hex === snr.top[0].scalar_hex, 'manifest rank 1 is the SNR_Max rank 1 tuple');
+  assert(hf.targets.every((t) => t.private_key_hex === t.scalar_hex && t.validation.ok === true), 'every packaged row carries the derived key and a passing attestation');
+  const parsed = JSON.parse(hf.json);
+  assert(parsed.schema === HFPS_SCHEMA_ID && parsed.count === 10 && parsed.ordering.includes('descending SNR_Max'), 'the downloadable json is the manifest');
+  assert(
+    parsed.simulation_notice.includes('Never fund this key')
+    && parsed.simulation_notice.includes('not an instrument')
+    && parsed.purpose.includes('Staging artefact only'),
+    'manifest carries the simulation notice and staging purpose',
+  );
+  posts.length = 0;
+  await handleMessage({ type: 'hfps', id: 978 }, post);
+  const hf2 = posts.find((m) => m.id === 978 && m.type === 'result');
+  assert(JSON.stringify(hf2.targets) === JSON.stringify(hf.targets), 'HFPS packaging is deterministic for the same ranking');
+
+  // hfps without a ranking is refused
+  await handleMessage({ type: 'generate', n: 40, bits: 256, seed: 9, id: 979 }, post);
+  posts.length = 0;
+  await handleMessage({ type: 'hfps', id: 980 }, post);
+  const err = posts.find((m) => m.type === 'error');
+  assert(err && /run snrMax first/.test(err.error), 'hfps refuses to package a population that was never ranked');
+
+  // --- the on-disk artefact matches the ranking it was cut from ---------
+  const man = JSON.parse(readFileSync(new URL('../examples/hfps-target-manifest.json', import.meta.url), 'utf8'));
+  const snrDisk = JSON.parse(readFileSync(new URL('../examples/snr-top100.json', import.meta.url), 'utf8'));
+  assert(man.schema === HFPS_SCHEMA_ID && man.count === 10, 'examples/hfps-target-manifest.json carries the HFPS schema');
+  assert(man.validation.all_ok === true && man.validation.tuples_checked === 100, 'on-disk manifest proves all 100');
+  assert(man.selection && man.selection.set === 'S_Act' && Number.isFinite(man.selection.threshold_critical) && man.selection.threshold_critical > 0, 'on-disk manifest records the activation threshold');
+  assert(man.targets.every((t) => t.snr_max > man.selection.threshold_critical), 'on-disk S_Act rows are all strictly above threshold');
+  for (let i = 0; i < 10; i++) {
+    assert(man.targets[i].scalar_hex === snrDisk.ranked[i].scalar_hex && man.targets[i].snr_max === snrDisk.ranked[i].snr_max, 'manifest row ' + (i + 1) + ' is rank ' + (i + 1) + ' of snr-top100.json');
+    assert(man.targets[i].private_key_hex === man.targets[i].scalar_hex && man.targets[i].validation.ok === true, 'on-disk row ' + (i + 1) + ' carries key + passing attestation');
+  }
 }
 
 // ------------------------------------- gap-filling probes + audit patterns

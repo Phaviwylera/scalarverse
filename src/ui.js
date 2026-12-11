@@ -156,6 +156,21 @@ export function initUI(handlers) {
     if (!lastSNR) { toast('Run SNR_Max first'); return; }
     handlers.onDownloadSNR(lastSNR);
   };
+  $('hfpsBtn').onclick = async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const label = btn.textContent;
+    btn.textContent = '⟳ Proving…';
+    try {
+      const res = await handlers.onGenerateTargetManifest();
+      if (res) api.showHFPSResult(res);
+    } catch (err) {
+      console.error(err);
+      $('hfpsResult').innerHTML = '<span style="color:#ff6b5e">HFPS failed: ' + String(err && err.message || err).replace(/</g, '&lt;') + '</span>';
+    }
+    btn.disabled = false;
+    btn.textContent = label;
+  };
 
   // --- data export -----------------------------------------------------
   $('exportAll').onclick = async (e) => {
@@ -813,6 +828,21 @@ export function initUI(handlers) {
         + (res.params && res.params.nullSize) + ') · N = Var ℳ over 27-cell neighbourhood</div>'
         + '<div class="coord">ordered strictly by SNR_Max · top-100 JSON ready via the download button</div>'
         + '<div class="coord" style="color:#ffb86b">ranks this sample’s own generated scalars by a statistic of its own field — it says nothing about any real key, address, or system</div>';
+    },
+    showHFPSResult(res) {
+      const t = res.targets && res.targets[0];
+      const v = res.validation || {};
+      $('hfpsResult').innerHTML =
+        '<div class="value" style="color:#7ee7ff">✔ manifest · ' + res.count + ' targets proven</div>'
+        + (t ? '<div class="coord">#1 star ' + formatGrouped(BigInt(t.index + 1))
+          + ' · SNR_Max ' + Number(t.snr_max).toPrecision(4)
+          + ' · chain re-derived: pubkey → ' + String(t.public_address_hex).slice(0, 12) + '…</div>' : '')
+        + '<div class="coord">validated ' + res.K_checked + ' tuples end-to-end (Scalar → Public Key → Address, lookup S0/S1'
+        + (v.provenance_ok != null ? ', session provenance' : '')
+        + (v.inverse_index && v.inverse_index.checked ? ', inverse index' : '')
+        + ') · all ' + (v.all_ok ? '✓' : '✗') + '</div>'
+        + '<div class="coord">Target Manifest downloaded — scalar, address, derived private key, SNR_Max per row</div>'
+        + '<div class="coord" style="color:#ffb86b">staging artefact of this session’s own keys: unsigned templates only; execution stays behind the gated signTransfer path, nothing was signed or broadcast</div>';
     },
     setIndexStatus(stats) {
       const el = $('indexStatus');
