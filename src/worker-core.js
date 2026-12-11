@@ -12,7 +12,7 @@
 import { pointFromScalar, defaultModel } from './keyspace.js';
 import { randomScalars, fillRange } from './population.js';
 import { deriveWallet } from './derivation.js';
-import { buildWalletTxt, buildDumpJson, buildReadinessManifest, walletFilename } from './export.js';
+import { buildWalletTxt, buildDumpJson, buildReadinessManifest, buildAddressTxt, addressTxtCount, walletFilename } from './export.js';
 import { computeVim, VIM_DEFAULTS, kthNeighborDistancesAsync } from './metrics.js';
 import { generateProbes } from './probes.js';
 import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS } from './mse.js';
@@ -343,7 +343,9 @@ export async function handleMessage(msg, post) {
 
     if (msg.type === 'deriveBatch') {
       const { words, wordCount, bits, from, to, scope, requestedTotal, sampleCount } = msg;
-      const payloadKind = msg.payload === 'readiness' ? 'readiness' : 'dump';
+      const payloadKind = msg.payload === 'readiness' ? 'readiness'
+        : msg.payload === 'addresses' ? 'addresses'
+        : 'dump';
       const records = [];
       const total = to - from;
       for (let i = from; i < to; i++) {
@@ -365,6 +367,14 @@ export async function handleMessage(msg, post) {
         scope,
         records,
       };
+      // The plain address list carries NO key material, so it is built here
+      // from the derived records and returned as text rather than JSON. One
+      // "<address> <scalar>" line per wallet, nothing else.
+      if (payloadKind === 'addresses') {
+        const txt = buildAddressTxt(records);
+        post({ type: 'result', id, txt, count: addressTxtCount(records), payload: payloadKind });
+        return;
+      }
       const json = payloadKind === 'readiness' ? buildReadinessManifest(meta) : buildDumpJson(meta);
       post({ type: 'result', id, json, count: records.length, payload: payloadKind });
       return;
