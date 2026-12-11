@@ -11,7 +11,7 @@ import { downloadFile } from './export.js';
 import { OrbitControls } from './controls.js';
 import { screenBasis, keyToDirection, stepFrom, neighbourWindow } from './navigate.js';
 import { initUI } from './ui.js';
-import { buildSnrDocument } from './snr.js';
+import { buildSnrDocument, snrDeriveSlices, mergeDerivedRows } from './snr.js';
 import { starVertex, starFragment } from './shaders.js';
 import { createSyncListener, loadEndpointConfig, saveEndpointConfig, SYNC_STATES } from './sync/listener.js';
 import { EthRpcCollector, BtcRpcCollector } from './sync/collectors.js';
@@ -1100,17 +1100,55 @@ const ui = initUI({
     ui.toast('SNR_Max · rank #1 · star #' + formatGrouped(BigInt(idx + 1)) + ' · SNR = ' + Number(res.top[0].snr_max).toPrecision(4));
     return { ...res, reveal };
   },
-  onDownloadSNR: (res) => {
-    // the documentation artifact: schema'd top-K tuples with SNR_Max values
+  onDownloadSNR: async (res) => {
+    // The documentation artifact: schema'd top-K tuples with SNR_Max values.
+    //
+    // Above SNR_EAGER_ADDRESS_K the ranking arrives WITHOUT key material — the
+    // worker refuses to derive 100,000 secp256k1 keys inline because that is
+    // ~90 s of blocking work. This path used to write `res.top` straight out,
+    // so asking for K = 100,000 produced a 100,000-row JSON in which no row
+    // had an address: the right length, the wrong content. Materialise the
+    // missing rows here, page by page, so the file matches what was asked for.
+    let top = res.top;
+    const needAddresses = top.some((t) => typeof t.public_address_hex !== 'string');
+    if (needAddresses) {
+      // 5,000-row pages: ~5 s each, which keeps the progress figure moving at a
+      // readable rate instead of jumping five times over two minutes.
+      const slices = snrDeriveSlices(top.length, { size: 5000 });
+      const derived = [];
+      let page = 0;
+      for (const { from, to } of slices) {
+        const res2 = await callWorker(
+          { type: 'snrDerive', from, to, done: derived.length, total: top.length },
+          (p) => { if (p && typeof p.done === 'number') ui.setSnrDownloadProgress(derived.length + p.done, top.length); },
+        );
+        derived.push(...res2.rows);
+        page += 1;
+        ui.setSnrDownloadProgress(derived.length, top.length);
+      }
+      const merged = mergeDerivedRows(top, derived);
+      top = merged.rows;
+      if (merged.missing > 0) {
+        ui.toast('SNR export: ' + merged.missing + ' row(s) skipped — not a valid secp256k1 key');
+      }
+      if (top.length === 0) {
+        ui.toast('SNR export failed: no row could be derived');
+        return null;
+      }
+    }
     const doc = buildSnrDocument({
-      top: res.top,
+      top,
       params: res.params,
       condition: res.nullCondition,
       population: { n: res.n, bits: res.bits },
       stats: { signal: res.signal, noise: res.noise },
     });
-    downloadFile('Scalarverse_SNR_Top100.json', JSON.stringify(doc, null, 2), 'application/json');
-    ui.toast('Downloaded Scalarverse_SNR_Top100.json');
+    // Name the file for what it actually holds: the old fixed "-Top100" name
+    // was wrong at any other K, and actively misleading at K = 100,000.
+    const name = 'Scalarverse_SNR_Top' + top.length + '.json';
+    downloadFile(name, JSON.stringify(doc, null, 2), 'application/json');
+    ui.toast('Downloaded ' + name + ' · ' + top.length + ' rows with addresses');
+    return { name, count: top.length };
   },
   onRunPCI: async () => {
     // PCI — Possession Confidence Index (docs/PCI.md). Before the composite,

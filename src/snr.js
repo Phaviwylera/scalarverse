@@ -51,8 +51,8 @@
  *       SNR_Max_i = S_i / N_i
  *
  * ranked strictly descending (ties broken by sample index, ascending).
- * The deliverable is the top K = 100 tuples
- * (scalar_hex, public_address_hex) — see docs/SNR.md §5.
+ * The deliverable is the top K tuples (scalar_hex, public_address_hex),
+ * K the caller's choice and bounded only by the sample — see docs/SNR.md §5.
  *
  * Sample-scoped: only session-generated scalars are ever ranked or
  * derived; no foreign key material enters this module.
@@ -455,6 +455,59 @@ export async function computeSnrMax({
  * `top` entries already carry scalar_hex / public_address_hex (the worker
  * derives them for the top K only) plus snr_max / signal / noise.
  */
+/**
+ * Split a ranked list into the slices `snrDerive` accepts.
+ *
+ * Above SNR_EAGER_ADDRESS_K the worker returns the ranking WITHOUT key
+ * material, and `snrDerive` materialises addresses for one bounded slice at a
+ * time (its own MAX_SLICE). A caller that wants a large export therefore has to
+ * paginate; this returns the pages in order so the caller does not have to
+ * rediscover the bound.
+ *
+ * Kept here, in pure code, so the pagination can be tested without a worker —
+ * the bug this fixes was a download path that simply never asked.
+ */
+export function snrDeriveSlices(total, { size = 20000, from = 0 } = {}) {
+  if (!Number.isInteger(total) || total < 0) {
+    throw new RangeError('snrDeriveSlices: total must be a non-negative integer (got ' + total + ')');
+  }
+  if (!Number.isInteger(size) || size < 1) {
+    throw new RangeError('snrDeriveSlices: size must be a positive integer (got ' + size + ')');
+  }
+  const start = Math.max(0, Math.min(total, Math.floor(from) || 0));
+  const out = [];
+  for (let at = start; at < total; at += size) {
+    out.push({ from: at, to: Math.min(total, at + size) });
+  }
+  return out;
+}
+
+/**
+ * Fill in scalar/address for every row of a ranking that was returned without
+ * key material.
+ *
+ * The worker's contract is that `snrDerive` returns rows keyed by `rank`; this
+ * merges them back onto the ranking by index and reports any row that could not
+ * be materialised, so a partial export is stated rather than silently short.
+ * A row that the worker skipped (an out-of-range draw, astronomically rare) is
+ * DROPPED, never emitted with an empty address.
+ */
+export function mergeDerivedRows(ranking, derived) {
+  const byRank = new Map();
+  for (const r of derived) byRank.set(r.rank, r);
+  const rows = [];
+  let missing = 0;
+  for (const t of ranking) {
+    const d = byRank.get(t.rank);
+    if (!d || typeof d.public_address_hex !== 'string' || typeof d.scalar_hex !== 'string') {
+      missing += 1;
+      continue;
+    }
+    rows.push({ ...t, scalar_hex: d.scalar_hex, public_address_hex: d.public_address_hex });
+  }
+  return { rows, missing };
+}
+
 export function buildSnrDocument({ top, params, condition, population = {}, stats = {} }) {
   return {
     schema: SNR_SCHEMA_ID,

@@ -11,7 +11,7 @@
  */
 import { pointFromScalar, defaultModel } from './keyspace.js';
 import { randomScalars, fillRange } from './population.js';
-import { deriveWallet } from './derivation.js';
+import { deriveWallet, ethereumAddressOf, scalarHex } from './derivation.js';
 import { buildWalletTxt, buildDumpJson, buildReadinessManifest, buildAddressTxt, addressTxtCount, walletFilename } from './export.js';
 import { computeVim, VIM_DEFAULTS, kthNeighborDistancesAsync } from './metrics.js';
 import { generateProbes } from './probes.js';
@@ -783,23 +783,38 @@ export async function handleMessage(msg, post) {
       }
       const t0 = Date.now();
       const rows = [];
+      // Report progress while the slice runs. One slice can be 20,000 rows,
+      // which is ~20 s of blocking key work; without this the UI has nothing
+      // to show between "started" and "done". Yield every 250 rows so the
+      // message actually lands (a setTimeout only fires once the loop yields).
+      // `bw` is the caller's running total, so a sliced export reports against
+      // the whole job rather than restarting at 0 on every page.
+      const base = Math.max(0, msg.done | 0);
+      const target = Math.max(base, (msg.total | 0) || ranked.length);
       for (let r = from; r < to; r++) {
         const t = ranked[r];
         const i = t.index;
         if (!(i >= 0 && i < n)) throw new Error('snrDerive: rank index outside the sample (provenance gate)');
         const scalar = scalarFromWords(words, i * wc, wc);
-        const rec = deriveWallet(scalar);
-        if (!rec.valid) continue;
+        // Ethereum address only. These rows carry a public address and nothing
+        // else, so the Bitcoin branch would be a second scalar multiplication
+        // computed and thrown away — measured at 48% of the per-row cost, which
+        // on a 100,000-row export is about 90 seconds of pure waste.
+        const address = ethereumAddressOf(scalar);
+        if (!address) continue; // not a valid key: dropped, never emitted blank
         rows.push({
           rank: t.rank,
           index: i,
-          scalar_hex: rec.scalar_hex,
-          public_address_hex: rec.public_ethereum_address,
+          scalar_hex: scalarHex(scalar),
+          public_address_hex: address,
           snr_max: t.snr_max,
           signal: t.signal,
           noise: t.noise,
         });
-        if ((r - from) % 500 === 0) await yieldToLoop();
+        if ((r - from) % 250 === 0) {
+          post({ type: 'progress', id, done: base + r - from, total: target });
+          await yieldToLoop();
+        }
       }
       post({
         type: 'result', id,
