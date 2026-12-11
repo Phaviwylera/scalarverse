@@ -1525,6 +1525,7 @@ docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
 docs/DEFENSIVE_HARDENING.md  weak-key risk classes + mitigations
 tests/run.mjs           test suite + benchmark
 tests/dbr.test.js       DBR sidecar: refusal surface + the OBSERVER tautology
+scripts/sweep-range.mjs sequential range -> address+scalar .txt (labelled enumeration)
 tests/smoke.mjs         DOM smoke test (real main.js + in-process worker)
 tests/cah-endpoint.mjs  boots the real CAH server and drives the HTTP contract
 tests/stubs/            smoke-test DOM/THREE stubs + module hooks

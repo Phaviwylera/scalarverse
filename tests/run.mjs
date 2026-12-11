@@ -200,6 +200,9 @@ const assertRejects = async (fn, re, msg) => {
   return assert(false, msg + ' — it did not reject');
 };
 const section = (name) => console.log('\n== ' + name);
+const assertResolves = (fn, check, msg) => {
+  try { return assert(check(fn()), msg); } catch (e) { return assert(false, msg + ' (threw: ' + e.message + ')'); }
+};
 
 // ---------------------------------------------------------------- hashes
 section('hash primitives (published vectors)');
@@ -7388,6 +7391,51 @@ section('export — the plain address list carries two values and no key materia
   assert(addressTxtCount(bad) === 1, 'invalid records are skipped, not written');
   assert(buildAddressTxt(bad).trimEnd().split('\n').length === 1, 'and the file holds only the valid row');
   assert(addressTxtCount(rows) === buildAddressTxt(rows).trimEnd().split('\n').length, 'count matches the built file');
+}
+
+// ------------------------------------------- sequential range sweep (script)
+section('sweep-range — sequential enumeration, and the honest warning it carries');
+{
+  const { parseArgs, resolveRange, classifyRange, sweepLine, sweepRange } =
+    await import('../scripts/sweep-range.mjs');
+
+  // argument parsing refuses ambiguity rather than guessing
+  assertResolves(() => resolveRange(parseArgs(['--from', '10000000', '--count', '10'])),
+    (r) => r.from === 10000000n && r.count === 10n && r.to === 10000010n, 'from+count resolves to an exclusive end');
+  assertResolves(() => resolveRange(parseArgs(['--from', '5', '--to', '9'])),
+    (r) => r.count === 4n, 'from+to resolves');
+  assertThrows(() => resolveRange(parseArgs(['--from', '1', '--to', '9', '--count', '4'])), /not both/,
+    'passing both --to and --count is refused');
+  assertThrows(() => resolveRange(parseArgs(['--from', '9', '--to', '9'])), /empty/,
+    'an empty range is refused, not silently zero rows');
+  assertThrows(() => resolveRange(parseArgs(['--count', '4'])), /--from is required/,
+    'a range without a start is refused');
+
+  // the audit classification is the existing module's, not a new opinion
+  assert(classifyRange(10000000n, 10000010n).includes('PUZZLE_RANGE'),
+    'a range starting at 10,000,000 is classified PUZZLE_RANGE (below 2^32)');
+  assert(!classifyRange(2n ** 40n, 2n ** 40n + 10n).includes('PUZZLE_RANGE'),
+    'a range above 2^32 is not');
+  assert(classifyRange(2n ** 40n, 2n ** 40n + 10n).includes('SMALL_SCALAR'),
+    'but is still SMALL_SCALAR below 2^64');
+  assert(!classifyRange(2n ** 70n, 2n ** 70n + 10n).includes('SMALL_SCALAR'),
+    'and above 2^64 neither warning applies');
+
+  // the output format is identical to the in-app export
+  const line = sweepLine(10000000n);
+  assert(/^0x[0-9a-fA-F]{40} 10000000$/.test(line), 'one line: "<address> <scalar>" (' + line + ')');
+  assert(!/0x[0-9a-fA-F]{64}/.test(line), 'no key material in the line beyond the scalar itself');
+
+  // a tiny sweep is deterministic and contiguous
+  const a = sweepRange({ from: 10000000n, count: 5n });
+  const b = sweepRange({ from: 10000000n, count: 5n });
+  assert(a.text === b.text, 'the same range always produces the same file');
+  assert(a.count === 5, 'one row per scalar in the range');
+  const scalars = a.text.trimEnd().split('\n').map((l) => l.split(' ')[1]);
+  assert(scalars.join(',') === '10000000,10000001,10000002,10000003,10000004',
+    'the scalars are consecutive, not sampled');
+  assert(a.checkpoints.length === 2, 'the audit is recorded at both ends of the range');
+  assert(a.checkpoints[0].findings.includes('PUZZLE_RANGE'), 'and carries the PUZZLE_RANGE finding');
 }
 
 // ---------------------------------------------------------------- DBR sidecar
