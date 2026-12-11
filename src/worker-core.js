@@ -43,7 +43,7 @@ let model = defaultModel(); // mutable: overwritten by live-sync models
 // sample indices: the injectivity audit of the deterministic mapping on the
 // sample (cryptographically improbable, so the expected value is 0 and
 // anything else is a finding).
-let state = { words: null, wordCount: 8, n: 0, bits: 256, vim: null, omega: null, arbiterHistory: [], addrIndex: freshAddrIndex() };
+let state = { words: null, wordCount: 8, n: 0, bits: 256, vim: null, omega: null, arbiterHistory: [], addrIndex: freshAddrIndex(), recordCache: new Map() };
 
 function freshAddrIndex() {
   return { eth: new Map(), btc: new Map(), covered: 0, collisions: 0 };
@@ -138,6 +138,35 @@ export function yieldToLoop() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+// deriveOne record cache: keyed by lowercase scalar hex, capped FIFO.
+// `prefetch` warms it for the drawn window so a click during browsing is a
+// map lookup instead of a derivation. Stores record+point only — the .txt is
+// rebuilt on a hit (cheap string work), which keeps a full-sample warm-up
+// bounded instead of holding 200k export files in memory.
+const RECORD_CACHE_MAX = 50000;
+function slimRecord(record) {
+  return {
+    scalar_value: record.scalar_value,
+    scalar_hex: record.scalar_hex,
+    private_key_hex: record.private_key_hex,
+    public_ethereum_address: record.public_ethereum_address,
+    bitcoin_address: record.bitcoin_address,
+    scalar_hash: record.scalar_hash,
+    valid: record.valid,
+  };
+}
+function cacheRecord(key, record, point) {
+  if (!state.recordCache) state.recordCache = new Map();
+  if (state.recordCache.size >= RECORD_CACHE_MAX) {
+    const oldest = state.recordCache.keys().next().value;
+    if (oldest !== undefined) state.recordCache.delete(oldest);
+  }
+  state.recordCache.set(key, {
+    record: slimRecord(record),
+    point: { x: point.x, y: point.y, z: point.z, family: point.family, wealth: point.wealth },
+  });
+}
+
 /** Handle one engine message. `post(message)` delivers the reply. */
 export async function handleMessage(msg, post) {
   const { id } = msg;
@@ -163,7 +192,7 @@ export async function handleMessage(msg, post) {
       const words = new Uint32Array(n * wordCount);
 
       const started = { id, n, bits };
-      state = { words, wordCount, n: 0, bits, arrays, vim: null, omega: null, addrIndex: freshAddrIndex() };
+      state = { words, wordCount, n: 0, bits, arrays, vim: null, omega: null, addrIndex: freshAddrIndex(), recordCache: new Map() };
 
       const CHUNK = Math.max(1000, Math.min(8000, Math.ceil(n / 24)));
       for (let from = 0; from < n; from += CHUNK) {
@@ -222,7 +251,9 @@ export async function handleMessage(msg, post) {
       };
       fillRange(arrays, scalars, 0, n, bits, model);
       const prevAddr = state.addrIndex; // addresses are model-independent — cache stays valid
-      state = { words, wordCount: wc, n, bits, arrays, vim: null, omega: null, addrIndex: prevAddr || freshAddrIndex() };
+      // …but the derive cache holds POINTS, which this reproject moves:
+      // rebuild it rather than serve positions from the old model.
+      state = { words, wordCount: wc, n, bits, arrays, vim: null, omega: null, addrIndex: prevAddr || freshAddrIndex(), recordCache: new Map() };
       const vim = computeVimState(arrays, scalars, bits, model);
       const omega = computeOmegaState(arrays, scalars, bits, model);
       state.vim = vim;
@@ -239,23 +270,56 @@ export async function handleMessage(msg, post) {
 
     if (msg.type === 'deriveOne') {
       const scalar = BigInt(msg.scalarHex);
-      const record = deriveWallet(scalar);
-      const point = pointFromScalar(scalar, msg.bits, model);
-      const txt = buildWalletTxt(record, point);
+      const key = ('0x' + scalar.toString(16)).toLowerCase();
+      let entry = state.recordCache ? state.recordCache.get(key) : null;
+      const wasCached = !!entry;
+      if (!entry) {
+        // Miss → derive once, then serve every later click (or prefetch hit)
+        // from the cache. Stays synchronous: the interactive fast-lane test
+        // relies on deriveOne completing without yielding.
+        const record = deriveWallet(scalar);
+        const point = pointFromScalar(scalar, msg.bits, model);
+        cacheRecord(key, record, point);
+        entry = state.recordCache.get(key);
+      }
       post({
         type: 'result', id,
-        record: {
-          scalar_value: record.scalar_value,
-          scalar_hex: record.scalar_hex,
-          private_key_hex: record.private_key_hex,
-          public_ethereum_address: record.public_ethereum_address,
-          bitcoin_address: record.bitcoin_address,
-          scalar_hash: record.scalar_hash,
-          valid: record.valid,
-        },
-        point: { x: point.x, y: point.y, z: point.z, family: point.family, wealth: point.wealth },
-        txt,
-        filename: walletFilename(record),
+        cached: wasCached,
+        record: entry.record,
+        point: entry.point,
+        txt: buildWalletTxt(entry.record, entry.point),
+        filename: walletFilename(entry.record),
+      });
+      return;
+    }
+
+    if (msg.type === 'prefetch') {
+      // Warm the record cache for [from, to) in the background so clicks over
+      // the drawn window resolve instantly. Chunked with yields so interactive
+      // messages interleave — the worker must stay responsive mid-warm-up,
+      // which is the entire point of the fast lane.
+      if (!state.words || !state.n) throw new Error('prefetch: no population');
+      const to = Math.min(state.n, Math.max(0, msg.to | 0));
+      const from = Math.max(0, Math.min(to, msg.from | 0));
+      if (!state.recordCache) state.recordCache = new Map();
+      const t0 = Date.now();
+      let derived = 0, already = 0;
+      const CHUNK = 100;
+      for (let i = from; i < to;) {
+        const end = Math.min(to, i + CHUNK);
+        for (; i < end; i++) {
+          const s = scalarFromWords(state.words, i * state.wordCount, state.wordCount);
+          const key = ('0x' + s.toString(16)).toLowerCase();
+          if (state.recordCache.has(key)) { already++; continue; }
+          cacheRecord(key, deriveWallet(s), pointFromScalar(s, state.bits, model));
+          derived++;
+        }
+        post({ type: 'progress', id, done: i - from, total: to - from });
+        if (i < to) await yieldToLoop();
+      }
+      post({
+        type: 'result', id, from, to, derived, already,
+        cacheSize: state.recordCache.size, elapsedMs: Date.now() - t0,
       });
       return;
     }

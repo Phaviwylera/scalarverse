@@ -1308,6 +1308,19 @@ fly-to distance is also tightened from the generic 1.15 to a locate distance
 (0.62–0.94, scaled by the star's size) so the matched star actually fills the
 frame on arrival.
 
+**Zoom and the draw window.** Zooming *in* draws the entire generated sample
+at once — every point becomes visible and pickable the moment you close on the
+field (the previous doubling step needed six wheel ticks to reveal a 200k
+population, and points outside the draw window could not be clicked at all).
+Zooming *out* halves the window back toward a 256-point floor for fill-rate.
+The wheel clamps at 0.05–32 world units, sprite size is capped at 120px so
+close-up stars stay distinct targets instead of merging into one blob, and the
+camera's near plane tracks the dolly distance so nothing clips on approach.
+While you browse, the engine keeps a bounded record cache warm for the drawn
+window (debounced `prefetch` messages after each zoom), so a click resolves
+from a map lookup rather than a fresh derivation: the wallet record paints
+immediately and the VIM/Ω detail fills in as its round-trips land.
+
 **SNR_Max · signal-to-noise maximization** — the primary selection
 criterion (it replaces the decommissioned SVD diagnostic). Each star's
 signal `S` is the deviation of its 16-feature `hashes.js` fingerprint

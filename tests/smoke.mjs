@@ -300,6 +300,13 @@ assert(starNo > 256
 assert($('starTitle').textContent.startsWith('Star #'), 'inspector re-titled to the located star');
 assert($('starTitle').textContent.replace(/[^0-9,]/g, '') === String(starNo).replace(/\B(?=(\d{3})+(?!\d))/g, ','),
   'inspector title carries the SAME star number (' + $('starTitle').textContent + ')');
+// Zoom IN must draw the ENTIRE generated sample at once: every point becomes
+// visible and pickable immediately (the old doubling step revealed the sample
+// over six wheel ticks, and anything outside the window could not be clicked).
+const sampledNow = geoLookup.attributes.position.array.length / 3;
+$('zoomIn').onclick();
+assert(geoLookup.drawRange.count === sampledNow,
+  'zoom-in draws the whole sample (' + geoLookup.drawRange.count + '/' + sampledNow + ' drawn)');
 $('lookupAddr').value = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf';
 await $('lookupBtn').onclick();
 assert($('lookupResult').innerHTML.includes('Not part of this simulation'), 'foreign address → plain miss, no key material');
