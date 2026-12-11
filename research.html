@@ -112,6 +112,27 @@
     </table>
 
     <div class="formula" id="landauer"></div>
+
+    <div class="eyebrow" style="margin-top:24px">▶ Live station — Pollard's kangaroo</div>
+    <p style="margin-top:4px">
+      Not a table — the real algorithm. This generates a secret in the interval
+      you pick, then actually runs kangaroo to recover it, and reports the group
+      operations against the 2√L prediction. The target is generated here; no
+      external key is accepted and the full keyspace is never touched.
+    </p>
+    <div class="controlrow">
+      <label style="font-size:11.5px;color:#8fb0d6">Interval width
+        <select id="kangBits" class="select" style="width:auto;display:inline-block;margin-left:6px">
+          <option value="12">2¹²</option>
+          <option value="16">2¹⁶</option>
+          <option value="20" selected>2²⁰</option>
+          <option value="24">2²⁴</option>
+          <option value="28">2²⁸ (a few seconds)</option>
+        </select>
+      </label>
+      <button id="kangBtn" class="btn primary">Run kangaroo</button>
+    </div>
+    <div class="out" id="kangOut"></div>
   </section>
 
   <!-- 2. VULNERABILITY CLASSES -->
@@ -124,6 +145,38 @@
       implementations are where the keyspace quietly collapses.
     </p>
     <div id="vulnList"></div>
+
+    <div class="eyebrow" style="margin-top:24px">▶ Live station — brainwallet derivation</div>
+    <p style="margin-top:4px">
+      Type a passphrase and see the real key and address it derives, with a
+      strength verdict. Defensive use: confirm your own phrase is guessable
+      <i>before</i> you ever fund it. Runs in your browser; nothing is sent.
+    </p>
+    <div class="controlrow">
+      <input id="bwInput" class="input" style="flex:1;min-width:220px" placeholder="a passphrase to test, e.g. correct horse battery staple">
+      <button id="bwBtn" class="btn primary">Derive &amp; score</button>
+    </div>
+    <div class="out" id="bwOut"></div>
+
+    <div class="eyebrow" style="margin-top:24px">▶ Live station — entropy collapse</div>
+    <p style="margin-top:4px">
+      Pick a seed-space size and watch a small-seed generator's entire keyspace
+      become enumerable — the Milk Sad / Randstorm failure mode. The generator
+      here is synthetic by design, so it teaches the collapse without
+      reproducing any real deployed generator or touching any chain.
+    </p>
+    <div class="controlrow">
+      <label style="font-size:11.5px;color:#8fb0d6">Seed space
+        <select id="ecBits" class="select" style="width:auto;display:inline-block;margin-left:6px">
+          <option value="16">2¹⁶</option>
+          <option value="24" selected>2²⁴</option>
+          <option value="32">2³² (Milk Sad scale)</option>
+          <option value="40">2⁴⁰</option>
+        </select>
+      </label>
+      <button id="ecBtn" class="btn primary">Show the collapse</button>
+    </div>
+    <div class="out" id="ecOut"></div>
   </section>
 
   <!-- 3. NONCE SELF-AUDIT -->
