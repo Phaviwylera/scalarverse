@@ -49,31 +49,37 @@ export const DEFAULT_SAMPLE = 200000;
 export const MAX_REQUESTED_TOTAL = 20000000000n;
 
 /**
- * THE FLOOR. No scalar this system draws may sit below 2^64.
+ * THE FLOOR. No scalar this system draws may sit below 2^128.
  *
- * Below 2^64 a key is brute-forceable; below 2^32 it is in the published
- * puzzle ranges that third parties sweep continuously. The generator draws
- * from [2^64, upper), never from [0, upper) — so the floor is a property of
- * the DISTRIBUTION, not a filter applied after the fact.
+ * The floor was 2^64. It is 2^128 because 2^64 is not actually out of reach:
+ * a GPU rig walks 2^64 in days, so a 64-bit scalar is a key that someone else
+ * can find. 2^128 is the first power of two that is not searchable by any
+ * compute that exists — it is also, not by coincidence, the width where a
+ * birthday collision stops being a concern and where the address space begins
+ * to matter in its own right.
+ *
+ * The generator draws from [2^128, upper), never from [0, upper) — so the
+ * floor is a property of the DISTRIBUTION, not a filter applied after the
+ * fact.
  *
  * `scripts/sweep-range.mjs` enforces the same boundary as a refusal, so the
  * generator cannot produce a scalar the sweep would refuse to write.
  */
-export const MIN_SCALAR = 1n << 64n;
+export const MIN_SCALAR = 1n << 128n;
 
 /**
  * The smallest allowable `bits` selector. The selector names the TOP of the
- * space, and the bottom is always `MIN_SCALAR`, so a selector below 2^96 would
- * describe a range narrower than the floor's own magnitude. 2^96 is the
- * smallest rung on the UI's ladder above the floor.
+ * space, and the bottom is always `MIN_SCALAR`, so a selector at or below
+ * 2^128 would describe a space that lies entirely below the floor. 2^160 is
+ * the smallest rung on the UI's ladder that is above it.
  */
-export const MIN_POPULATION_BITS = 96;
+export const MIN_POPULATION_BITS = 160;
 
 /**
  * The inclusive-exclusive range a `bits` selector denotes.
  *
- *   bits = 128  ->  [2^64, 2^128)     NOT [0, 2^128)
- *   bits = 256  ->  [2^64, N)         where N is the secp256k1 curve order
+ *   bits = 160  ->  [2^128, 2^160)    NOT [0, 2^160)
+ *   bits = 256  ->  [2^128, N)        where N is the secp256k1 curve order
  *
  * The upper bound is 2^bits, capped at the curve order `N`. The cap only bites
  * at 256 bits, and it is the ONLY rung where it can: 2^255 < N < 2^256, so
@@ -93,8 +99,8 @@ export const MIN_POPULATION_BITS = 96;
 export function drawRange(bits) {
   if (!Number.isInteger(bits) || bits < MIN_POPULATION_BITS) {
     throw new RangeError('drawRange: bits must be an integer >= ' + MIN_POPULATION_BITS
-      + ' (got ' + bits + '). The selector names the top of the space; below 2^96 '
-      + 'it would describe a range narrower than the 2^64 floor.');
+      + ' (got ' + bits + '). The selector names the top of the space; at or below '
+      + '2^128 it would describe a space that lies entirely below the floor.');
   }
   const top = 1n << BigInt(bits);
   return { lo: MIN_SCALAR, hi: top < N ? top : N };
@@ -116,7 +122,7 @@ export function drawRange(bits) {
  * are published as "reproducible by construction" from `sample(n, bits, seed)`.
  * Rejection leaves every above-floor draw bit-for-bit identical, so the seeded
  * canon is untouched, and the correction costs only the rejected mass:
- * 2^-192 of draws at 256 bits, 2^-32 at 96 bits.
+ * 2^-128 of draws at 256 bits, 2^-32 at 160 bits.
  *
  * Uniformity also rules out modulo reduction, which biases toward low values
  * by (2^bits mod range)/2^bits — tiny, but this generator's output is ranked,
@@ -142,7 +148,7 @@ export function sampleInRange(lo, hi, next32) {
 }
 
 /**
- * Mock scalars drawn uniformly from [2^64, 2^bits).
+ * Mock scalars drawn uniformly from [2^128, 2^bits).
  *
  * By default these are CRYPTOGRAPHICALLY random, which means the same call
  * twice gives different populations — fine for a live universe, fatal for a
@@ -151,8 +157,8 @@ export function sampleInRange(lo, hi, next32) {
  * protocol requires the seeded path: sample(n, seed) must be a function of its
  * arguments (docs/FIP.md, falsification check F1b).
  *
- * The lower bound is `MIN_SCALAR`, so **every draw is >= 2^64 by construction**
- * and no post-hoc filtering is needed or applied.
+ * The lower bound is `MIN_SCALAR`, so **every draw is >= 2^128 by
+ * construction** and no post-hoc filtering is needed or applied.
  */
 export function randomScalars(n, bits, seed = null) {
   const { lo, hi } = drawRange(bits);

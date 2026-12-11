@@ -158,18 +158,18 @@ exists is what makes a private key worth anything.
 control a small range, you can enumerate it yourself:
 
 ```
-node scripts/sweep-range.mjs --from 10000000 --count 1000000 --out sweep.txt
+node scripts/sweep-range.mjs --from 340282366920938463463374607431768211456 --count 1000000 --out sweep.txt
 ```
 
 That writes the same two-value format as the in-app export
 (`<address> <scalar>`, one per line, no key material beyond the scalar itself —
 which *is* the private key).
 
-**The floor is 2^64 and it is a refusal, not a warning.** `--from` must be
-≥ 2^64 — the constant is defined in `scripts/sweep-range.mjs`; a range that
+**The floor is 2^128 and it is a refusal, not a warning.** `--from` must be
+≥ 2^128 — the constant is defined in `scripts/sweep-range.mjs`; a range that
 begins below it is rejected before a single key is derived, exits 1, and writes
 no file. The generator enforces the same floor from the other side: it draws
-from `[2^64, 2^bits)`, never `[0, 2^bits)`, so no scalar below 2^64 can be
+from `[2^128, 2^bits)`, never `[0, 2^bits)`, so no scalar below 2^128 can be
 produced at all — the floor is a property of the distribution, not a filter
 applied to its output. The reason the floor is
 enforced rather than merely printed:
@@ -177,25 +177,33 @@ enforced rather than merely printed:
 | Range | Status | Why |
 |---|---|---|
 | `< 2^32` | **refused** | published puzzle ranges, swept continuously by third parties |
-| `< 2^64` | **refused** | brute-forceable; a key someone else can find is not a key |
-| `2^64 … N-1` | allowed | the valid secp256k1 key space |
+| `< 2^64` | **refused** | brute-forceable; a GPU rig walks it in days |
+| `< 2^128` | **refused** | still searchable; the first power of two no existing compute reaches |
+| `2^128 … N-1` | allowed | the valid secp256k1 key space |
 
-**The space selector names the TOP, not the bottom.** Choosing `2^128` draws
-from `[2^64, 2^128)`, not `[0, 2^128)`. The bottom is always 2^64, and the
-smallest scalar any setting produces is 2^64. For every rung below 2^256 the
+**The floor moved from 2^64 to 2^128.** 2^64 was never actually out of reach —
+a GPU rig covers it in days, so the old floor excluded only what was *already*
+trivially found. 2^128 is the first power of two that no existing compute
+walks, so the floor now excludes everything that is searchable rather than
+everything that has been searched.
+
+**The space selector names the TOP, not the bottom.** Choosing `2^192` draws
+from `[2^128, 2^192)`, not `[0, 2^192)`. The bottom is always 2^128, and the
+smallest scalar any setting produces is 2^128. For every rung below 2^256 the
 maximum is `2^bits − 1`.
 
 **The 2^256 rung is capped at the curve order.** Because `2^255 < N < 2^256`,
 that rung is the only one where `2^256` would exceed the key space: a scalar in
 `[N, 2^256)` has no point on the curve and is not a private key. The generator
-therefore draws `[2^64, N)` and the largest scalar it can produce is `N − 1`,
+therefore draws `[2^128, N)` and the largest scalar it can produce is `N − 1`,
 the largest valid secp256k1 key. The rungs at or below 2^224 are unaffected,
 because `2^224 < N`. The difference between the two bounds is about
 2^-127.7 of the space — far too small to observe in any sample, which is
 exactly why it is excluded by construction rather than left to chance.
 
-The 2^96 rung is the narrowest offered, because a selector at or below 2^64
-would describe a space that lies entirely below the floor.
+The 2^160 rung is the narrowest offered. The 2^96 and 2^128 rungs were
+withdrawn when the floor moved, because their whole space lies at or below it —
+offering them would have meant offering a setting that can produce nothing.
 
 A warning suffices only for an operator who reads warnings. The failure here is
 silent: the output file looks like any other, and nothing in it says "these are
