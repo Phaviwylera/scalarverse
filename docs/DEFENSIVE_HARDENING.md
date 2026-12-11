@@ -57,8 +57,63 @@ still among the first candidates any attacker tries.
 dictionary content) so a phrase can be judged **before** it is ever hashed
 into a key.
 
+### 4.1 Scanning this session's own sample
+
+**Scan this universe for weak keys** runs the same audit over every scalar the
+session generated, and lists only the rows that carry a finding. On the
+canonical 200,000-key sample at 256 bits that is 255 rows (0.13%), all
+`warn`-level: 250 `SEQUENTIAL_RUN` (a run of six ascending hex digits, e.g.
+`…1121234c…`), 4 `ASCII_DERIVED`, 1 `REPEATED_TOKEN`. Zero `critical`.
+
+That rate is the point. A uniformly random draw **should** be almost entirely
+clean, so a scan that flags a fifth of the sample is a broken scanner, not a
+weak sample — which is exactly what it did before the placeholder bug was
+fixed (§6). Two downloads come out of the scan:
+
+| file | contents |
+|---|---|
+| `Scalarverse_WeakKeys_<n>.txt` | `<address> <scalar>`, one line per flagged key — the same two-field shape as the main address export |
+| `Scalarverse_WeakKeyReport_<n>.json` | the full report: what was scanned, the per-code tally, and every flagged key **with its findings** |
+
+The findings travel with the keys because a list of weak keys without the
+reason is not actionable: the reader needs to know whether to discard the key
+or merely be careful with it.
+
+**Nothing here is a search.** The scan audits scalars the session already
+generated; it does not enumerate the keyspace, rank candidates, or look at
+anyone else's keys. It reports which of *its own* random draws happen to carry
+a pattern — the §5 boundary is unchanged.
+
 ## 5. What this tool is not
 
 The audit exists to protect key-holders. It is not a keyspace scanner, not a
 candidate ranker, and not a "return on effort" calculator — those turn a
 defensive instrument into an attack plan, and Scalarverse will not do that.
+
+## 6. Two defects found while building the scan (fixed)
+
+Both were in `src/audit.js`, and both made the auditor give a wrong answer —
+the worst failure mode a defensive tool has.
+
+**The parser guessed hex.** Any string of 8+ characters that happened to be
+digit-only was read as hex. Every hex character is also a decimal digit, so
+this was wrong in both directions:
+
+- `auditScalar(validKey)` — every BigInt stringifies to digits — read a
+  77-digit decimal as a **307-bit hex** value and declared *every generated
+  key* `OUT_OF_RANGE`. A 200,000-key sample audited 200,000 for 200,000.
+- A pasted weak decimal key such as `2305843009213693951` (2^61−1) was read as
+  hex and came back **without** its `SMALL_SCALAR` warning.
+
+The rule is now unambiguous: `0x` means hex, `0b` binary, anything else
+decimal; bare hex is accepted only when it contains a letter a–f. The same key
+given as BigInt, `0x`-hex and decimal again audits identically, and the suite
+pins all three.
+
+**The placeholder counted as repetition.** In the ASCII rendering `.` stands
+for a non-printable byte. The repeated-token check matched `"...."` — four
+consecutive placeholders — which on uniform random bytes occurs about 18% of
+the time. It flagged **18.5%** of a purely random sample as weak, burying the
+real findings under noise. Excluding placeholder tokens brings that to
+**0.13%**; a test pins the rate below 2% so the regression cannot come back
+silently, and a mutation check confirms the guard is what holds it there.

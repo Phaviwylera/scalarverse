@@ -484,6 +484,18 @@ export function initUI(handlers) {
     api.showAuditPhrase(handlers.onAuditPhrase(raw));
   };
 
+  // --- weak-key scan over the session's own sample ----------------------
+  $('weakScanBtn').onclick = async () => {
+    try {
+      await handlers.onScanWeakKeys();
+    } catch (err) {
+      console.error(err);
+      toast('Weak-key scan failed: ' + String(err && err.message || err));
+    }
+  };
+  $('weakTxtBtn').onclick = () => handlers.onDownloadWeakTxt();
+  $('weakJsonBtn').onclick = () => handlers.onDownloadWeakJson();
+
   // --- live population sync ---------------------------------------------
   $('syncNow').onclick = () => handlers.onSyncNow();
   $('syncAuto').onclick = (e) => {
@@ -1048,6 +1060,46 @@ export function initUI(handlers) {
           toast('Raw transaction copied');
         };
       }
+    },
+    setWeakScanBusy(busy) {
+      const b = $('weakScanBtn');
+      if (!b) return;
+      b.disabled = !!busy;
+      b.textContent = busy ? '⟳ Auditing every key…' : 'Scan this universe for weak keys';
+    },
+    showWeakScan(res) {
+      const has = res.flagged > 0;
+      $('weakTxtBtn').disabled = !has;
+      $('weakJsonBtn').disabled = false;
+      if (!has) {
+        $('weakResults').innerHTML =
+          '<div class="coord">scanned ' + formatGrouped(BigInt(res.scanned)) + ' keys · <b style="color:#7ee7ff">none flagged</b></div>'
+          + '<div class="auditrow">Every key in this sample is <code>uniform</code> under the audit: no small-range key, '
+          + 'no patterned nibbles, no repeated block, no ASCII run. That is the expected result when the draw is random '
+          + 'and the floor is 2<sup>128</sup>.</div>';
+        return;
+      }
+      const codes = Object.entries(res.byCode || {})
+        .sort((a, b) => b[1] - a[1])
+        .map(([c, k]) => '<span style="color:#ffb86b">' + c + '</span> ×' + k).join(' · ');
+      const shown = res.rows.slice(0, 6).map((r) => {
+        const why = r.findings.map((f) => f.code).join(', ');
+        const dress = /^0x[0-9a-fA-F]{40}$/.test(r.public_address_hex) ? r.public_address_hex : '—';
+        return '<div class="auditrow"><b style="color:#ffb86b">star</b> #' + formatGrouped(BigInt(r.star))
+          + ' · <span class="value" style="display:inline">' + dress.slice(0, 12) + '…' + dress.slice(-8) + '</span>'
+          + ' · ' + r.bit_length + ' bits<br><span style="color:#8fa4c2">' + why + '</span></div>';
+      }).join('');
+      const more = res.rows.length > 6
+        ? '<div class="hint">+ ' + (res.rows.length - 6) + ' more in the download</div>' : '';
+      $('weakResults').innerHTML =
+        '<div class="coord">scanned ' + formatGrouped(BigInt(res.scanned)) + ' keys · '
+        + '<b style="color:#ffb86b">' + res.flagged + ' flagged</b>'
+        + (res.critical ? ' · <b style="color:#ff6b5e">' + res.critical + ' critical</b>' : ' · 0 critical')
+        + ' · ' + res.elapsedMs + 'ms</div>'
+        + '<div class="coord">' + codes + '</div>'
+        + shown + more
+        + '<div class="auditrow">A flag means a pattern survived the draw, not that the generator is unsound — '
+        + 'the sample is random by construction. Nothing here was funded, queried, or is a claim about any real wallet.</div>';
     },
     showAudit(res) {
       const rows = res.findings.map((f) => {
