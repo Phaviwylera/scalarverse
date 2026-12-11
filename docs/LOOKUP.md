@@ -163,16 +163,34 @@ node scripts/sweep-range.mjs --from 10000000 --count 1000000 --out sweep.txt
 
 That writes the same two-value format as the in-app export
 (`<address> <scalar>`, one per line, no key material beyond the scalar itself —
-which *is* the private key). The script prints the `src/audit.js`
-classification of the range before starting, because enumeration and sampling
-are not the same act:
+which *is* the private key).
 
-- below `2^32` (the `src/audit.js` puzzle floor): published puzzle ranges,
-  scanned continuously by third parties; addresses there are effectively
-  public
-- below `2^64` (the audit small-scalar floor): brute-forceable, not a safe key
-- a sweep to `2^128` would need 1.77 × 10^31 times the entries a 1 GB budget
-  holds (a 1 GB budget is ~19.2 million rows, reaching 2^24.8 from 10^7)
+**The floor is 2^64 and it is a refusal, not a warning.** `--from` must be
+≥ 2^64 — the constant is defined in `scripts/sweep-range.mjs`; a range that
+begins below it is rejected before a single key is derived, exits 1, and writes
+no file. The generator enforces the same floor from the other side: a
+population narrower than 2^96 bits is refused by `src/population.js`, because a
+2^64 space is entirely below the boundary. The reason the floor is
+enforced rather than merely printed:
+
+| Range | Status | Why |
+|---|---|---|
+| `< 2^32` | **refused** | published puzzle ranges, swept continuously by third parties |
+| `< 2^64` | **refused** | brute-forceable; a key someone else can find is not a key |
+| `2^64 … N-1` | allowed | the valid secp256k1 key space |
+
+A warning suffices only for an operator who reads warnings. The failure here is
+silent: the output file looks like any other, and nothing in it says "these are
+already found." The only safe default for a range that cannot hold a safe key
+is to refuse it. The upper bound is the curve order `N`, so a range reaching
+past `secp256k1 N - 1` is refused too.
+
+Keys derived this way are **sequential**, and sequential is still a pattern
+rather than a random draw — the banner says so before it starts, and it is why
+the in-app generator draws the full 256-bit space instead.
+
+For scale: a sweep to `2^128` would need 1.77 × 10^31 times the entries a 1 GB
+budget holds (that budget is ~19.2 million rows).
 
 Sequential keys are never the output of this system's generator, which draws
 the full 256-bit space by design. The sweep exists so the enumeration is
