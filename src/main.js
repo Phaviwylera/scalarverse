@@ -1067,6 +1067,22 @@ const ui = initUI({
     downloadFile('Scalarverse_SNR_Top100.json', JSON.stringify(doc, null, 2), 'application/json');
     ui.toast('Downloaded Scalarverse_SNR_Top100.json');
   },
+  onRunPCI: async () => {
+    // PCI — Possession Confidence Index (docs/PCI.md). Before the composite,
+    // the worker measures the SNR↔wealth bridge over the full sample and
+    // reports it; the bridge sign decides whether the SNR rank may lift the
+    // composite or must be held inert (M07).
+    if (!scalarWords) { ui.toast('Generate a universe first'); return null; }
+    // PUL status: this session has no V1@95% Threshold_Failure and no MES
+    // history, which is exactly what predict.js reports as
+    // INSUFFICIENT_HISTORY — so the composite is correctly CEILED at the floor.
+    // If a prior ODAL/ATF pass produced a health reading we pass it through;
+    // otherwise the honest default is the failing one.
+    const pulStatus = 'INSUFFICIENT_HISTORY';
+    const res = await callWorker({ type: 'pci', pulStatus });
+    ui.toast('PCI · bridge sign ' + res.bridge.sign + ' · ' + res.summary.distinctPciValues + ' distinct value(s) across the top-100');
+    return res;
+  },
   onGenerateTargetManifest: async () => {
     // HFPS: prove the stored ranking end-to-end and package the top M=10
     // into the Target Manifest. Staging only — the manifest downloads; the

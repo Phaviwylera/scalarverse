@@ -18,6 +18,11 @@
  * it is not evidence of anything.
  */
 import { pointFromScalar, defaultModel } from './keyspace.js';
+import { randomScalars as drawPciSample } from './population.js';
+import { computeSnrMax } from './snr.js';
+import {
+  possessionConfidence, measurePopulationBridge, PCI_FLOOR, PCI_CEILING, PCI_SCHEMA_ID,
+} from './pci.js';
 import { randomScalars } from './population.js';
 import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS } from './mse.js';
 import { evaluateATF, ATF_SCHEMA_ID, ATF_THRESHOLDS, assertTransition, commitSequence } from './atf.js';
@@ -877,6 +882,61 @@ if (flag('dcl')) {
     console.log('    node src/atf-cli.js --dcl --audit-file audit.json --shadow-file shadow.json \\');
     console.log('      --acceptance "This system is a triage ordering; it is not financial advice."');
   }
+}
+
+if (flag('pci')) {
+  console.log('\n' + '─'.repeat(74));
+  console.log('[PCI] Possession Confidence Index');
+  // A small dedicated CLI sample so the flag is cheap; the canonical artifact
+  // (examples/pci-snr-top100.json) uses the full 200k population via
+  // scripts/export-pci-snr-top100.mjs.
+  const pn = Math.max(200, Number(arg('pci-n', 4000)) | 0);
+  const pseed = Number(arg('pci-seed', 20261211)) | 0;
+  const pBits = Number(arg('pci-bits', 256)) | 0;
+  const pPul = arg('pci-pul', 'INSUFFICIENT_HISTORY');
+  const pModel = defaultModel();
+  const scalars = drawPciSample(pn, pBits, pseed);
+  const positions = new Float32Array(pn * 3);
+  const wealth = new Float64Array(pn);
+  for (let i = 0; i < pn; i++) {
+    const p = pointFromScalar(scalars[i], pBits, pModel);
+    positions[i * 3] = p.x;
+    positions[i * 3 + 1] = p.y;
+    positions[i * 3 + 2] = p.z;
+    wealth[i] = p.wealth;
+  }
+  const snr = await computeSnrMax({ scalars, positions, model: pModel, K: 100, bits: pBits, nullSize: 2048 });
+  const bridge = measurePopulationBridge(snr.snr, wealth);
+  console.log(`  n ${pn} · bits ${pBits} · seed ${pseed} · PUL ${pPul}`);
+  console.log(`  bridge ρ(SNR_Max, modelled wealth) = ${bridge.rho.toFixed(6)}  → sign ${bridge.sign > 0 ? '+' : ''}${bridge.sign}`);
+  console.log('  ' + bridge.verdict);
+  const fam = (i) => {
+    const p = pointFromScalar(scalars[i], pBits, pModel);
+    return { family: p.family, cluster: p.cluster };
+  };
+  const totalWeight = pModel.clusters.reduce((a, c) => a + c.weight, 0);
+  const foam = Math.max(0, 1 - totalWeight);
+  // show rank 1 and the tail on the measured bridge, plus the two "what if"
+  // readings the doc prints, clearly labelled as hypothetical.
+  const modes = pModel.clusters.length + (foam > 0 ? 1 : 0);
+  const show = (rank, sign, label) => {
+    const t = snr.top[rank - 1];
+    const origin = fam(t.index);
+    const cw = origin.cluster >= 0 ? pModel.clusters[origin.cluster].weight : foam;
+    const rec = possessionConfidence({
+      snrMax: t.snr_max, snrRank: rank, cohortK: 100, wealthAlpha: pModel.wealthAlpha ?? 1.2,
+      populationN: pn, family: origin.family, clusterWeight: cw, modeCount: modes,
+      pulStatus: pPul, bridgeSign: sign, bridgeRho: bridge.rho,
+    });
+    console.log(`  ${label.padEnd(22)} rank ${String(rank).padStart(3)} · ${origin.family.padEnd(14)} · evidence ${rec.evidence.toFixed(4)} · PCI ${rec.pci.toFixed(4)} (${rec.band})${rec.cappedBy ? ' · capped ' + rec.cappedBy : ''}`);
+    return rec;
+  };
+  show(1, bridge.sign, 'measured bridge');
+  show(100, bridge.sign, 'measured bridge');
+  show(1, 1, 'hypothetical β>0');
+  console.log('  ' + 'PCI is a confidence in a MODEL claim — not a balance, not a holding, not a probability that any address is funded.');
+  console.log(`  floor ${PCI_FLOOR} · ceiling ${PCI_CEILING} · schema ${PCI_SCHEMA_ID}`);
+  console.log('  spec docs/PCI.md · artifact examples/pci-snr-top100.json');
 }
 
 if (flag('tsf')) {

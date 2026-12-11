@@ -9,7 +9,7 @@ Under audit: Covenant M12 (`docs/COVENANT.md`) — *every sentence of the narrat
 ## 1. Why a value proposition needs a verifier
 
 This is the layer where a rigorous system most often lies. The compression is the
-point: three sentences cannot carry fourteen limitations, and the temptation is to
+point: three sentences cannot carry fifteen limitations, and the temptation is to
 drop the limitations rather than the salesmanship.
 
 So each claim carries **four** things beyond its headline, and `verifyVSL()`

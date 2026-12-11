@@ -11,7 +11,7 @@
  * ── Why this is not a marketing module ──────────────────────────────────
  *
  * A value proposition is where a rigorous system most often lies, because the
- * compression is the point: three sentences cannot carry fourteen limitations,
+ * compression is the point: three sentences cannot carry fifteen limitations,
  * and the temptation is to drop the limitations rather than the salesmanship.
  *
  * Each claim here therefore carries four things, and the verifier requires all

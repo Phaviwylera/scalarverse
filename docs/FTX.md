@@ -8,7 +8,7 @@ Derived from: `ERR_ENTRIES` in [`src/err.js`](../src/err.js) — see [`docs/ERR.
 
 ## 1. Why a hierarchy at all
 
-The register is a **list**: fourteen entries, each with a control, a residual and
+The register is a **list**: fifteen entries, each with a control, a residual and
 a citation. A list answers *"what is on the books"*. It does not answer *"what
 kind of thing keeps going wrong"* — and an operator triaging a situation they
 have not seen before needs the second question answered.

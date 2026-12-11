@@ -17,6 +17,7 @@ import { computeVim, VIM_DEFAULTS, kthNeighborDistancesAsync } from './metrics.j
 import { generateProbes } from './probes.js';
 import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS } from './mse.js';
 import { computeSnrMax, SNR_DEFAULTS } from './snr.js';
+import { measurePopulationBridge, pciForRanking, PCI_SCHEMA_ID } from './pci.js';
 import { extract as hfpsExtract, HFPS_DEFAULTS, HFPS_SCHEMA_ID } from './hfps.js';
 import { evaluateATF } from './atf.js';
 import { selectParetoCandidates, generatePerturbations, IROI_DEFAULTS } from './iroi.js';
@@ -604,7 +605,19 @@ export async function handleMessage(msg, post) {
       }
       // keep the ranking for the HFPS extraction layer (invalidated by the
       // next generate/reproject — both rebuild `state` from scratch)
-      state.snr = { top, params: res.params, condition: res.nullDist.condition, stats: res.stats };
+      // Keep the FULL SNR vector and the modelled wealth vector for the
+      // population-wide bridge measurement (pciForRanking). The bridge is a
+      // property of the metric and the model, so it must be measured over the
+      // whole sample — the top-K is survivorship-selected and would report the
+      // bridge of the survivors (docs/PCI.md §2).
+      const wealth = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        wealth[i] = pointFromScalar(scalars[i], bits, model).wealth;
+      }
+      state.snr = {
+        top, params: res.params, condition: res.nullDist.condition, stats: res.stats,
+        snr: res.snr, wealth,
+      };
       post({
         type: 'result', id,
         metric: 'SNR_Max',
@@ -963,6 +976,54 @@ export async function handleMessage(msg, post) {
           oscillating: decision.oscillating, log: decision.log,
         },
         cascade: { level: cascadeResult.level, escalated: cascadeResult.escalated },
+      });
+      return;
+    }
+
+    if (msg.type === 'pci') {
+      // PCI — Possession Confidence Index (docs/PCI.md). TWO outputs in one
+      // message, deliberately: the MEASURED bridge (does SNR rank up with the
+      // model's own wealth attribute at all?) and, if it does, the brief's
+      // composite; if it does not, the composite with the rank held INERT.
+      //
+      // Simulation-internal and model-internal: the "wealth" it consumes is the
+      // sampler's own luminosity attribute (keyspace.js), never a balance. The
+      // bridge below is the measurement that PREVENTS the brief's
+      // SNR ∝ Balance inference from being assumed (docs/PCI.md §1–§2).
+      if (!state.words || !state.n) throw new Error('pci: no generated population — generate a universe first');
+      if (!state.snr) throw new Error('pci: no SNR_Max ranking — run snrMax first');
+      const t0 = Date.now();
+      const { words, wordCount: wc, bits, n } = state;
+      const scalarAt = (i) => scalarFromWords(words, i * wc, wc);
+
+      // 1. measure the bridge over the WHOLE population
+      const bridge = measurePopulationBridge(state.snr.snr, state.snr.wealth);
+
+      // 2. the composite, per ranked row, under the MEASURED sign
+      const rep = pciForRanking(
+        { top: state.snr.top, n },
+        {
+          model,
+          familyOf: (i) => {
+            const p = pointFromScalar(scalarAt(i), bits, model);
+            return { family: p.family, cluster: p.cluster };
+          },
+          pulStatus: msg.pulStatus ?? 'INSUFFICIENT_HISTORY',
+          bridgeSign: bridge.sign,
+          bridgeRho: bridge.rho,
+        },
+      );
+
+      state.pci = rep;
+      post({
+        type: 'result', id,
+        schema: PCI_SCHEMA_ID,
+        metric: 'PCI',
+        bridge,
+        summary: rep.summary,
+        rankAdmitted: rep.rankAdmitted,
+        json: JSON.stringify(rep, null, 2),
+        elapsedMs: Date.now() - t0,
       });
       return;
     }

@@ -236,7 +236,7 @@ export const MVN = {
     {
       slot: 2,
       role: 'why it is better',
-      text: 'It beats a confidence score by refusing to let any strong factor rescue a weak one — every composite is a geometric mean beneath explicit caps, so the number can fall and cannot be talked up, and each of fourteen failure modes ships with the control that bounds it and the residual the control leaves.',
+      text: 'It beats a confidence score by refusing to let any strong factor rescue a weak one — every composite is a geometric mean beneath explicit caps, so the number can fall and cannot be talked up, and each of fifteen failure modes ships with the control that bounds it and the residual the control leaves.',
       claims: ['M02', 'M03', 'M08'],
       words: 57,
     },

@@ -1334,6 +1334,18 @@ the top 100 `(scalar_hex, public_address_hex)` tuples exported as
 equally-random scalars, nothing about real keys or balances — wired to
 nothing but the inspector). Full spec: [`docs/SNR.md`](docs/SNR.md).
 
+**PCI · Possession Confidence Index** — the honest answer to *"is this star
+wealthy?"*: `PCI` is the system's confidence, on `[0.1, 0.95]`, that a star is
+a net accumulator **inside its model** — never a balance, a holding, or a
+probability that an address is funded. It combines the population's declared
+wealth shape (`wealthAlpha`), the star's rank as a Zipf wealth position, and
+its spatial mode (`ClusterShare`), under a PUL health ceiling (closed ⇒ the
+floor, 0.1). Crucially it **measures** the SNR↔wealth bridge instead of assuming
+it: on the shipped model that bridge is **negative** (ρ = −0.26 — SNR rewards
+density *quietness* while the wealth law rewards proximity), so the rank is
+held **inert** and the number says so rather than manufacturing a spread. Spec:
+[`docs/PCI.md`](docs/PCI.md).
+
 **HFPS · high-fidelity proving subsystem** — the extraction layer over
 the ranking: re-executes the complete Scalar → Public Key → Public
 Address chain for **every** ranked tuple (plus `lookup.js` S0/S1
@@ -1449,6 +1461,7 @@ src/am.js               the three views, the meet, and the eight-step interactio
 src/exe.js              the dual extrapolation vector, the novelty detector, the L5 contract
 src/stl.js              the strategic modes, the capacity model, the two feedback ledgers
 src/uvg.js              the verdict ladder, the risk quotient, the cascade, the safe failure
+src/pci.js              Possession Confidence Index: measured bridge, gated composite
 src/lookup.js           IP_Lookup: retrieval → overlay → verdict → ActionType → fallback
 src/metrics.js          kNN primitives (r_k, median, quantile) + residual VIM
 src/probes.js           boundary probe generator (SIH injection engine)
@@ -1501,6 +1514,7 @@ docs/AM.md              three views, the meet that keeps them honest, the user j
 docs/ExE.md             the extrapolation envelope, the novelty detector, and the L5 contract
 docs/STL.md             three modes, the resource model, and the feedback hook
 docs/UVG.md             the one sentence, the refusal it is built on, and the safe failure
+docs/PCI.md            Possession Confidence Index: the refused inference, the measured bridge
 docs/LOOKUP.md          the injection protocol, the output schema, the enforced fallback
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema

@@ -1,0 +1,1673 @@
+{
+  "schema": "scalarverse.pci/1",
+  "generated_at": "2026-12-11T11:36:40.274Z",
+  "metric": "PCI",
+  "name": "Possession Confidence Index — readings for the canonical SNR_Max top-100",
+  "simulation_notice": "SIMULATED SAMPLE ONLY — every star is a scalar this simulation generated. PCI is a confidence in a MODEL claim about accumulation inside the model. It is not a balance, not a holding, not a probability that any address is funded, and not permission to move funds. Never fund these keys.",
+  "refuses": "The brief’s inference \"SNR ∝ Balance ⇒ PCI ∝ Balance\" is REFUSED: this system holds no Balance column (docs/LIVE_SYNC.md §7). PCI is the narrowest honest scalar the validated inputs support — see docs/PCI.md §1.",
+  "formula": "bridgeSign > 0 → PCI = min(PCI_CEILING, max(PCI_FLOOR, (S_α·G_α·A)^(1/3))) gated by PUL; bridgeSign ≤ 0 → PCI = min(PCI_CEILING, max(PCI_FLOOR, (S_α·A)^(1/2))) gated by PUL, with the rank reported but INERT (docs/PCI.md §3)",
+  "population": {
+    "n": 200000,
+    "bits": 256,
+    "seed": 20261211,
+    "generator": "randomScalars(n, bits, seed) — session sample",
+    "wealth_law": "wealth = (1−rank)^2.8, boosted for hub clusters (keyspace.js)"
+  },
+  "aggregate_conditioning": "{\"schema\":\"scalarverse.snr-null/1\",\"wealthAlpha\":1.2,\"clusters\":[{\"weight\":0.15,\"sigma\":0.16,\"hub\":0.75},{\"weight\":0.11,\"sigma\":0.15,\"hub\":0.6},{\"weight\":0.09,\"sigma\":0.18,\"hub\":0.3},{\"weight\":0.08,\"sigma\":0.18,\"hub\":0.25},{\"weight\":0.07,\"sigma\":0.14,\"hub\":0.2},{\"weight\":0.06,\"sigma\":0.14,\"hub\":0.15},{\"weight\":0.05,\"sigma\":0.12,\"hub\":0.1},{\"weight\":0.04,\"sigma\":0.11,\"hub\":0.1}],\"voids\":[{\"radius\":0.34},{\"radius\":0.2}]}",
+  "wealth_alpha": 1.2,
+  "distribution_scale": 0.748525,
+  "bridge": {
+    "measured_over": "the full sampled population",
+    "statistic": "Spearman rank correlation between SNR_Max and modelled wealth",
+    "rho": -0.255598,
+    "sign": -1,
+    "n": 200000,
+    "verdict": "SNR ranks AGAINST modelled wealth: the ranking rewards density quietness (N = Var ℳ) while the wealth law rewards density proximity. The brief’s bridge direction is INVERTED, so PCI keeps the rank inert (docs/PCI.md §2).",
+    "consequence": "the rank is INERT: with the measured negative bridge the ranking supplies no accumulation evidence, so the top-100 collapses to the PCI of its spatial mode(s) — see summary.distinctPciValues"
+  },
+  "pul": {
+    "status": "INSUFFICIENT_HISTORY",
+    "why": "the canonical session has no V1@95% Threshold_Failure and no MES history, which is exactly the state predict.js reports as INSUFFICIENT_HISTORY (docs/PCI.md §5)",
+    "consequence": "PCI is CEILED at PCI_FLOOR — the brief’s directive applied verbatim"
+  },
+  "floor": 0.1,
+  "ceiling": 0.95,
+  "count": 100,
+  "summary": {
+    "count": 100,
+    "cohortK": 100,
+    "populationN": 200000,
+    "wealthAlpha": 1.2,
+    "modeCount": 9,
+    "pulStatus": "INSUFFICIENT_HISTORY",
+    "bridgeSign": -1,
+    "bridgeRho": -0.2555981671312155,
+    "gateOpen": false,
+    "capped": 100,
+    "pciMin": 0.1,
+    "pciMax": 0.1,
+    "distinctPciValues": 1,
+    "discrimination": "the cohort produces a SINGLE PCI value — under this bridge sign the ranking carries no accumulation evidence, so PCI varies only with spatial mode (docs/PCI.md §6)",
+    "top": {
+      "rank": 1,
+      "index": 188733,
+      "pci": 0.1,
+      "band": "unsupported"
+    }
+  },
+  "rows": [
+    {
+      "rank": 1,
+      "index": 188733,
+      "snr_max": 6603039088622.21,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 1,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 2,
+      "index": 54972,
+      "snr_max": 6446055835488.345,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.435275,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 3,
+      "index": 11733,
+      "snr_max": 6294159416480.031,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.267581,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 4,
+      "index": 81880,
+      "snr_max": 6246136781326.632,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.189465,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 5,
+      "index": 186332,
+      "snr_max": 5980996274712.616,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.144956,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 6,
+      "index": 170178,
+      "snr_max": 5838287555671.215,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.116471,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 7,
+      "index": 34661,
+      "snr_max": 5776338007658.691,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.096802,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 8,
+      "index": 153056,
+      "snr_max": 5761203507088.703,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.082469,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 9,
+      "index": 132331,
+      "snr_max": 5677338909405.862,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.071599,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 10,
+      "index": 58037,
+      "snr_max": 5675816860841.718,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.063096,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 11,
+      "index": 35450,
+      "snr_max": 5667345083483.026,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.056277,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 12,
+      "index": 82530,
+      "snr_max": 5637284125984.112,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.050697,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 13,
+      "index": 29588,
+      "snr_max": 5616219665472.982,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.046054,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 14,
+      "index": 9388,
+      "snr_max": 5581335534381.966,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.042135,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 15,
+      "index": 123061,
+      "snr_max": 5555076081777.831,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.038787,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 16,
+      "index": 81060,
+      "snr_max": 5490242929299.242,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.035897,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 17,
+      "index": 99459,
+      "snr_max": 5470677162444.858,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.033378,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 18,
+      "index": 181524,
+      "snr_max": 5454101977294.361,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.031165,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 19,
+      "index": 184108,
+      "snr_max": 5454028116108.958,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.029208,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 20,
+      "index": 109935,
+      "snr_max": 5433317133872.569,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.027464,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 21,
+      "index": 131295,
+      "snr_max": 5411790102750.44,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.025902,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 22,
+      "index": 20487,
+      "snr_max": 5386142886317.114,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.024496,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 23,
+      "index": 51132,
+      "snr_max": 5373325863884.768,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.023223,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 24,
+      "index": 21999,
+      "snr_max": 5363737046147.075,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.022067,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 25,
+      "index": 3608,
+      "snr_max": 5347619181974.255,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.021012,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 26,
+      "index": 114869,
+      "snr_max": 5334586109290.068,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.020046,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 27,
+      "index": 114069,
+      "snr_max": 5334137791859.691,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.019159,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 28,
+      "index": 164269,
+      "snr_max": 5295268596394.655,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.01834,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 29,
+      "index": 7783,
+      "snr_max": 5291899274650.848,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.017584,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 30,
+      "index": 64092,
+      "snr_max": 5263843374623.19,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.016883,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 31,
+      "index": 174717,
+      "snr_max": 5251566508833.9,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.016232,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 32,
+      "index": 74863,
+      "snr_max": 5248310422197.934,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.015625,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 33,
+      "index": 49645,
+      "snr_max": 5230459497993.346,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.015059,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 34,
+      "index": 37883,
+      "snr_max": 5213036043238.032,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.014529,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 35,
+      "index": 138719,
+      "snr_max": 5207226001802.983,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.014032,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 36,
+      "index": 19807,
+      "snr_max": 5184239834946.438,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.013566,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 37,
+      "index": 33930,
+      "snr_max": 5162280436822.371,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.013127,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 38,
+      "index": 71371,
+      "snr_max": 5140794397648.854,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.012713,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 39,
+      "index": 187413,
+      "snr_max": 5129707910029.806,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.012323,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 40,
+      "index": 164141,
+      "snr_max": 5129065311537.831,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.011954,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 41,
+      "index": 59426,
+      "snr_max": 5123135047439.274,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.011605,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 42,
+      "index": 174433,
+      "snr_max": 5119374126903.667,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.011275,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 43,
+      "index": 87768,
+      "snr_max": 5115140526159.901,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.010961,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 44,
+      "index": 149951,
+      "snr_max": 5110121061820.99,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.010662,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 45,
+      "index": 46744,
+      "snr_max": 5095892970757.876,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.010379,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 46,
+      "index": 88818,
+      "snr_max": 5080830394362.84,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.010109,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 47,
+      "index": 57177,
+      "snr_max": 5074801263174.332,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.009851,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 48,
+      "index": 14777,
+      "snr_max": 5072591283091.768,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.009605,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 49,
+      "index": 39838,
+      "snr_max": 5047710082231.632,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.009371,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 50,
+      "index": 123431,
+      "snr_max": 5046833349868.053,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.009146,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 51,
+      "index": 137484,
+      "snr_max": 5046828829289.298,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.008931,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 52,
+      "index": 193127,
+      "snr_max": 5033895755635.406,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.008726,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 53,
+      "index": 139177,
+      "snr_max": 5016238183233.788,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.008528,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 54,
+      "index": 67814,
+      "snr_max": 5012101942000.902,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.008339,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 55,
+      "index": 73287,
+      "snr_max": 5008905232487.408,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.008158,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 56,
+      "index": 99992,
+      "snr_max": 4983823165826.105,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.007983,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 57,
+      "index": 197171,
+      "snr_max": 4959098074121.834,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.007815,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 58,
+      "index": 4599,
+      "snr_max": 4949201061206.807,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.007654,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 59,
+      "index": 42714,
+      "snr_max": 4939590758333.591,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.007499,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 60,
+      "index": 103914,
+      "snr_max": 4912163361354.353,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.007349,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 61,
+      "index": 192605,
+      "snr_max": 4898208754553.716,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.007205,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 62,
+      "index": 33134,
+      "snr_max": 4891839136903.834,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.007065,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 63,
+      "index": 185135,
+      "snr_max": 4873826820182.018,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.006931,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 64,
+      "index": 139194,
+      "snr_max": 4870065195989.959,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.006801,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 65,
+      "index": 60071,
+      "snr_max": 4865848476773.043,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.006676,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 66,
+      "index": 198390,
+      "snr_max": 4848942815853.734,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.006555,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 67,
+      "index": 145569,
+      "snr_max": 4841996828850.966,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.006437,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 68,
+      "index": 148078,
+      "snr_max": 4836233836470.736,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.006324,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 69,
+      "index": 73406,
+      "snr_max": 4816862615788.271,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.006214,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 70,
+      "index": 183949,
+      "snr_max": 4810299304632.403,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.006108,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 71,
+      "index": 136297,
+      "snr_max": 4807325950663.179,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.006005,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 72,
+      "index": 199538,
+      "snr_max": 4793444296504.681,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.005905,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 73,
+      "index": 28726,
+      "snr_max": 4776350830707.275,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.005808,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 74,
+      "index": 104793,
+      "snr_max": 4763427819003.523,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.005714,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 75,
+      "index": 73164,
+      "snr_max": 4744739754167.214,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.005622,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 76,
+      "index": 183147,
+      "snr_max": 4740643276077.918,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.005534,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 77,
+      "index": 8693,
+      "snr_max": 4737278573988.37,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.005448,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 78,
+      "index": 134703,
+      "snr_max": 4718741839135.062,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.005364,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 79,
+      "index": 109060,
+      "snr_max": 4718061496593.174,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.005283,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 80,
+      "index": 12499,
+      "snr_max": 4684266297768.558,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.005203,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 81,
+      "index": 12075,
+      "snr_max": 4674493030075.323,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.005126,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 82,
+      "index": 129156,
+      "snr_max": 4664848315046.048,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.005052,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 83,
+      "index": 130437,
+      "snr_max": 4660466735791.573,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004979,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 84,
+      "index": 93719,
+      "snr_max": 4658372313413.393,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004908,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 85,
+      "index": 123628,
+      "snr_max": 4656000753685.565,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004838,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 86,
+      "index": 182230,
+      "snr_max": 4653905665354.576,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004771,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 87,
+      "index": 132293,
+      "snr_max": 4651691163877.21,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004705,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 88,
+      "index": 86807,
+      "snr_max": 4645085643742.649,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004641,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 89,
+      "index": 135057,
+      "snr_max": 4644456448801.269,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004579,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 90,
+      "index": 44239,
+      "snr_max": 4642612927868.725,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004518,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 91,
+      "index": 152449,
+      "snr_max": 4638730236231.571,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004458,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 92,
+      "index": 189683,
+      "snr_max": 4636365258270.503,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.0044,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 93,
+      "index": 170749,
+      "snr_max": 4632923512470.462,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004343,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 94,
+      "index": 25450,
+      "snr_max": 4627737163445.478,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004288,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 95,
+      "index": 117684,
+      "snr_max": 4626610580736.847,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004234,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 96,
+      "index": 161936,
+      "snr_max": 4619581968138.391,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004181,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 97,
+      "index": 194102,
+      "snr_max": 4610224303429.841,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004129,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 98,
+      "index": 9664,
+      "snr_max": 4601268481605.306,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004079,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 99,
+      "index": 81878,
+      "snr_max": 4591570843669.927,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.004029,
+        "accumulation": 0.466698
+      }
+    },
+    {
+      "rank": 100,
+      "index": 70845,
+      "snr_max": 4569673393386.08,
+      "family": "retail foam",
+      "cluster": -1,
+      "pci": 0.1,
+      "band": "unsupported",
+      "rankAdmitted": false,
+      "cappedBy": "INSUFFICIENT_HISTORY",
+      "factors": {
+        "distribution": 0.748525,
+        "rank": 0.003981,
+        "accumulation": 0.466698
+      }
+    }
+  ],
+  "limitations": [
+    "PCI is a confidence in a MODEL claim, not a probability that any address holds funds.",
+    "The model has no Balance column (docs/LIVE_SYNC.md §7): SNR ∝ Balance is approximated only through the declared star-dominance ⇔ address-rank assumption (docs/PCI.md §4).",
+    "ClusterShare is the star’s spatial mode in the projection, not an observed holding cluster; the family authorities are model declarations, not measurements.",
+    "The geometric mean is bounded by its weakest input: a tail rank cannot be lifted by a hub membership, and no star in retail foam can exceed the foam’s family share of the authority — which is why the canonical top-100 (all foam) reads near the floor (docs/PCI.md §6).",
+    "Seeded inputs reproduce the value exactly; the ranking it consumes is replaced on every generate/reproject."
+  ],
+  "notAMeasureOf": [
+    "a wallet balance, a holding, or a UTXO set",
+    "the likelihood that any real address is funded",
+    "a value, a price, or an expected return",
+    "permission to move funds — staging stays behind the gated signTransfer path"
+  ]
+}

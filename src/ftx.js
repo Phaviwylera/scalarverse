@@ -1,7 +1,7 @@
 /**
  * Scalarverse — Failure Taxonomy (FTX).
  *
- * The register (`src/err.js`) is a LIST: fourteen entries, each with a control,
+ * The register (`src/err.js`) is a LIST: fifteen entries, each with a control,
  * a residual and a citation. A list answers "what is on the books". It does not
  * answer "what kind of thing keeps going wrong", and an operator triaging a new
  * situation needs the second question answered.
@@ -129,6 +129,7 @@ export const DEFICIT_MEMBERSHIP = {
   E05: 'D3', // sign inversion — a convention read backwards
   E09: 'D3', // confidence is not actionability
   E10: 'D3', // mode oscillation — a recommendation that depends on when it was asked
+  E15: 'D3', // proxy inversion — a bridge assumed in the wrong direction
   E06: 'D4', // weight dialing — the operator moving the answer
   E12: 'D4', // executive simplification — the headline discarding its terms
   E13: 'D5', // portability — a profile that does not port
