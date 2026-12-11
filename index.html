@@ -54,7 +54,7 @@
   <div class="divider"></div>
   <label class="control-label" for="spaceSize"><span>Mock space size</span><span>top of range</span></label>
   <select id="spaceSize" class="select"><option value="96">up to 2⁹⁶</option><option value="128">up to 2¹²⁸</option><option value="160">up to 2¹⁶⁰</option><option value="192">up to 2¹⁹²</option><option value="224">up to 2²²⁴</option><option value="256" selected>up to 2²⁵⁶</option></select>
-  <p class="sub" style="margin-top:6px;font-size:11px">Every scalar is drawn from <b>2⁶⁴ up to, not including, the size chosen here</b>. At 2²⁵⁶ the smallest is 2⁶⁴ = 18446744073709551616 and the largest is 2²⁵⁶ − 1. Nothing below 2⁶⁴ is ever generated — at that size a key is brute-forceable, so it is refused rather than warned about.</p>
+  <p class="sub" style="margin-top:6px;font-size:11px">Every scalar is drawn from <b>2⁶⁴ up to, not including, the size chosen here</b>. The smallest is always 2⁶⁴ = 18446744073709551616. At 2²⁵⁶ the largest is <b>N − 1</b>, the largest valid secp256k1 key — the rung is capped at the curve order, because a scalar at or above N is not a key. Nothing below 2⁶⁴ is ever generated either: at that size a key is brute-forceable. Both bounds are refused by construction, not warned about.</p>
   <label class="control-label" for="countInput"><span>N_wallets</span><span>No input ceiling</span></label>
   <input id="countInput" class="input" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 250000000" value="250000000">
   <div class="buttonrow"><button id="generate" class="btn primary">✧ Generate universe</button><button id="pick" class="btn">Pick a star</button></div>
