@@ -157,11 +157,40 @@ function runKangaroo() {
   const out = $('#kangOut');
   out.classList.add('show');
   const bits = parseInt($('#kangBits').value, 10);
-  out.innerHTML = `<div class="verdict warn">Running kangaroo on a 2<sup>${bits}</sup> interval… the tab may pause for a moment.</div>`;
+  // optional own-scalar: plain number only, must be inside the interval
+  let secret = null;
+  const raw = ($('#kangScalar') ? $('#kangScalar').value : '').trim();
+  if (raw) {
+    if (!/^(0x[0-9a-fA-F]+|[0-9]+)$/.test(raw)) {
+      out.classList.add('show');
+      out.innerHTML = `<div class="verdict bad">Enter a plain number (decimal or 0x-hex) inside the interval — not an address or public key. This station only solves a scalar you choose, never an external target.</div>`;
+      return;
+    }
+    try {
+      secret = /^0x/i.test(raw) ? BigInt(raw) : BigInt(raw);
+    } catch (_) {
+      out.classList.add('show');
+      out.innerHTML = `<div class="verdict bad">Could not parse that as a number.</div>`;
+      return;
+    }
+    const W = 1n << BigInt(bits);
+    // anything far beyond any allowed interval is an external target (address / pubkey), refused outright
+    if (secret.toString(2).length > 48) {
+      out.classList.add('show');
+      out.innerHTML = `<div class="verdict bad">That is far too large to be a scalar in this interval — it looks like an address or public key. This station only solves a small scalar you choose; it will not be pointed at an external target, and kangaroo could not solve one anyway.</div>`;
+      return;
+    }
+    if (secret < 1n || secret >= W) {
+      out.classList.add('show');
+      out.innerHTML = `<div class="verdict bad">Your scalar must be between 1 and 2^${bits}−1 (${(W - 1n).toLocaleString('en-US')}). ${secret >= W ? 'That value is above the chosen interval — pick a wider interval or a smaller number.' : ''}</div>`;
+      return;
+    }
+  }
+  out.innerHTML = `<div class="verdict warn">Running kangaroo on a 2<sup>${bits}</sup> interval${secret !== null ? ' for your chosen scalar' : ''}… the tab may pause for a moment.</div>`;
   const btn = $('#kangBtn'); btn.disabled = true;
   setTimeout(() => {
     try {
-      const r = kangaroo(bits);
+      const r = kangaroo(bits, secret !== null ? { secret } : {});
       const cls = r.correct ? 'good' : 'bad';
       out.innerHTML =
         `<div class="verdict ${cls}">${r.correct

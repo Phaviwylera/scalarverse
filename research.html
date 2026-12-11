@@ -134,6 +134,10 @@
       </label>
       <button id="kangBtn" class="btn primary">Run kangaroo</button>
     </div>
+    <div class="controlrow">
+      <input id="kangScalar" class="input" style="flex:1;min-width:220px" placeholder="(optional) your own scalar to solve — a number inside the interval, e.g. 74220 or 0x121ec">
+    </div>
+    <p style="margin-top:4px;font-size:11px;color:#8fa4c2">Leave blank for a random secret. If you enter a number it must be inside the chosen interval — the station solves the value you picked. It accepts a plain number only, never an address or public key: kangaroo cannot be pointed at an external target, and this input will not take one.</p>
     <div class="out" id="kangOut"></div>
   </section>
 
