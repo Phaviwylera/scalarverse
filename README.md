@@ -329,14 +329,14 @@ the interior null was an artefact of near-duplicate jitter (effect went from
 −0.19 to +1.85 CI widths once fixed), and one check was asking the wrong
 question. It also found a void push-out degeneracy in `pointFromScalar`.
 
-**ERR** ([`docs/ERR.md`](docs/ERR.md)) catalogues all **14** known limitations
+**ERR** ([`docs/ERR.md`](docs/ERR.md)) catalogues all **15** known limitations
 with, for each, the control, the *residual the control does not fix*, and the
 business trade-off:
 
 ```
-14 known limitations: 3 critical, 5 high, 5 medium, 1 low.
+15 known limitations: 3 critical, 6 high, 5 medium, 1 low.
 6 are hard gates that refuse to produce output;
-3 are disclosures that label it without stopping it.
+4 are disclosures that label it without stopping it.
 ```
 
 Disclosure-only controls are the honest ones: the limitation is live and the
@@ -420,9 +420,9 @@ or a best case — a percentile cannot promise anything, and the output says so 
 a `doesNotMean` line per figure plus a `relabelling` clause. The ERR ledger
 drives a **discount budget**, not a position size:
 `exposureFactor = min(0.85, (gated + 0.5·disclosed)/n · (1 − criticalShare))`,
-which on the shipped 14-entry register is **0.4209** and names the entries that
+which on the shipped 15-entry register is **0.4267** and names the entries that
 did the narrowing. At S = 1000, S_conf 0.8602, the reference run reports
-CONSERVATIVE 42.20 USD / CENTRAL 165.15 USD / UPPER 341.16 USD against a raw
+CONSERVATIVE 42.78 USD / CENTRAL 167.42 USD / UPPER 345.87 USD against a raw
 100.26 / 392.37 / 810.56. Conversions are refused outright on `NO_ESTIMATE`,
 `NO_USABLE_SCALE`, `SCALE_BELOW_FLOOR` or `UNCERTAINTY_DOMINATES` — and a
 refusal still hands back the register advice rather than an empty screen.
@@ -1492,7 +1492,7 @@ docs/ODAL.md            DCQ aggregation, caps, HPA flowchart, target list
 docs/EDFP.md            T_Eco transform, permutation-anchored RWD, AHC loop
 docs/RADV.md            vector normalization, weight ceilings, failure modes
 docs/FIP.md             seam table, instantiation template, falsification suite
-docs/ERR.md             the 14-entry risk register and its schema
+docs/ERR.md             the 15-entry risk register and its schema
 docs/INTEGRATION_MANIFESTO.md  the CRO-facing case for adoption
 docs/COVENANT.md        the operating philosophy, enforced by test
 docs/DCL.md             handover gate, artifacts, and refusal semantics
@@ -1517,12 +1517,14 @@ docs/UVG.md             the one sentence, the refusal it is built on, and the sa
 docs/PCI.md            Possession Confidence Index: the refused inference, the measured bridge
 docs/PCI_THESIS.md     the final narrative: what we know, and what we are claiming
 docs/PCI_MANIFESTO.md  the final product: three pillars, one imperative
+docs/DBR.md            ADR-001: the reconciliation sidecar, and why it suspends
 docs/LOOKUP.md          the injection protocol, the output schema, the enforced fallback
 docs/DSM.md             scale methods, S_conf derivation, VPC slots and refusals
 docs/METRICS.md         VIM formulation (descriptive statistic), manifest schema
 docs/TRANSACTION_SIGNING.md  offline signing spec + provenance gate
 docs/DEFENSIVE_HARDENING.md  weak-key risk classes + mitigations
 tests/run.mjs           test suite + benchmark
+tests/dbr.test.js       DBR sidecar: refusal surface + the OBSERVER tautology
 tests/smoke.mjs         DOM smoke test (real main.js + in-process worker)
 tests/cah-endpoint.mjs  boots the real CAH server and drives the HTTP contract
 tests/stubs/            smoke-test DOM/THREE stubs + module hooks
