@@ -214,6 +214,23 @@ export function initUI(handlers) {
     btn.textContent = 'Download All Blockchain Details';
   };
 
+  $('exportAddressTxt').onclick = async (e) => {
+    const scope = $('exportScope').value;
+    const btn = e.currentTarget;
+    const label = btn.textContent;
+    btn.disabled = true;
+    try {
+      await handlers.onExportAddressTxt(scope, (done, total) => {
+        btn.textContent = '⟳ Addresses… ' + Math.round((done / Math.max(1, total)) * 100) + '%';
+      });
+    } catch (err) {
+      console.error(err);
+      toast('Address export failed: ' + (err && err.message || err));
+    }
+    btn.disabled = false;
+    btn.textContent = label;
+  };
+
   $('exportReadiness').onclick = async (e) => {
     const scope = $('exportScope').value;
     const btn = e.currentTarget;

@@ -7,7 +7,7 @@ import { sha256, keccak_256, ripemd160, toHex, fromHex, scalarToBytes32 } from '
 import { getPublicKey, publicKeyPoint, isOnCurve, GX, GY, N, isWithinKeyRange } from '../src/secp256k1.js';
 import { deriveWallet, scalarHash16, scalarHex, toChecksumAddress, parseEthAddress } from '../src/derivation.js';
 import { pointFromScalar, defaultModel, aggregatePerDot, weightSum } from '../src/keyspace.js';
-import { buildWalletTxt, buildDumpJson, WALLET_TXT_FIELDS, DUMP_SCHEMA_ID } from '../src/export.js';
+import { buildWalletTxt, buildDumpJson, WALLET_TXT_FIELDS, DUMP_SCHEMA_ID, buildAddressTxt, addressTxtCount } from '../src/export.js';
 import { applyAggregates, AGGREGATE_SCHEMA_ID, makeFallbackPayload, validateAggregatePayload } from '../src/adapter.js';
 import { EthRpcCollector, BtcRpcCollector, FixtureCollector, rpcCall } from '../src/sync/collectors.js';
 import { normalizeEth, normalizeBtc, payloadFingerprint } from '../src/sync/normalize.js';
@@ -7345,6 +7345,49 @@ section('SNR_Max — the ranked list is bounded by the sample, not by a hidden c
   assert(BigInt(MAX_RENDER) < MAX_REQUESTED_TOTAL, 'and stays far below the requested total, as an aggregate');
   const perDot = aggregatePerDot(MAX_REQUESTED_TOTAL, 6000);
   assert(/^\d[\d,]+$/.test(perDot), 'the aggregate readout stays legible at 20B per 6,000 dots (' + perDot + ')');
+}
+
+// ------------------------------------- address list (two values, one per line)
+section('export — the plain address list carries two values and no key material');
+{
+  const addressesTxtShape = (lines) => lines.length > 0
+    && lines.every((l) => /^0x[0-9a-fA-F]{40} \d+$/.test(l));
+  const rows = [];
+  for (let i = 0; i < 5; i++) {
+    const rec = deriveWallet(0x9e3779b97f4a7c15n * BigInt(i + 1000003) * 7717n);
+    rows.push({ index: i, ...rec });
+  }
+  const txt = buildAddressTxt(rows);
+  const lines = txt.trimEnd().split('\n');
+  assert(lines.length === 5, 'one line per wallet (' + lines.length + ')');
+  assert(addressesTxtShape(lines), 'every line is "<0xaddress> <scalar>" and nothing else');
+
+  // The two values, in the order the operator asked for.
+  const [addr, scalar] = lines[0].split(' ');
+  assert(addr === rows[0].public_ethereum_address, 'the first value is the public address');
+  assert(scalar === rows[0].scalar_value, 'the second value is the scalar (decimal)');
+
+  // No key material, no header, no blank lines — the file is exactly what
+  // was asked for. A private key in this file would be a real leak.
+  assert(!/PrivateKey/i.test(txt), 'no PrivateKey field');
+  assert(!/0x[0-9a-fA-F]{64}/.test(txt), 'no 32-byte hex anywhere (a private key would match)');
+  assert(!/^(address|scalar|index)/im.test(txt), 'no header line');
+  assert(!/\n\n/.test(txt), 'no blank lines');
+  assert(txt.endsWith('\n'), 'the file ends with a newline (wc -l stays honest)');
+
+  // Every address is a real EIP-55 address this system derived.
+  for (const l of lines) {
+    const a = l.split(' ')[0];
+    assert(parseEthAddress(a).ok === true, 'line address parses: ' + a.slice(0, 12) + '…');
+  }
+
+  // Empty and invalid inputs refuse rather than emit garbage.
+  assert(buildAddressTxt([]) === '', 'an empty record set produces an empty file, not a stray newline');
+  assert(addressTxtCount([]) === 0, 'and the count agrees');
+  const bad = [{ ...rows[0], valid: false }, { ...rows[1], public_ethereum_address: 'not-an-address' }, rows[2]];
+  assert(addressTxtCount(bad) === 1, 'invalid records are skipped, not written');
+  assert(buildAddressTxt(bad).trimEnd().split('\n').length === 1, 'and the file holds only the valid row');
+  assert(addressTxtCount(rows) === buildAddressTxt(rows).trimEnd().split('\n').length, 'count matches the built file');
 }
 
 // ---------------------------------------------------------------- DBR sidecar

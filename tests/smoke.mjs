@@ -42,11 +42,26 @@ function $(id) {
   return elements.get(id);
 }
 
+// Capture blob content: downloadFile() builds a Blob and hands it to an <a>.
+// Without this the harness can only see FILENAMES, so any assertion about what
+// a file contains (e.g. "no private key") would be untested prose.
+const __blobText = new WeakMap();
+globalThis.Blob = class Blob {
+  constructor(parts, opts) {
+    this.parts = parts;
+    this.type = (opts && opts.type) || '';
+  }
+  text() { return Promise.resolve(this.parts.join('')); }
+};
 globalThis.document = {
   getElementById: $,
   createElement: (tag) => {
     const el = makeElement('created-' + tag);
-    el.click = function () { globalThis.__smoke.downloads.push(this.download); };
+    el.click = function () {
+      globalThis.__smoke.downloads.push(this.download);
+      const blob = __blobText.get(globalThis.__lastBlob);
+      if (blob) globalThis.__smoke.lastDownloadContent = blob.parts.join('');
+    };
     return el;
   },
   body: { innerHTML: '', appendChild() {}, removeChild() {} },
@@ -66,7 +81,10 @@ globalThis.__dispatchWindow = (type, event) => {
   for (const fn of globalThis.__windowHandlers[type] || []) fn(event);
 };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
-if (!globalThis.URL.createObjectURL) globalThis.URL.createObjectURL = () => 'blob:smoke';
+globalThis.URL.createObjectURL = (blob) => {
+  if (blob && Array.isArray(blob.parts)) { globalThis.__lastBlob = blob; __blobText.set(blob, blob); }
+  return 'blob:smoke';
+};
 globalThis.requestAnimationFrame = (fn) => setTimeout(() => fn(performance.now()), 16);
 globalThis.__smoke = { downloads: [] };
 
@@ -248,6 +266,22 @@ $('exportScope').value = 'visible';
 await $('exportReadiness').onclick({ currentTarget: $('exportReadiness') });
 assert(globalThis.__smoke.downloads.includes('Scalarverse_Readiness_Manifest.json'), 'readiness manifest downloaded');
 assert($('exportReadiness').disabled === false, 'manifest button re-enabled');
+
+// 8b) plain address list export — two values per line, no key material
+console.log('\n== DOM smoke: address list export');
+$('exportScope').value = 'visible';
+await $('exportAddressTxt').onclick({ currentTarget: $('exportAddressTxt') });
+assert(globalThis.__smoke.downloads.includes('Scalarverse_Addresses.txt'), 'Scalarverse_Addresses.txt downloaded');
+assert($('exportAddressTxt').disabled === false, 'address export button re-enabled');
+{
+  const content = globalThis.__smoke.lastDownloadContent;
+  assert(typeof content === 'string' && content.length > 0, 'the address file has content');
+  const lines = content.trimEnd().split('\n');
+  assert(lines.length > 0, 'and at least one line (' + lines.length + ')');
+  assert(lines.every((l) => /^0x[0-9a-fA-F]{40} \d+$/.test(l)), 'every line is "<address> <scalar>"');
+  assert(!/0x[0-9a-fA-F]{64}/.test(content), 'no private key in the address file');
+  assert(!/PrivateKey/i.test(content), 'and no PrivateKey field');
+}
 
 // 9) defensive key audit
 console.log('\n== DOM smoke: key audit');

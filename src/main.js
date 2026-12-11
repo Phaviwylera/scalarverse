@@ -690,6 +690,33 @@ async function exportAll(scope, onProgress) {
   ui.toast('Exported ' + formatGrouped(BigInt(res.count)) + ' wallets · ' + (ms / 1000).toFixed(1) + 's (worker)');
 }
 
+/**
+ * Plain address list — "<public_ethereum_address> <scalar_value>" per line.
+ *
+ * Only two values, no key material, no headers. Derived in the worker (the
+ * browser has no secp256k1 on the main thread) but returned as text, so the
+ * file is exactly what the operator asked for and nothing else. Scope follows
+ * the Dump scope selector, so "visible" gives the rendered points and
+ * "sample" gives everything materialised.
+ */
+async function exportAddressTxt(scope, onProgress) {
+  const from = 0;
+  const to = scope === 'visible' ? visible : sampled;
+  if (to <= from) { ui.toast('Generate a universe first'); return; }
+  const t0 = performance.now();
+  const res = await callWorker({
+    type: 'deriveBatch',
+    payload: 'addresses',
+    words: scalarWords, wordCount, bits, from, to, scope,
+    requestedTotal: requestedTotal.toString(10),
+    sampleCount: sampled,
+  }, onProgress);
+  if (!res.txt) { ui.toast('No valid wallets to write'); return; }
+  downloadFile('Scalarverse_Addresses.txt', res.txt, 'text/plain');
+  const ms = performance.now() - t0;
+  ui.toast('Addresses · ' + formatGrouped(BigInt(res.count)) + ' lines · ' + (ms / 1000).toFixed(1) + 's');
+}
+
 /** Readiness manifest — wallets THIS system generated, unsigned templates. */
 async function exportReadiness(scope, onProgress) {
   const from = 0;
@@ -806,6 +833,7 @@ const ui = initUI({
   },
   onExportAll: exportAll,
   onExportReadiness: exportReadiness,
+  onExportAddressTxt: exportAddressTxt,
   onExportState: exportProofStructure,
   onOdal: async () => {
     if (!scalarWords) { ui.toast('Generate a manifold first'); return null; }

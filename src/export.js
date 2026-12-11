@@ -86,6 +86,54 @@ export function buildDumpJson({ spaceBits, requestedTotal, sampleCount, scope, r
   return JSON.stringify(dump, null, 1);
 }
 
+/**
+ * Build the plain address list — one wallet per line, two values only:
+ *
+ *     <public_ethereum_address> <scalar_value>
+ *
+ * No headers, no blank lines, no key material. Whitespace-separated (a single
+ * space) so `awk '{print $1}'` yields addresses and `awk '{print $2}'` yields
+ * scalars without a parser: this is the format you paste into a balance
+ * checker, a spreadsheet, or a `while read` loop.
+ *
+ * Lives here rather than in the worker on purpose. The text carries NO private
+ * key, so it can be produced from any record set already in hand — including
+ * the ones the UI holds — without a second derivation pass over the sample.
+ *
+ * Every line is `<address> <scalar>`, in the order the records arrive.
+ * Invalid records (a scalar outside the secp256k1 range, which is
+ * astronomically rare) are skipped rather than emitted as garbage.
+ */
+export function buildAddressTxt(records) {
+  if (!Array.isArray(records)) throw new TypeError('buildAddressTxt: records must be an array');
+  const lines = [];
+  for (const r of records) {
+    if (!r || r.valid === false) continue;
+    const address = r.public_ethereum_address;
+    const scalar = r.scalar_value;
+    if (typeof address !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(address)) continue;
+    if (scalar === undefined || scalar === null || scalar === '') continue;
+    lines.push(address + ' ' + String(scalar));
+  }
+  // Trailing newline keeps `wc -l` honest and keeps the last row from being
+  // silently dropped by tools that require a terminator.
+  return lines.length ? lines.join('\n') + '\n' : '';
+}
+
+/** Count of lines buildAddressTxt would emit, without building the string. */
+export function addressTxtCount(records) {
+  if (!Array.isArray(records)) return 0;
+  let n = 0;
+  for (const r of records) {
+    if (!r || r.valid === false) continue;
+    if (typeof r.public_ethereum_address !== 'string') continue;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(r.public_ethereum_address)) continue;
+    if (r.scalar_value === undefined || r.scalar_value === null || r.scalar_value === '') continue;
+    n++;
+  }
+  return n;
+}
+
 // --- Transaction Readiness Manifest (simulation wallets only) -------------
 
 export const READINESS_SCHEMA_ID = 'scalarverse.readiness-manifest/1';
