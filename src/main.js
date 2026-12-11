@@ -1007,6 +1007,16 @@ const ui = initUI({
     downloadFile('Scalarverse_SNR_Top100.json', JSON.stringify(doc, null, 2), 'application/json');
     ui.toast('Downloaded Scalarverse_SNR_Top100.json');
   },
+  onGenerateTargetManifest: async () => {
+    // HFPS: prove the stored ranking end-to-end and package the top M=10
+    // into the Target Manifest. Staging only — the manifest downloads; the
+    // signing path (signTransfer) keeps its provenance gate untouched.
+    if (!scalarWords) { ui.toast('Generate a universe first'); return null; }
+    const res = await callWorker({ type: 'hfps' });
+    downloadFile('Scalarverse_Target_Manifest.json', res.json, 'application/json');
+    ui.toast('HFPS · ' + res.count + ' targets proven · manifest downloaded');
+    return res;
+  },
   onBuildAddressIndex: async (onProgress) => {
     if (!scalarWords) { ui.toast('Generate a universe first'); return null; }
     // one chunked pass over the sampled manifold; resumable via the worker cache

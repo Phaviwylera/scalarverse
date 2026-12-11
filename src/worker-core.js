@@ -17,6 +17,7 @@ import { computeVim, VIM_DEFAULTS, kthNeighborDistancesAsync } from './metrics.j
 import { generateProbes } from './probes.js';
 import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS } from './mse.js';
 import { computeSnrMax, SNR_DEFAULTS } from './snr.js';
+import { extract as hfpsExtract, HFPS_DEFAULTS, HFPS_SCHEMA_ID } from './hfps.js';
 import { evaluateATF } from './atf.js';
 import { selectParetoCandidates, generatePerturbations, IROI_DEFAULTS } from './iroi.js';
 import { arbitrate, findHWI, cascade, deviationTest, ARBITER_DEFAULTS } from './arbiter.js';
@@ -537,6 +538,9 @@ export async function handleMessage(msg, post) {
         });
         if (top.length >= K) break;
       }
+      // keep the ranking for the HFPS extraction layer (invalidated by the
+      // next generate/reproject — both rebuild `state` from scratch)
+      state.snr = { top, params: res.params, condition: res.nullDist.condition, stats: res.stats };
       post({
         type: 'result', id,
         metric: 'SNR_Max',
@@ -547,6 +551,88 @@ export async function handleMessage(msg, post) {
         nullCondition: res.nullDist.condition,
         signal: { mean: res.stats.signalMean, max: res.stats.signalMax },
         noise: { mean: res.stats.noiseMean, min: res.stats.noiseMin, atFloor: res.stats.noiseAtFloor },
+        threshold: {
+          critical: res.stats.thresholdCritical,
+          nullSignalMean: res.stats.nullSignalMean,
+          populationSnrMean: res.stats.snrMean,
+        },
+        elapsedMs: Date.now() - t0,
+      });
+      return;
+    }
+
+    if (msg.type === 'hfps') {
+      // HFPS — High-Fidelity Proving Subsystem (docs/HFPS.md): the
+      // extraction layer over the stored SNR_Max ranking.
+      //   1. validation rigor — the complete Scalar → Public Key → Public
+      //      Address chain re-executed for EVERY ranked tuple, plus
+      //      lookup.js S0/S1 integrity and O(1) session provenance
+      //      (tuple scalar must equal the session's words at that index);
+      //   2. Target Manifest for the top M = 10 with the four mandated
+      //      fields per row (scalar_hex, public_address_hex,
+      //      private_key_hex, snr_max);
+      //   3. integration — rows stage an UNSIGNED template and a
+      //      signing_hook descriptor for the EXISTING gated path
+      //      (signTransfer: provenance gate + operator-supplied
+      //      destination/value + explicit confirmation). HFPS never signs,
+      //      never broadcasts, and never accepts a scalar outside the
+      //      session sample.
+      if (!state.words || !state.n) throw new Error('hfps: no generated population — generate a universe first');
+      if (!state.snr) throw new Error('hfps: no SNR_Max ranking — run snrMax first');
+      const { words, wordCount: wc, n } = state;
+      const t0 = Date.now();
+      const scalarAt = (i) => {
+        if (!Number.isInteger(i) || i < 0 || i >= n) throw new Error('hfps: index outside the session sample');
+        return scalarFromWords(words, i * wc, wc);
+      };
+      // Activation threshold: Threshold_Critical from the snrMax pass —
+      // the empirical average SNR_Max of the Aggregate Chain Statistics
+      // baseline (null signal ÷ population noise floor). S_Act keeps only
+      // tuples strictly louder than it, capped at M.
+      const st = state.snr.stats || {};
+      const threshold = Number.isFinite(st.thresholdCritical) ? st.thresholdCritical : null;
+      const res = hfpsExtract(state.snr.top, {
+        scalarAt,
+        M: Math.max(1, Math.min(100, (msg.M | 0) || HFPS_DEFAULTS.M)),
+        threshold,
+        baseline: threshold !== null ? {
+          threshold_critical: threshold,
+          null_signal_mean: st.nullSignalMean,
+          population_noise_mean: st.noiseMean,
+          population_snr_mean: st.snrMean,
+        } : null,
+        params: state.snr.params,
+        condition: state.snr.condition,
+      });
+      await yieldToLoop();
+
+      // Cross-check against the inverse index when it is built: the lookup
+      // map must resolve every manifest address to the same sample index.
+      const ai = state.addrIndex;
+      const built = !!(ai && ai.covered >= n);
+      if (built) {
+        let mismatches = 0;
+        for (const t of res.manifest.targets) {
+          const key = String(t.public_address_hex).replace(/^0x/i, '').toLowerCase();
+          const at = ai.eth.get(key);
+          if (at !== t.index) mismatches++;
+        }
+        if (mismatches) throw new Error('hfps: inverse-index integrity failure (' + mismatches + ' mismatch(es))');
+        res.manifest.validation.inverse_index = { checked: res.manifest.targets.length, hits: res.manifest.targets.length, mismatches: 0 };
+      } else {
+        res.manifest.validation.inverse_index = { checked: 0, status: 'skipped — inverse index not built (build via indexSample / first full lookup)' };
+      }
+      const json = JSON.stringify(res.manifest, null, 2);
+
+      post({
+        type: 'result', id,
+        schema: HFPS_SCHEMA_ID,
+        count: res.manifest.count,
+        K_checked: res.manifest.params.K_checked,
+        selection: res.manifest.selection,
+        validation: res.manifest.validation,
+        targets: res.manifest.targets,
+        json,
         elapsedMs: Date.now() - t0,
       });
       return;

@@ -1321,6 +1321,19 @@ the top 100 `(scalar_hex, public_address_hex)` tuples exported as
 equally-random scalars, nothing about real keys or balances — wired to
 nothing but the inspector). Full spec: [`docs/SNR.md`](docs/SNR.md).
 
+**HFPS · high-fidelity proving subsystem** — the extraction layer over
+the ranking: re-executes the complete Scalar → Public Key → Public
+Address chain for **every** ranked tuple (plus `lookup.js` S0/S1
+integrity and O(1) session provenance), then packages the activation set
+`S_Act` — candidates strictly louder than `Threshold_Critical`, the
+empirical average `SNR_Max` of the Aggregate Chain Statistics baseline,
+capped at M = 10 — into a Target Manifest: scalar, address, derived
+private key, and `SNR_Max` per row, with an unsigned transfer template
+and a `signing_hook` descriptor. Staging only: execution stays behind
+the gated `signTransfer` path (session-sample provenance, operator-supplied
+destination/value, explicit confirmation) — HFPS never signs or
+broadcasts. Spec: [`docs/HFPS.md`](docs/HFPS.md).
+
 **Boundary probes of 𝓜** — deterministic synthetic probe scalars projected into
 the sparsest regions of the manifold (sub-median-density band and void shells;
 void interiors are unreachable by the projection's push-out). These are the

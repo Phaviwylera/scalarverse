@@ -193,7 +193,10 @@ min 1e-12 with 500 of 200,000 stars on the floor, rank-100
   in a geometrically quiet cell of the model" — nothing more.
 - **Not a selection rule for action.** Transfer flows (ATF mandates)
   keep their own gates — SIH support, CI, shrinkage, an explicit click.
-  Nothing here feeds them; the panel is wired to the inspector only.
+  The ranking may be *packaged* by [HFPS](HFPS.md) (validation +
+  Target Manifest staging), but execution still only ever happens
+  through the provenance-gated `signTransfer` path — never from the
+  metric alone.
 - **Not a census.** The sample is ≤ 200,000 of 2²⁵⁶ (~1.7e−72); ranking
   says nothing about any key outside it. Keys are the session's own —
   never fund them.
