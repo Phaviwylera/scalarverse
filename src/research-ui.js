@@ -116,16 +116,36 @@ function runAudit() {
     out.innerHTML = `<div class="verdict bad">Audit error: ${escapeHtml(e.message)}</div>`;
     return;
   }
-  const cls = res.reusedCount === 0 ? 'good'
-    : (res.leaks.some(l => l.keyRecoverable) ? 'bad' : 'warn');
+  const cls = res.verdictCode === 'CLEAN' ? 'good'
+    : (res.verdictCode === 'LEAK-CONFIRMED' || res.verdictCode === 'LEAK' ? 'bad' : 'warn');
   let html = `<div class="verdict ${cls}">${escapeHtml(res.verdict)}</div>`;
   html += `<div class="kv"><span>Signatures checked</span><strong>${res.total}</strong></div>`;
   html += `<div class="kv"><span>Distinct nonces (r values)</span><strong>${res.distinctR}</strong></div>`;
-  html += `<div class="kv"><span>Reused nonces found</span><strong>${res.reusedCount}</strong></div>`;
+  html += `<div class="kv"><span>Repeated nonces found</span><strong>${res.reusedCount}</strong></div>`;
+
+  const KIND = {
+    'recoverable': 'key recoverable',
+    'unverified-recovery': 'candidate failed the check — input looks corrupt',
+    'same-message': 'same message, no nonce information',
+    'identical': 'same signature repeated (expected from a deterministic signer)'
+  };
   for (const leak of res.leaks) {
-    html += `<div class="kv"><span>r = ${leak.rHex.slice(0, 14)}…</span><strong>` +
-      `${leak.occurrences}× · ${leak.keyRecoverable ? 'key recoverable from lines ' + leak.pair.join(' & ') : 'no key recoverable'}` +
-      `</strong></div>`;
+    let detail = KIND[leak.kind] || leak.kind;
+    if (leak.pair) detail += ' · lines ' + leak.pair.join(' & ');
+    if (leak.occurrences > 2) detail += ' · ' + leak.occurrences + '×';
+    if (leak.distinctZ > 1) detail += ' · ' + leak.distinctZ + ' distinct messages';
+    html += `<div class="kv"><span>r = ${escapeHtml(leak.rHex.slice(0, 14))}…</span><strong>${escapeHtml(detail)}</strong></div>`;
+  }
+
+  if (res.claim.provided) {
+    const verdictText = res.claim.error ? 'could not be read — ownership not checked'
+      : (res.claim.matched === true ? 'MATCHES the recovered key'
+        : (res.claim.matched === false ? 'does NOT match the recovered key'
+          : 'nothing recovered to compare against'));
+    html += `<div class="kv"><span>Your key (${escapeHtml(res.claim.mode || 'unreadable')})</span><strong>${escapeHtml(verdictText)}</strong></div>`;
+  }
+  for (const note of res.notes) {
+    html += `<div class="note">${escapeHtml(note)}</div>`;
   }
   out.innerHTML = html;
 }

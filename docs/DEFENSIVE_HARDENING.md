@@ -84,6 +84,96 @@ generated; it does not enumerate the keyspace, rank candidates, or look at
 anyone else's keys. It reports which of *its own* random draws happen to carry
 a pattern — the §5 boundary is unchanged.
 
+## 4.2 The nonce self-audit — auditing the holder, not the keyspace
+
+Sections 1–4 ask *"is this key weak?"* That question is inherently about a
+space: to answer it for a key you do not hold, you would have to search.
+**The nonce self-audit inverts the direction.** It accepts material only the
+*owner* can supply — their own past signatures — and answers *"is your signer
+leaking?"* No enumeration is involved, no address is targeted, and the output
+is useful only to the person who pasted the input. That is the transition this
+project is making: from a **risk ranker** that grades keys in the abstract, to
+a **personal security consultant** that diagnoses a specific holder's signer.
+
+### Why this is the honest form of the same knowledge
+
+Nonce reuse is the single most lethal ECDSA defect, and it is also the rare one
+that is *purely defender-side*: detection requires only the victim's own
+signatures, and the "attack" is arithmetic that the victim can run on
+themselves to learn whether they are exposed. Handing a holder that arithmetic
+is a net subtraction from attacker capability — a key caught leaking gets
+rotated, and a signer caught reusing gets fixed.
+
+The covenant in §5 is unchanged, and the module is written to enforce it in
+code, not just in prose:
+
+- **No keyspace, no ranking.** The audit imports only the curve. A test asserts
+  the import list and calls no scanning function.
+- **No key material out.** A successful recovery yields the private key
+  internally, and it is discarded. The result object carries a *verdict*, the
+  offending line numbers, and a boolean — never `d`, never `k`. Tests assert
+  the recovered scalar appears nowhere in the serialized result.
+- **No third party.** Signatures are read from the paste box and audited in the
+  browser. There is no fetch, no upload, and no server to send them to.
+
+### What it can and cannot tell you
+
+| finding | meaning | action |
+|---|---|---|
+| `LEAK` / `LEAK-CONFIRMED` | two signatures share a nonce; the key is recoverable | rotate, move funds, fix the signer |
+| `LEAK-CLAIM-MISMATCH` | a key is recoverable, but not the one you supplied | your signatures are not all from one key |
+| `INCONSISTENT` | repeated `r`, but the recovered candidate does not verify | the input is corrupt or fabricated — not a compromise |
+| `SUSPECT` | repeated `r` with the same message hash, but the rows differ and no nonce is recoverable | treat the signer as defective |
+| `REPEATED-IDENTICAL` | the same signature pasted twice, or its `+s/-s` twin | expected from a deterministic signer; not a bug |
+| `CLEAN` | no repeated `r` **in this set** | *no reuse found* — not a guarantee of safety |
+
+The last row is the one that matters. **Absence of reuse is not absence of
+leakage.** A nonce that is biased, short, or predictable leaves no trace
+whatsoever in `(r, s, z)`; extracting a key from that requires lattice
+analysis over many signatures, which this tool does not do. The old verdict
+said "no reuse-based leak in this set", which a reader hears as "you are
+fine". The verdict now says in as many words that it is *not* a clean bill of
+health and names the attack it cannot see.
+
+### Ownership proof uses the public key
+
+Earlier the tool invited the user to paste their **private key** to "confirm
+the match". That taught the worst habit in this entire document. The recovered
+scalar is enough to *derive* the public key, so the comparison can be done with
+the public key alone: compressed `02/03…`, uncompressed `04…`, and raw `x||y`
+are all accepted. A bare scalar still works so old pastes do not break, but the
+copy now says plainly: never paste a private key into a web page, including
+this one.
+
+## 4.3 Three defects found while hardening the self-audit (fixed)
+
+All three made the auditor give a confidently **wrong** answer — the same
+failure class as §6.
+
+**The ownership check was decorative.** `auditNonces` parsed the user's key,
+built the point, and then never compared it to anything; the "verified" flag
+only asked whether `d·G` existed, which is true for every recovered `d`. A
+**wrong** key therefore reported `verifiedSelfConsistent: true`. The check is
+now a real one — the recovered scalar must reproduce the claimed public key —
+and a mismatch is reported as `LEAK-CLAIM-MISMATCH` instead of a confirmation.
+
+**The ±s retry was dead code.** `recoverFromPair` returned the first candidate
+landing in `[1, n)`, and a wrong-sign candidate is also almost always in range,
+so the `-s` branch effectively never ran. Signatures normalised to low-s then
+failed to verify. The function now returns *all* candidates and the caller
+selects the one that reproduces the signatures.
+
+**Malformed input invented a signature.** The parser reduced `r` and `s` mod n,
+so `r = n + 5` silently became `r = 5`. Feeding that alongside an honest
+signature with `r = 5` produced a **false LEAK alarm** — the tool would tell
+someone to move funds because of a typo. Out-of-range values are now refused
+with the line number.
+
+A fourth issue was in the classification rather than the math: an unverified
+candidate (which cannot arise from genuine signatures) was being reported as a
+leak. It is now `INCONSISTENT`, and the tool says the *input* is suspect
+rather than asserting the key is broken.
+
 ## 5. What this tool is not
 
 The audit exists to protect key-holders. It is not a keyspace scanner, not a
