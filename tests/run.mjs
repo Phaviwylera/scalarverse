@@ -17,6 +17,7 @@ import {
   weightedGeometricMean, computeVim, VIM_DEFAULTS,
 } from '../src/metrics.js';
 import { buildReadinessManifest, READINESS_SCHEMA_ID } from '../src/export.js';
+import { SubmitTarget, SubmitTargetError, SUBMIT_PACKET_FIELDS } from '../src/submit.js';
 import { auditScalar, derivePhraseKeys, scorePhrase, PUZZLE_RANGE } from '../src/audit.js';
 import { makeScalarStream, nearestDistance, populationSpacing, generateProbes } from '../src/probes.js';
 import { hmacSha256 } from '../src/hashes.js';
@@ -1037,6 +1038,64 @@ section('HFPS — high-fidelity proving subsystem (proving + staging)');
   for (let i = 0; i < 10; i++) {
     assert(man.targets[i].scalar_hex === snrDisk.ranked[i].scalar_hex && man.targets[i].snr_max === snrDisk.ranked[i].snr_max, 'manifest row ' + (i + 1) + ' is rank ' + (i + 1) + ' of snr-top100.json');
     assert(man.targets[i].private_key_hex === man.targets[i].scalar_hex && man.targets[i].validation.ok === true, 'on-disk row ' + (i + 1) + ' carries key + passing attestation');
+  }
+}
+
+// ------------------------------------- external submission marshalling
+section('SubmitTarget (HFPS row → external packet, marshalling only)');
+{
+  const man = JSON.parse(readFileSync(new URL('../examples/hfps-target-manifest.json', import.meta.url), 'utf8'));
+  const row = man.targets[0];
+
+  const packet = SubmitTarget(row);
+  assert(SUBMIT_PACKET_FIELDS.join(',') === 'id,key,target,confidence', 'canonical field set is exactly id,key,target,confidence');
+  assert(Object.keys(packet).join(',') === 'id,key,target,confidence', 'packet carries the four mandated fields, in order, and nothing else');
+  assert(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(packet.id), 'id is a UUID v4');
+  assert(packet.key === row.private_key_hex && packet.target === row.public_address_hex, 'key/target echo the manifest row verbatim');
+  assert(packet.confidence === row.snr_max, 'confidence passes SNR_Max through untouched (no recalculation)');
+  assert(JSON.parse(JSON.stringify(packet)).confidence === row.snr_max
+    && JSON.parse(JSON.stringify(packet)).key === row.private_key_hex, 'packet round-trips through JSON as returned');
+  assert(SubmitTarget(row).id !== packet.id, 'each submission carries its own fresh UUID');
+
+  const packets = man.targets.map((r) => SubmitTarget(r));
+  assert(packets.length === 10 && packets.every((p) => p.key && p.target && Number.isFinite(p.confidence)), 'all 10 manifest rows marshal');
+
+  // --- pair-consistency validation is the only gate in the function -------
+  assertThrows(
+    () => SubmitTarget(null),
+    /E_INPUT/,
+    'non-row input refused',
+  );
+  assertThrows(
+    () => SubmitTarget({ ...row, public_address_hex: '0x000000000000000000000000000000000000dEaD' }),
+    /E_PAIR/,
+    'an address that does not re-derive from the key is refused, never shipped',
+  );
+  assertThrows(
+    () => SubmitTarget({ ...row, scalar_hex: '0x' + '0'.repeat(63) + '1' }),
+    /E_PAIR/,
+    'a scalar alias that disagrees with the private key is refused',
+  );
+  assertThrows(
+    () => SubmitTarget({ ...row, scalar_hex: '0x' + '0'.repeat(64), private_key_hex: '0x' + '0'.repeat(64) }),
+    /E_RANGE/,
+    'a scalar outside secp256k1 [1, n-1] is refused',
+  );
+  assertThrows(
+    () => SubmitTarget({ ...row, snr_max: NaN }),
+    /E_INPUT/,
+    'a non-finite confidence is refused (it would not survive JSON)',
+  );
+  assertThrows(
+    () => SubmitTarget({ ...row, private_key_hex: undefined }),
+    /E_INPUT/,
+    'a missing key field is refused',
+  );
+  try {
+    SubmitTarget({ ...row, public_address_hex: '0x000000000000000000000000000000000000dEaD' });
+    assert(false, 'mismatch must throw a typed error');
+  } catch (err) {
+    assert(err instanceof SubmitTargetError && err.code === 'E_PAIR', 'failures are typed SubmitTargetError with a stable code');
   }
 }
 
