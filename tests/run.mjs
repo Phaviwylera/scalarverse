@@ -19,6 +19,7 @@ import {
 import { buildReadinessManifest, READINESS_SCHEMA_ID } from '../src/export.js';
 import { SubmitTarget, SubmitTargetError, SUBMIT_PACKET_FIELDS, ProcessTargetSet, PROCESS_STRATEGIES, PROCESS_DEFAULTS } from '../src/submit.js';
 import { PredictiveUtilityLayer, PUL_STATUS, THRESHOLD_SOURCE_V1, PUL_DEFAULTS, MAGNITUDE_VERDICT, computeMargins } from '../src/predict.js';
+import { CalibModel, buildDiagnosticManifestView, computeTauP, CALIB_DEFAULTS, CALIB_PROVENANCE } from '../src/calib.js';
 import { auditScalar, derivePhraseKeys, scorePhrase, PUZZLE_RANGE } from '../src/audit.js';
 import { makeScalarStream, nearestDistance, populationSpacing, generateProbes } from '../src/probes.js';
 import { hmacSha256 } from '../src/hashes.js';
@@ -6935,6 +6936,90 @@ assertThrows(() => PredictiveUtilityLayer(P1_MES, [], 0.35, { ...PUL_OPTS, pertu
   /perturbationScale/, 'negative perturbation scale throws');
 assertThrows(() => PredictiveUtilityLayer(P1_MES, [], 0.35, { ...PUL_OPTS, horizonMax: 0 }),
   /horizonMax/, 'non-positive horizon throws');
+
+// --------------------------------------------------------------- calib model
+section('CalibModel (linear substitution: E_i, scaleFactor_i)');
+// real top-10 from examples/hfps-topk.csv (address + snrMax records)
+const CALIB_MANIFEST = [
+  { address: '0x85993E61843BeECb558004a05443d2B02D1ff4E1', snrMax: 6603039088622.21 },
+  { address: '0xB3ee682f21F01B36C52EE6257fD3B650B1699056', snrMax: 6446055835488.345 },
+  { address: '0x801154Da12729C0BC5c3Ed09478cDc2c653114Ed', snrMax: 6294159416480.031 },
+  { address: '0xAAfEaB781b5e9394C72463d98f213686e8D3d964', snrMax: 6246136781326.632 },
+  { address: '0x5454588b0D49e451646ad03850f09C31270DF392', snrMax: 5980996274712.616 },
+  { address: '0xB48a39B99C02a0A8f84Bc2F2441560823155e9bb', snrMax: 5838287555671.215 },
+  { address: '0x75260A89D4a923F45259EFb890D9f6a0B9D30bAc', snrMax: 5776338007658.691 },
+  { address: '0x2bE0D69C09D091BC307F595926b2928d7E9E23f1', snrMax: 5761203507088.703 },
+  { address: '0xa6BdAcBaD2876A9184Fb386204B03cf99F90E0e7', snrMax: 5677338909405.862 },
+  { address: '0x0C9a3d1536ae4E18d64374AE02666254d807988E', snrMax: 5675816860841.718 },
+];
+const CALIB_SNRS = CALIB_MANIFEST.map((e) => e.snrMax);
+const TAU_P = 142708719041.40137; // gap(5->6), real manifest margin
+// values of the delivered DiagnosticManifestView_v2 payload (scale = 1)
+const EXPECT_E = [
+  3301519544311.105, 3223027917744.1724, 3147079708240.0156, 3123068390663.316, 2990498137356.308,
+  2919143777835.6074, 2888169003829.3457, 2880601753544.3516, 2838669454702.931, 2837908430420.859,
+];
+const EXPECT_SF = [
+  23.134672965239762, 22.584660134249656, 22.052469739617052, 21.88421570624062, 20.955258777767682,
+  20.455258777767682, 20.238209853116658, 20.185184009034916, 19.891352636130115, 19.88601992564694,
+];
+
+assert(CALIB_DEFAULTS.MES_REF === 0.287513, 'MES_ref default = 0.287513');
+assert(computeTauP(CALIB_SNRS) === TAU_P, 'tau_p = gap(5->6) from the manifest');
+
+// per-asset at scale = 1 (MES equals MES_ref)
+let cr = CalibModel(0.287513, { snrMax: 6603039088622.21 }, TAU_P);
+assert(cr.scale === 1, 'scale = 1 at MES = MES_ref');
+assert(cr.E_i === 3301519544311.105, 'E_i = snrMax/2 exactly at scale = 1');
+assert(cr.scaleFactor_i === 23.134672965239762, 'scaleFactor matches the delivered payload');
+assert(cr.provenance === CALIB_PROVENANCE && cr.tau_p === TAU_P, 'provenance and tau_p reported');
+
+// manifest view reproduces the delivered payload, rank by rank
+const view = buildDiagnosticManifestView(CALIB_MANIFEST, { MES: 0.287513 });
+assert(view.payloadClass === 'DIAGNOSTIC_MANIFEST_VIEW_v2', 'payload class');
+assert(view.calibration.scale === 1 && view.calibration.tau_p === TAU_P, 'calibration block');
+assert(view.assets.length === 10, 'ten assets');
+for (let i = 0; i < 10; i++) {
+  assert(view.assets[i].rank === i + 1
+    && view.assets[i].address === CALIB_MANIFEST[i].address, 'asset ' + (i + 1) + ' rank + address');
+  assert(view.assets[i].E_i === EXPECT_E[i]
+    && view.assets[i].scaleFactor_i === EXPECT_SF[i], 'asset ' + (i + 1) + ' E_i/scaleFactor match delivered payload');
+}
+assert(view.summary.rank_order_preserved === true, 'rank order preserved');
+assert(view.summary.computedValues === 20 && view.summary.fabricatedValues === 0, 'computed vs fabricated counts');
+assert(view.structuralNotes[0].indexOf('scale = 1 exactly') === 0, 'scale = 1 structural note leads');
+assert(view.structuralNotes.some((n) => n.indexOf('allocation stage') === 0), 'allocation-absent note carried');
+assert(view.structuralNotes.some((n) => n.indexOf('noise path') === 0), 'noise-path note carried');
+
+// plain-number manifests work too (no address field)
+const plainView = buildDiagnosticManifestView(CALIB_SNRS, { MES: 0.287513 });
+assert(plainView.assets[0].address === undefined && plainView.assets[0].E_i === EXPECT_E[0],
+  'plain snrMax array accepted');
+
+// scale != 1: E = snr * s^2/(1+s), quadratic in scale
+cr = CalibModel(0.1437565, { snrMax: 6603039088622.21 }, TAU_P);
+assert(cr.scale === 0.5, 'half-reference MES -> scale 0.5');
+const expectHalf = 6603039088622.21 / 6;
+assert(Math.abs(cr.E_i - expectHalf) / expectHalf < 1e-12, 'E = snr * s^2/(1+s) at s = 0.5');
+assert(cr.E_i < 6603039088622.21, 'sub-unit scale shrinks E below snrMax');
+
+// explicit tau_p override
+cr = CalibModel(0.287513, { snrMax: 100 }, 50);
+assert(cr.E_i === 50 && cr.scaleFactor_i === 1, 'E/tau_p = 1 when the target equals E');
+
+// structural errors throw
+assertThrows(() => CalibModel(1.5, { snrMax: 1 }, 1), /MES/, 'MES out of [0,1] throws');
+assertThrows(() => CalibModel('0.2', { snrMax: 1 }, 1), /MES/, 'non-numeric MES throws');
+assertThrows(() => CalibModel(0.2, null, 1), /AddressFingerprint/, 'missing fingerprint throws');
+assertThrows(() => CalibModel(0.2, {}, 1), /snrMax/, 'missing snrMax throws');
+assertThrows(() => CalibModel(0.2, { snrMax: -1 }, 1), /snrMax/, 'non-positive snrMax throws');
+assertThrows(() => CalibModel(0.2, { snrMax: 1 }, 0), /TargetPerturbationThreshold/, 'non-positive tau_p throws');
+assertThrows(() => CalibModel(0.2, { snrMax: 1 }, 1, { MES_ref: 0 }), /MES_ref/, 'zero MES_ref throws');
+assertThrows(() => buildDiagnosticManifestView('x', { MES: 0.2 }), /manifest/, 'non-array manifest throws');
+assertThrows(() => buildDiagnosticManifestView([1, 2, 3, 4, 5], { MES: 0.2 }), /ranks/, 'short manifest throws');
+assertThrows(() => buildDiagnosticManifestView([10, 9, 8, 7, 6, 6, 5], { MES: 0.2 }), /exit gap/,
+  'tied ranks 5/6 -> positive-gap guard throws');
+assertThrows(() => buildDiagnosticManifestView(CALIB_SNRS, { MES: 2 }), /MES/, 'view validates MES too');
 
 // ---------------------------------------------------------------- benchmark
 section('derivation benchmark');
