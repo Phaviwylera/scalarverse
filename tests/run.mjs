@@ -7406,13 +7406,43 @@ section('population — no generated key can fall below the 2^64 floor');
   const ok = sampleScalars(10, 96, 7);
   assert(ok.length === 10, '96 bits is allowed');
   assert(ok.every((v) => typeof v === 'bigint'), 'and yields bigints');
-  // at 96 bits a draw below 2^64 is possible but vanishingly rare: P = 2^-32
-  const draws = sampleScalars(2000, 96, 20261211);
-  const below = draws.filter((v) => v < (1n << 64n)).length;
-  assert(below === 0, 'a 2,000-draw sample at 96 bits contains no sub-floor scalar (got ' + below + ')');
-  // and at the shipped 256-bit setting it is impossible in practice: P = 2^-192
-  const full = sampleScalars(2000, 256, 20261211);
-  assert(full.every((v) => v >= (1n << 64n)), 'and none at 256 bits either');
+  // At 96 bits the OLD generator leaked: it drew [0, 2^96) and a draw below
+  // 2^64 came out about once per 2^32 scalars. A sample can no longer show
+  // that, because the floor is now a rejection bound — so assert the
+  // CONSTRUCTION rather than a lucky sample: at every rung, including the one
+  // where the leak was worst, nothing below 2^64 survives.
+  const FLOOR = 1n << 64n;
+  for (const bits of [96, 128, 160, 192, 224, 256]) {
+    const draws = sampleScalars(2000, bits, 20261211);
+    const below = draws.filter((v) => v < FLOOR).length;
+    const top = 1n << BigInt(bits);
+    assert(below === 0, 'no 2^64-… sub-floor scalar at ' + bits + ' bits (got ' + below + ')');
+    assert(draws.every((v) => v >= FLOOR && v < top), 'every draw at ' + bits + ' bits lies in [2^64, 2^' + bits + ')');
+  }
+  // The selector names the TOP, never the bottom: a 128-bit space runs to
+  // 2^128 − 1, not 2^128, and its bottom is the floor rather than zero.
+  {
+    const { drawRange } = await import('../src/population.js');
+    for (const bits of [96, 128, 256]) {
+      const { lo, hi } = drawRange(bits);
+      assert(lo === FLOOR && hi === (1n << BigInt(bits)), bits + ' denotes [2^64, 2^' + bits + ')');
+      assert(hi - 1n === (1n << BigInt(bits)) - 1n, 'so its largest scalar is 2^' + bits + ' − 1');
+    }
+    assert(drawRange(256).hi - 1n === 2n ** 256n - 1n, 'the 256-bit maximum is 2^256 − 1');
+    assertThrows(() => drawRange(64), />= 96/, 'a 2^64 selector would sit entirely below the floor and is refused');
+  }
+  // Rejection must not renumber the stream: the seeded canon in examples/ is
+  // published as reproducible, so this pins the exact draw the published
+  // artifact was cut from. If this fails, do NOT edit the literal — the
+  // generator changed and examples/snr-top100.json is stale.
+  // examples/hfps-target-manifest.json records the sample index of its rank-1
+  // tuple (188733). If rejection renumbered the stream, that index would hold a
+  // different scalar and every published row would be stale.
+  const { randomScalars: reproduce } = await import('../src/population.js');
+  const canon = reproduce(188734, 256, 20261211);
+  assert(canon[188733] === 0x196aece9da0a3cd22f96715ad61571047e8c6ede99ad39d5ec67555edf5e5138n,
+    'seed 20261211 still yields the published rank-1 scalar at its published index');
+  assert(canon.every((v) => v >= FLOOR), 'and the canonical 188,734-draw stream never dips below the floor');
 }
 
 // ------------------------------------------- sequential range sweep (script)

@@ -48,22 +48,83 @@ export const DEFAULT_SAMPLE = 200000;
 export const MAX_REQUESTED_TOTAL = 20000000000n;
 
 /**
- * The lowest bit width whose ENTIRE space lies above 2^64.
+ * THE FLOOR. No scalar this system draws may sit below 2^64.
  *
- * A 2^64 space is {0 … 2^64−1}, every value of which is below 2^64 — so a
- * 64-bit population is, without exception, a population of brute-forceable
- * keys. 2^96 is the smallest width where the overwhelming majority of draws
- * sit above the floor (P(draw < 2^64) = 2^-32 at 96 bits, versus 2^-192 at
- * 256).
+ * Below 2^64 a key is brute-forceable; below 2^32 it is in the published
+ * puzzle ranges that third parties sweep continuously. The generator draws
+ * from [2^64, upper), never from [0, upper) — so the floor is a property of
+ * the DISTRIBUTION, not a filter applied after the fact.
  *
- * This is the same floor scripts/sweep-range.mjs enforces as a refusal; it is
- * mirrored here so the generator cannot produce a key the sweep would refuse
- * to write.
+ * `scripts/sweep-range.mjs` enforces the same boundary as a refusal, so the
+ * generator cannot produce a scalar the sweep would refuse to write.
+ */
+export const MIN_SCALAR = 1n << 64n;
+
+/**
+ * The smallest allowable `bits` selector. The selector names the TOP of the
+ * space, and the bottom is always `MIN_SCALAR`, so a selector below 2^96 would
+ * describe a range narrower than the floor's own magnitude. 2^96 is the
+ * smallest rung on the UI's ladder above the floor.
  */
 export const MIN_POPULATION_BITS = 96;
 
 /**
- * Mock scalars of the given bit width.
+ * The inclusive-exclusive range a `bits` selector denotes.
+ *
+ *   bits = 128  ->  [2^64, 2^128)     NOT [0, 2^128)
+ *   bits = 256  ->  [2^64, 2^256)
+ *
+ * The upper bound is 2^bits, so the highest scalar `bits` can produce is
+ * `2^bits - 1`. A 2^256 selector therefore tops out at 2^256 − 1 — the largest
+ * value a 256-bit scalar can hold. (2^256 itself needs 257 bits and is not
+ * representable as a key.)
+ */
+export function drawRange(bits) {
+  if (!Number.isInteger(bits) || bits < MIN_POPULATION_BITS) {
+    throw new RangeError('drawRange: bits must be an integer >= ' + MIN_POPULATION_BITS
+      + ' (got ' + bits + '). The selector names the top of the space; below 2^96 '
+      + 'it would describe a range narrower than the 2^64 floor.');
+  }
+  return { lo: MIN_SCALAR, hi: 1n << BigInt(bits) };
+}
+
+/**
+ * Rejection-sample a uniform BigInt in [lo, hi), consuming from `next32`.
+ *
+ * A candidate `d` is drawn uniformly on [0, hi) — exactly the words the old
+ * generator read — and the draw is REJECTED when d < lo. Accepting the
+ * survivors gives d uniform on [lo, hi), so the floor is a property of the
+ * distribution and needs no post-hoc filter: no value below `lo` can ever be
+ * returned.
+ *
+ * Rejection rather than the obvious `lo + Uniform[0, hi-lo)` on purpose. The
+ * shifted form is equally uniform, but it renumbers every draw: a scalar that
+ * once came out as X now comes out as lo+X. That silently invalidates every
+ * seeded artifact (examples/snr-top100.json and everything cut from it), which
+ * are published as "reproducible by construction" from `sample(n, bits, seed)`.
+ * Rejection leaves every above-floor draw bit-for-bit identical, so the seeded
+ * canon is untouched, and the correction costs only the rejected mass:
+ * 2^-192 of draws at 256 bits, 2^-32 at 96 bits.
+ *
+ * Uniformity also rules out modulo reduction, which biases toward low values
+ * by (2^bits mod range)/2^bits — tiny, but this generator's output is ranked,
+ * audited and exported as key material.
+ */
+function sampleInRange(lo, hi, next32) {
+  const bits = hi.toString(2).length - 1;     // hi is a power of two
+  const words = Math.max(1, Math.ceil(bits / 32));
+  const maskBits = words * 32;
+  const mask = (1n << BigInt(maskBits)) - 1n;
+  for (;;) {
+    let d = 0n;
+    for (let k = 0; k < words; k++) d = (d << 32n) | BigInt(next32());
+    d &= mask;
+    if (d >= lo && d < hi) return d;          // reject below the floor
+  }
+}
+
+/**
+ * Mock scalars drawn uniformly from [2^64, 2^bits).
  *
  * By default these are CRYPTOGRAPHICALLY random, which means the same call
  * twice gives different populations — fine for a live universe, fatal for a
@@ -71,36 +132,42 @@ export const MIN_POPULATION_BITS = 96;
  * (xorshift32), so a run can be re-derived from its parameters alone. The
  * protocol requires the seeded path: sample(n, seed) must be a function of its
  * arguments (docs/FIP.md, falsification check F1b).
+ *
+ * The lower bound is `MIN_SCALAR`, so **every draw is >= 2^64 by construction**
+ * and no post-hoc filtering is needed or applied.
  */
 export function randomScalars(n, bits, seed = null) {
-  if (!Number.isInteger(bits) || bits < MIN_POPULATION_BITS) {
-    throw new RangeError('randomScalars: bits must be an integer >= ' + MIN_POPULATION_BITS
-      + ' (got ' + bits + '). A space narrower than 2^96 cannot clear the 2^64 key floor.');
-  }
-  const words = Math.ceil(bits / 32);
-  const raw = new Uint32Array(n * words);
+  const { lo, hi } = drawRange(bits);
+
+  let next32;
   if (seed !== null && seed !== undefined) {
     let s = (seed >>> 0) || 0x9e3779b9;
-    for (let j = 0; j < raw.length; j++) {
+    next32 = () => {
       s ^= s << 13; s >>>= 0;
       s ^= s >>> 17;
       s ^= s << 5; s >>>= 0;
-      raw[j] = s;
-    }
+      return s;
+    };
   } else if (globalThis.crypto && crypto.getRandomValues) {
-    for (let at = 0; at < raw.length; at += 16384) {
-      crypto.getRandomValues(raw.subarray(at, Math.min(at + 16384, raw.length)));
-    }
+    // Bulk-fill in blocks: one getRandomValues call per 16k words rather than
+    // one per word, which is ~100x fewer syscalls on a 200k generation.
+    const block = new Uint32Array(16384);
+    // `at` starts past the end so the FIRST call fills the block. Starting at
+    // 0 served a zero-filled buffer: `at >= block.length` is false, so the
+    // refill never ran and the first 16,384 words returned were all zeros —
+    // every draw clamped to the floor, silently. Prime the index, not the
+    // buffer.
+    let at = block.length;
+    next32 = () => {
+      if (at >= block.length) { crypto.getRandomValues(block); at = 0; }
+      return block[at++];
+    };
   } else {
-    for (let j = 0; j < raw.length; j++) raw[j] = Math.floor(Math.random() * 4294967296);
+    next32 = () => Math.floor(Math.random() * 4294967296);
   }
+
   const out = new Array(n);
-  for (let i = 0; i < n; i++) {
-    let d = 0n;
-    const off = i * words;
-    for (let k = 0; k < words; k++) d = (d << 32n) | BigInt(raw[off + k]);
-    out[i] = d;
-  }
+  for (let i = 0; i < n; i++) out[i] = sampleInRange(lo, hi, next32);
   return out;
 }
 

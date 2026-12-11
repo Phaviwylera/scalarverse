@@ -28,7 +28,7 @@ export function initUI(handlers) {
   // --- left panel ------------------------------------------------------
   $('spaceSize').addEventListener('change', (e) => {
     const b = Number(e.target.value);
-    $('spaceReadout').innerHTML = '2<sup>' + b + '</sup> values';
+    $('spaceReadout').innerHTML = '2<sup>64</sup> … 2<sup>' + b + '</sup>';
     $('mappingReadout').textContent = b + '-bit → XYZ';
     handlers.onSpaceBits(b);
   });
@@ -568,7 +568,7 @@ export function initUI(handlers) {
       $('sampleCount').textContent = formatGrouped(BigInt(sampled));
       $('renderedCount').textContent = formatGrouped(BigInt(visible));
       $('aggregateCount').textContent = aggregatePerDot(total, visible);
-      $('spaceReadout').innerHTML = '2<sup>' + bits + '</sup> values';
+      $('spaceReadout').innerHTML = '2<sup>64</sup> … 2<sup>' + bits + '</sup>';
       $('mappingReadout').textContent = bits + '-bit → XYZ';
       $('spaceSize').value = String(bits);
     },

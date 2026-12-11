@@ -44,7 +44,7 @@
 <section class="panel">
   <div class="eyebrow">Universe overview</div><h2>Mock scalar space</h2><p class="sub">A navigable digital twin of the 2^256 keyspace. Every scalar maps deterministically to a star and to derived secp256k1 wallet data.</p>
   <div class="divider"></div>
-  <div class="statrow"><span>Space size</span><strong id="spaceReadout">2<sup>256</sup> values</strong></div>
+  <div class="statrow"><span>Scalar range</span><strong id="spaceReadout">2<sup>64</sup> … 2<sup>256</sup></strong></div>
   <div class="statrow"><span>N_wallets requested</span><strong class="accent" id="starCount">250,000,000</strong></div>
   <div class="statrow"><span>Sample points generated</span><strong id="sampleCount">200,000</strong></div>
   <div class="statrow"><span>Visible Star Points</span><strong id="renderedCount">6,000</strong></div>
@@ -52,8 +52,9 @@
   <div class="statrow"><span>Position mapping</span><strong id="mappingReadout">256-bit → XYZ</strong></div>
   <div class="statrow"><span>Selection latency</span><strong id="latencyReadout">—</strong></div>
   <div class="divider"></div>
-  <label class="control-label" for="spaceSize"><span>Mock space size</span><span>up to 2<sup>256</sup></span></label>
-  <select id="spaceSize" class="select"><option value="96">2⁹⁶ values</option><option value="128">2¹²⁸ values</option><option value="160">2¹⁶⁰ values</option><option value="192">2¹⁹² values</option><option value="224">2²²⁴ values</option><option value="256" selected>2²⁵⁶ values</option></select>
+  <label class="control-label" for="spaceSize"><span>Mock space size</span><span>top of range</span></label>
+  <select id="spaceSize" class="select"><option value="96">up to 2⁹⁶</option><option value="128">up to 2¹²⁸</option><option value="160">up to 2¹⁶⁰</option><option value="192">up to 2¹⁹²</option><option value="224">up to 2²²⁴</option><option value="256" selected>up to 2²⁵⁶</option></select>
+  <p class="sub" style="margin-top:6px;font-size:11px">Every scalar is drawn from <b>2⁶⁴ up to, not including, the size chosen here</b>. At 2²⁵⁶ the smallest is 2⁶⁴ = 18446744073709551616 and the largest is 2²⁵⁶ − 1. Nothing below 2⁶⁴ is ever generated — at that size a key is brute-forceable, so it is refused rather than warned about.</p>
   <label class="control-label" for="countInput"><span>N_wallets</span><span>No input ceiling</span></label>
   <input id="countInput" class="input" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 250000000" value="250000000">
   <div class="buttonrow"><button id="generate" class="btn primary">✧ Generate universe</button><button id="pick" class="btn">Pick a star</button></div>
