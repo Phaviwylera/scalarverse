@@ -62,7 +62,15 @@ import { buildGrid } from './mse.js';
 import { densityAt } from './density.js';
 
 export const SNR_DEFAULTS = {
-  K: 100,           // the output mandate's ranked-list length
+  /**
+   * Ranked-list length. Ranking all n points is O(n) beyond the feature pass
+   * and costs nothing measurable (2.6 s for n = 200,000 including the 16-feature
+   * hash over every star), so K is a PAYLOAD decision, not a compute one:
+   * materialising scalar_hex + address per row is ~64 B of hex plus a
+   * secp256k1 derivation at ~897 us. 100,000 rows is ~9 s of derivation if
+   * addresses are eager, or ~0 if they are lazy (see worker-core: snrDerive).
+   */
+  K: 100,           // the ranked-list length (ranking is cheap; payload is not)
   nullSize: 8192,   // reference draws for the aggregate-conditioned null
   bins: 24,         // grid cells per axis for the 27-cell neighbourhood
   sigmaFloor: 1e-6, // per-feature σ floor (a near-constant feature can

@@ -2,6 +2,7 @@
  * Scalarverse — DOM UI: panels, inspector, data export, find-a-scalar.
  */
 import { formatGrouped, aggregatePerDot } from './keyspace.js';
+import { MAX_REQUESTED_TOTAL } from './population.js';
 
 export function initUI(handlers) {
   const $ = (id) => document.getElementById(id);
@@ -35,6 +36,14 @@ export function initUI(handlers) {
   $('generate').onclick = async (e) => {
     const raw = $('countInput').value.replace(/[,_\s]/g, '');
     if (!/^\d+$/.test(raw) || BigInt(raw) < 1n) { toast('Enter a positive whole-number N_wallets'); return; }
+    // The requested total is an aggregate statement, not an allocation: at
+    // 20,000,000,000 the engine materialises MAX_RENDER stars and each one
+    // stands for ~10,000 scalars. The ceiling exists so the readout stays
+    // meaningful, not because the geometry could hold it.
+    if (BigInt(raw) > MAX_REQUESTED_TOTAL) {
+      toast('N_wallets is capped at ' + MAX_REQUESTED_TOTAL.toLocaleString('en-US'));
+      return;
+    }
     const btn = e.currentTarget;
     btn.disabled = true;
     btn.textContent = '✧ Generating…';
@@ -143,14 +152,16 @@ export function initUI(handlers) {
     btn.disabled = true;
     btn.textContent = '⟳ Maximizing…';
     try {
-      const res = await handlers.onRunSNRMax();
+      const kRaw = $('snrK') ? $('snrK').value : '';
+      const k = kRaw === '' ? undefined : Math.max(1, Math.floor(Number(kRaw)) || 0);
+      const res = await handlers.onRunSNRMax(k);
       if (res) { lastSNR = res; api.showSNRResult(res); }
     } catch (err) {
       console.error(err);
       $('snrResult').innerHTML = '<span style="color:#ff6b5e">SNR_Max failed: ' + String(err && err.message || err).replace(/</g, '&lt;') + '</span>';
     }
     btn.disabled = false;
-    btn.textContent = 'Rank top-100 by SNR_Max · SNR';
+    btn.textContent = 'Rank top-K by SNR_Max · SNR';
   };
   $('snrDownloadBtn').onclick = () => {
     if (!lastSNR) { toast('Run SNR_Max first'); return; }
