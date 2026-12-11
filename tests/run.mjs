@@ -1060,6 +1060,28 @@ section('SubmitTarget (HFPS row → external packet, marshalling only)');
   const packets = man.targets.map((r) => SubmitTarget(r));
   assert(packets.length === 10 && packets.every((p) => p.key && p.target && Number.isFinite(p.confidence)), 'all 10 manifest rows marshal');
 
+  // --- camelCase HFPSManifestRow spelling (typedef aliases) ---------------
+  const camel = {
+    scalarHex: row.scalar_hex,
+    addressHex: row.public_address_hex,
+    privateKeyHex: row.private_key_hex,
+    snrMax: row.snr_max,
+  };
+  const camelPacket = SubmitTarget(camel);
+  assert(camelPacket.key === row.private_key_hex && camelPacket.target === row.public_address_hex
+    && camelPacket.confidence === row.snr_max, 'camelCase row accepted, payload identical to the snake_case path');
+  assert(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(camelPacket.id),
+    'camelCase path also yields a fresh UUID v4 (no scalar-derived label)');
+  assertThrows(
+    () => SubmitTarget({ ...camel, addressHex: undefined }),
+    /E_INPUT/,
+    'camelCase spelling still requires every field of the typedef',
+  );
+  // confidence is passed through verbatim — a toFixed(4) normalization would
+  // silently alter the score the row carries.
+  assert(SubmitTarget({ ...row, snr_max: 1.23456789 }).confidence === 1.23456789,
+    'confidence survives verbatim (never rounded or recomputed)');
+
   // --- pair-consistency validation is the only gate in the function -------
   assertThrows(
     () => SubmitTarget(null),
