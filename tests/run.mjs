@@ -320,6 +320,37 @@ assert(msgs.some((m) => m.id === 103 && m.type === 'progress'), 'worker progress
 wmsg({ type: 'bogus', id: 104 });
 assert(msgs.some((m) => m.id === 104 && m.type === 'error'), 'worker error contract');
 
+// deriveOne record cache + prefetch — the zoom/browsing UX. After the
+// background warm-up a click must be a cache lookup, the warm-up must be
+// idempotent and range-clamped, and a fresh population must clear the cache
+// (stale records from a previous universe must never be served).
+await wmsg({ type: 'generate', id: 110, n: 40, bits: 128 });
+await wmsg({ type: 'deriveOne', id: 111, scalarHex: '0xdeadbee', bits: 128 });
+const d1 = msgs.find((m) => m.id === 111 && m.type === 'result');
+assert(d1 && !d1.cached, 'first derivation of a scalar computes');
+await wmsg({ type: 'deriveOne', id: 112, scalarHex: '0xdeadbee', bits: 128 });
+const d2 = msgs.find((m) => m.id === 112 && m.type === 'result');
+assert(d2 && d2.cached, 'second derivation served from the record cache');
+assert(d2.txt === d1.txt && d2.filename === d1.filename
+  && d2.record.private_key_hex === d1.record.private_key_hex
+  && d2.point.x === d1.point.x, 'cached derivation is byte-identical');
+await wmsg({ type: 'prefetch', id: 113, from: 0, to: 25 });
+const pf1 = msgs.find((m) => m.id === 113 && m.type === 'result');
+assert(pf1 && pf1.derived + pf1.already === 25,
+  'prefetch covers the requested range: ' + JSON.stringify({ derived: pf1 && pf1.derived, already: pf1 && pf1.already }));
+assert(pf1.cacheSize >= 25, 'prefetch populated the cache, size ' + pf1.cacheSize);
+await wmsg({ type: 'prefetch', id: 114, from: 0, to: 25 });
+const pf2 = msgs.find((m) => m.id === 114 && m.type === 'result');
+assert(pf2.derived === 0 && pf2.already === 25, 'repeat prefetch is fully cached');
+await wmsg({ type: 'prefetch', id: 115, from: 60, to: 80 });
+const pf3 = msgs.find((m) => m.id === 115 && m.type === 'result');
+assert(pf3 && pf3.derived === 0 && pf3.already === 0, 'out-of-range prefetch derives nothing');
+await wmsg({ type: 'generate', id: 116, n: 40, bits: 128 });
+await wmsg({ type: 'prefetch', id: 117, from: 0, to: 25 });
+const pf4 = msgs.find((m) => m.id === 117 && m.type === 'result');
+assert(pf4 && pf4.derived === 25 && pf4.already === 0,
+  'a fresh generate clears the derive cache: ' + JSON.stringify({ derived: pf4 && pf4.derived, already: pf4 && pf4.already }));
+
 // -------------------------------------------------------------- sync layer
 section('sync collectors (mock fetch, no network)');
 const rpcTx = (from, to) => ({ from, to });

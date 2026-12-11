@@ -19,7 +19,11 @@ void main() {
   float tw = 1.0 - uTwinkle * 0.22 * (0.5 + 0.5 * sin(uTime * 1.9 + aPhase * 6.2831853));
   vColor = aColor;
   vGlow = tw;
-  gl_PointSize = max(1.0, aSize * uScale * tw / max(0.001, -mv.z));
+  // Capped at 120px: uncapped 1/d growth let close-up sprites swallow the
+  // whole frame (fill-rate collapse — the "stuck" feel) and merge neighbouring
+  // points into one blob that could not be picked apart. The cap only binds
+  // closer than ~0.35 world units; every normal framing is untouched.
+  gl_PointSize = min(120.0, max(1.0, aSize * uScale * tw / max(0.001, -mv.z)));
   gl_Position = projectionMatrix * mv;
 }`;
 

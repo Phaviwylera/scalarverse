@@ -49,14 +49,20 @@ export class OrbitControls {
     const up = (e) => {
       if (!this.dragging) return;
       this.dragging = false;
-      if (this.moved < 6) this.onClick(e.clientX, e.clientY);
+      // 8px of pointer travel still counts as a click — a tight tap on a
+      // small sprite should land, not silently turn into an orbit.
+      if (this.moved < 8) this.onClick(e.clientX, e.clientY);
     };
     dom.addEventListener('pointerup', up);
     dom.addEventListener('pointercancel', () => { this.dragging = false; });
     dom.addEventListener('wheel', (e) => {
       e.preventDefault();
       const factor = Math.exp(e.deltaY * 0.0011);
-      this.desiredDistance = clamp(this.desiredDistance * factor, 0.22, 32);
+      // Floor 0.05 (was 0.22): the old floor bottomed out long before a star
+      // could fill the view — zoom-in felt "stuck" one notch short of the
+      // points. The renderer caps sprite size and the camera near plane
+      // follows the distance, so closing to 0.05 is safe.
+      this.desiredDistance = clamp(this.desiredDistance * factor, 0.05, 32);
       this.onZoom(factor);
     }, { passive: false });
   }
@@ -82,7 +88,7 @@ export class OrbitControls {
   }
 
   zoomBy(factor) {
-    this.desiredDistance = clamp(this.desiredDistance * factor, 0.22, 32);
+    this.desiredDistance = clamp(this.desiredDistance * factor, 0.05, 32);
   }
 
   flyTo(pos, dist = 1.15) {

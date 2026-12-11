@@ -290,9 +290,47 @@ function setDetail() {
 }
 
 function refine(dir) {
-  if (dir < 0) visible = Math.min(sampled, Math.max(visible + 1, visible * 2));
+  // Zoom IN → draw the whole generated sample at once: every point becomes
+  // visible and clickable immediately (the old doubling needed six wheel
+  // ticks to reveal a 200k population, and points outside the draw window
+  // could not be picked at all). Zoom OUT → halve the window for fill-rate,
+  // floor 256.
+  if (dir < 0) visible = sampled;
   else visible = Math.max(Math.min(sampled, 256), Math.floor(visible / 2));
   setDetail();
+  schedulePrefetch();
+}
+
+// --- derive prefetch ------------------------------------------------------
+// The worker caches derived wallet records; this warms that cache for the
+// drawn window in the background so clicks resolve from a map lookup instead
+// of waiting on a fresh derivation. Chunked (20k per message) and debounced —
+// one zoom gesture triggers one warm-up pass, and the interactive fast-lane
+// (deriveOne/vimDetail/omegaDetail) keeps priority in the worker queue.
+let prefetchedTo = 0;      // contiguous prefix of [0, visible) already warmed
+let prefetchInflight = false;
+let prefetchTimer = 0;
+let popToken = 0;          // bumped whenever the population is replaced
+
+function schedulePrefetch() {
+  if (!scalarWords || prefetchedTo >= visible) return;
+  clearTimeout(prefetchTimer);
+  prefetchTimer = setTimeout(runPrefetch, 250);
+}
+
+async function runPrefetch() {
+  if (prefetchInflight || !scalarWords || prefetchedTo >= visible) return;
+  prefetchInflight = true;
+  const token = popToken;
+  try {
+    while (prefetchedTo < visible && scalarWords && token === popToken) {
+      const to = Math.min(visible, prefetchedTo + 20000);
+      const res = await callWorker({ type: 'prefetch', from: prefetchedTo, to });
+      if (token !== popToken) return;   // population replaced mid-warm-up
+      prefetchedTo = Math.max(prefetchedTo, res.to);
+    }
+  } catch (_) { /* background warm-up — never surfaces to the user */ }
+  finally { prefetchInflight = false; }
 }
 
 // --- Ontological State Vector field Ω (MSE) ------------------------------
@@ -404,6 +442,10 @@ async function generate(total, seed = null) {
     throw err;
   }
   scalarWords = res.words;
+  // New population → the worker's record cache was rebuilt with it; restart
+  // the background warm-up from the fresh draw window.
+  prefetchedTo = 0;
+  popToken++;
   ui.setIndexStatus(null);   // a fresh population starts with an empty inverse index
   inspectedIndex = -1;   // the old index refers to a population that no longer exists
   wordCount = res.wordCount;
@@ -420,6 +462,7 @@ async function generate(total, seed = null) {
   const ms = performance.now() - t0;
   ui.setGenerationProgress(n, n);
   ui.toast('Universe generated · ' + formatGrouped(total) + ' mock wallets · ' + ms.toFixed(0) + 'ms (worker)');
+  schedulePrefetch();
 }
 
 // --- selection & the digital twin ----------------------------------------
@@ -460,6 +503,18 @@ async function describeStar(title, scalar, index, fly = false) {
   pendingWallet = { txt: res.txt, filename: res.filename };
   placeMarker(res.point.x, res.point.y, res.point.z);
   if (fly) controls.flyTo(new THREE.Vector3(res.point.x, res.point.y, res.point.z), 1.15);
+  // First paint: the derived record IS the answer to the click — show it
+  // now instead of holding the inspector hostage to two more round-trips.
+  const base = {
+    title,
+    record: res.record,
+    point: res.point,
+    downloadName: res.filename,
+    canSign: pendingIndex !== null,
+  };
+  ui.showStar({ ...base, vim: null, omega: null });
+  ui.setLatency(performance.now() - t0);
+  // Enrich with the VIM/Ω detail as each secondary round-trip lands.
   let vim = null, omega = null;
   if (index !== undefined && vimCache) {
     try {
@@ -475,8 +530,7 @@ async function describeStar(title, scalar, index, fly = false) {
     } catch (_) { /* Ω detail is optional */ }
   }
   if (stale()) return;     // the awaits above can outlive this selection
-  ui.showStar({ title, record: res.record, point: res.point, downloadName: res.filename, vim, omega, canSign: pendingIndex !== null });
-  ui.setLatency(performance.now() - t0);
+  ui.showStar({ ...base, vim, omega });
 }
 
 function selectIndex(i, fly = false) {
@@ -498,6 +552,7 @@ function revealStar(index, point) {
     visible = reveal.drawCount;
     setDetail();
   }
+  schedulePrefetch();   // the widened window wants warming too
   return reveal;
 }
 
@@ -677,8 +732,13 @@ function applyLiveModel(newModel, meta) {
     geo.setAttribute('aPhase', new THREE.BufferAttribute(res.phases, 1));
     geo.computeBoundingSphere();
     cachePopulation(res);
+    // Positions moved under the new model → cached point data is stale;
+    // the worker cleared its record cache with the reproject, so restart.
+    prefetchedTo = 0;
+    popToken++;
     const source = meta && meta.payload ? meta.payload.source : 'live data';
     ui.toast('Population overwritten from ' + source);
+    schedulePrefetch();
   }).catch((err) => {
     console.error(err);
     ui.toast('Reprojection failed: ' + (err && err.message || err));
@@ -1042,6 +1102,7 @@ const ui = initUI({
     controls.reset();
     visible = Math.min(sampled, 6000);
     setDetail();
+    schedulePrefetch();
   },
   onRotateToggle: () => {
     controls.autoRotate = !controls.autoRotate;
@@ -1080,6 +1141,15 @@ function animate(t) {
   const dt = Math.min((t - last) / 1000, 0.05);
   last = t;
   controls.update(dt);
+  // Track the near plane with the dolly distance: at the 0.05 zoom floor a
+  // fixed 0.01 near plane sits at 20% of the whole range and clips the points
+  // you are steering towards. Only ever shrinks below the old 0.01, so no
+  // framing that worked before changes.
+  const near = Math.max(0.001, Math.min(0.01, controls.distance * 0.04));
+  if (Math.abs(camera.near - near) > 1e-6) {
+    camera.near = near;
+    camera.updateProjectionMatrix();
+  }
   starUniforms.uTime.value = t / 1000;
   nebula.material.uniforms.uTime.value = t / 1000;
   nebula.position.copy(camera.position);
