@@ -7797,6 +7797,252 @@ section('DBR — the reconciliation sidecar refuses to become a balance instrume
   }
 }
 
+// ------------------------------------------------- holder-side nonce self-audit
+section('holder-side nonce self-audit (parseSignatures + auditNonces)');
+{
+  const { parseSignatures, auditNonces } = await import('../src/research.js');
+  const { publicKeyPoint: pkp, getPublicKey } = await import('../src/secp256k1.js');
+  const { modInverse } = await import('../src/txsign.js');
+
+  const modN = x => ((x % N) + N) % N;
+  const hex = n => '0x' + n.toString(16);
+  const hexBytes = b => '0x' + [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+
+  // Build a genuine reuse pair: the nonce really is the one behind r, and the
+  // signature algebra really is ECDSA, so verification has something to check.
+  // These keys are below the project's 2^128 operating floor on purpose — this
+  // is test-only arithmetic, not a demonstration of a reachable key.
+  const mkPair = (d, k, z1, z2) => {
+    const r = modN(pkp(k).x);
+    const sig = z => ({ r, s: modN(modInverse(k, N) * modN(z + r * d)), z, line: 0 });
+    return [sig(z1), sig(z2)];
+  };
+  const D = 987654321987654321987654321n;
+  const K = 314159265358979323846n;
+  const Z1 = 1111122222333334444455555n;
+  const Z2 = 6666677777888889999900001n;
+  const pair = mkPair(D, K, Z1, Z2);
+  const withLines = pair.map((s, i) => ({ ...s, line: i + 1 }));
+
+  // --- parser: accepts, rejects, never invents ---------------------------
+  {
+    const p = parseSignatures('# my signer\n' + hex(pair[0].r) + ', ' + hex(pair[0].s) + ', ' + hex(pair[0].z) + '\n\n  10, 20, 30  \n');
+    assert(p.length === 2, 'parser: comments, blank lines and spacing are tolerated');
+    assert(p[0].r === pair[0].r && p[0].z === pair[0].z, 'parser: numeric values survive round-trip');
+    assert(p[1].line === 4, 'parser: line numbers point at the source line (2 sigs + blanks)');
+    assert(p[0].r === modN(p[0].r) && p[0].s === modN(p[0].s), 'parser: r and s are already canonical mod n');
+  }
+  assertThrows(() => parseSignatures('0x1, 0x2, 0x3'), /at least 2/, 'parser: a single signature is refused');
+  assertThrows(() => parseSignatures('0x1, 0x2'), /need r, s, z/, 'parser: a short line is refused');
+  assertThrows(() => parseSignatures('0x1, 0x2, 0x3\nzz, 0x2, 0x3'), /not hex/, 'parser: non-hex is refused');
+  // The old parser reduced these mod n and INVENTED a signature — which could
+  // manufacture a false LEAK alarm (r = N+5 became r = 5).
+  assertThrows(() => parseSignatures(hex(N) + ', 0x2, 0x3\n0x4, 0x5, 0x6'), /r must be 1 <= r < n/, 'parser: r = n is refused, not reduced to 0');
+  assertThrows(() => parseSignatures(hex(N + 5n) + ', 0x2, 0x3\n0x4, 0x5, 0x6'), /r must be 1 <= r < n/, 'parser: r = n+5 is refused, not silently reduced to 5');
+  assertThrows(() => parseSignatures('0x0, 0x2, 0x3\n0x4, 0x5, 0x6'), /r must be 1 <= r < n/, 'parser: r = 0 is refused');
+  assertThrows(() => parseSignatures('0x2, 0x0, 0x3\n0x4, 0x5, 0x6'), /s must be 1 <= s < n/, 'parser: s = 0 is refused');
+  assertThrows(() => parseSignatures('0x2, ' + hex(N) + ', 0x3\n0x4, 0x5, 0x6'), /s must be 1 <= s < n/, 'parser: s = n is refused');
+  // A false alarm is the worst failure a defensive tool has: prove it is gone.
+  {
+    let falseAlarm = false;
+    try { auditNonces(parseSignatures('0x5, 0x6, 0x7\n' + hex(N + 5n) + ', 0x8, 0x9'), null); }
+    catch (_) { falseAlarm = true; }
+    assert(falseAlarm, 'parser: malformed input can no longer fabricate a repeated r (false LEAK)');
+  }
+
+  // --- clean set must be scoped, not reassuring -------------------------
+  {
+    const clean = auditNonces([
+      { r: 11n, s: 22n, z: 33n, line: 1 },
+      { r: 44n, s: 55n, z: 66n, line: 2 }
+    ], null);
+    assert(clean.verdictCode === 'CLEAN', 'clean set: verdict code is CLEAN');
+    assert(clean.reusedCount === 0 && clean.leaks.length === 0, 'clean set: nothing is reported as a leak');
+    assert(/no nonce REUSE/i.test(clean.verdict), 'clean set: wording is scoped to reuse');
+    assert(/not a clean bill of health/i.test(clean.verdict), 'clean set: explicitly denies being a safety guarantee');
+    assert(/biased/i.test(clean.verdict) && /cannot be detected/i.test(clean.verdict),
+      'clean set: names the attack it cannot see (biased/short nonces)');
+    assert(!/^CLEAN: no two signatures share a nonce/ .test(clean.verdict),
+      'clean set: the old unconditional "no leak in this set" claim is gone');
+  }
+
+  // --- the real leak ------------------------------------------------------
+  {
+    const res = auditNonces(withLines, null);
+    assert(res.verdictCode === 'LEAK', 'reuse: verdict code is LEAK');
+    assert(res.reusedCount === 1 && res.distinctR === 1, 'reuse: the shared r is detected exactly once');
+    const leak = res.leaks[0];
+    assert(leak.keyRecoverable === true, 'reuse: the key is reported as recoverable');
+    assert(leak.verifiedSelfConsistent === true, 'reuse: recovery passed the consistency check');
+    assert(leak.kind === 'recoverable', 'reuse: leak is classified as recoverable');
+    assert(leak.occurrences === 2 && leak.distinctZ === 2, 'reuse: occurrence and message counts are correct');
+    assert(Array.isArray(leak.pair) && leak.pair.length === 2 && leak.pair[0] === 1 && leak.pair[1] === 2,
+      'reuse: the offending line pair is identified');
+    assert(/move the funds/i.test(res.notes.join(' ')) && /RFC 6979/.test(res.notes.join(' ')),
+      'reuse: remedy names key rotation and RFC 6979');
+    // The whole covenant in one assertion: report the leak, never the key.
+    const json = JSON.stringify(res, (k, v) => typeof v === 'bigint' ? v.toString() : v);
+    assert(!json.includes(D.toString()), 'reuse: the recovered private key is NEVER placed on the result');
+    assert(!json.includes(D.toString(16)), 'reuse: nor as hex');
+    assert(!json.includes(K.toString()), 'reuse: the recovered nonce is never placed on the result');
+    assert(!('d' in leak) && !('k' in leak), 'reuse: no d/k field exists on the leak record');
+  }
+
+  // --- ±s: low-s normalised signatures must still recover -----------------
+  {
+    // A signer that normalises to low-s may have stored s2 or -s2. The old
+    // recoverFromPair returned the first in-range candidate, which was always
+    // the +s one, so the documented ±s retry was dead code.
+    const flipped = [{ ...withLines[0] }, { ...withLines[1], s: modN(-withLines[1].s) }];
+    const res = auditNonces(flipped, null);
+    assert(res.verdictCode === 'LEAK' && res.leaks[0].keyRecoverable,
+      '±s: a negated s still recovers the key (the -s branch is live)');
+    const viaDerived = mkPair(D, K, Z1, Z2);
+    const both = auditNonces([{ ...viaDerived[0], line: 1 }, { ...viaDerived[1], line: 2 }], null);
+    assert(both.leaks[0].keyRecoverable, '±s: the canonical +s pair verifies too');
+  }
+
+  // --- ownership proof: PUBLIC key, and a wrong key must say so ----------
+  {
+    const compressed = hexBytes(getPublicKey(D, true));
+    const uncompressed = hexBytes(getPublicKey(D, false));
+    const raw = uncompressed.slice(4);
+
+    const okc = auditNonces(withLines, compressed);
+    assert(okc.verdictCode === 'LEAK-CONFIRMED', 'claim: compressed public key confirms the leak');
+    assert(okc.claim.mode === 'compressed' && okc.claim.matched === true, 'claim: compressed key is recognised and matches');
+
+    const oku = auditNonces(withLines, uncompressed);
+    assert(oku.verdictCode === 'LEAK-CONFIRMED' && oku.claim.mode === 'xy', 'claim: uncompressed public key confirms the leak');
+    const okr = auditNonces(withLines, raw);
+    assert(okr.verdictCode === 'LEAK-CONFIRMED' && okr.claim.mode === 'xy', 'claim: raw x||y public key confirms the leak');
+
+    // A private scalar is still accepted, but only as an alternative form.
+    const oks = auditNonces(withLines, hex(D));
+    assert(oks.verdictCode === 'LEAK-CONFIRMED' && oks.claim.mode === 'scalar', 'claim: bare scalar still works (back-compat)');
+
+    // THE BUG THIS TASK EXISTS FOR: before this fix a wrong key reported
+    // verifiedSelfConsistent === true, because the check only asked whether
+    // d·G existed. It never looked at the supplied key at all.
+    const wrong = auditNonces(withLines, hex(D + 1n));
+    assert(wrong.claim.matched === false, 'claim: a wrong private key is reported as NOT matching');
+    assert(wrong.verdictCode === 'LEAK-CLAIM-MISMATCH', 'claim: a wrong key yields a mismatch verdict, not a confirmation');
+    assert(!/CONFIRMED LEAK/.test(wrong.verdict), 'claim: a wrong key never produces a confirmed-leak message');
+
+    const wrongPub = hexBytes(getPublicKey(D + 1n, true));
+    const wp = auditNonces(withLines, wrongPub);
+    assert(wp.claim.matched === false && wp.verdictCode === 'LEAK-CLAIM-MISMATCH',
+      'claim: a wrong PUBLIC key is caught too');
+
+    // Mutation check: the claimed key must actually reach the comparison.
+    assert(okc.claim.matched !== wp.claim.matched,
+      'claim: the supplied key changes the result (it is not decorative)');
+
+    const junk = auditNonces(withLines, 'this is not a key');
+    assert(junk.claim.error && junk.claim.provided, 'claim: unparseable input is reported, not swallowed');
+    assert(junk.claim.matched === null, 'claim: an unreadable key never claims a match');
+    assert(/NOT checked/i.test(junk.notes.join(' ')), 'claim: the user is told ownership was not checked');
+    assert(junk.leaks[0].keyRecoverable === true, 'claim: an unreadable claim does not suppress the real finding');
+
+    const cleanWithClaim = auditNonces([{ r: 11n, s: 22n, z: 33n, line: 1 }, { r: 44n, s: 55n, z: 66n, line: 2 }], compressed);
+    assert(cleanWithClaim.verdictCode === 'CLEAN' && cleanWithClaim.claim.matched === null,
+      'claim: with nothing recovered the match is null, never a false "verified"');
+  }
+
+  // --- duplicate signature vs genuine same-message repeat ----------------
+  {
+    const twice = [{ r: 5n, s: 6n, z: 7n, line: 1 }, { r: 5n, s: 6n, z: 7n, line: 2 }];
+    const dup = auditNonces(twice, null);
+    assert(dup.verdictCode === 'REPEATED-IDENTICAL', 'duplicate: the same signature listed twice is not called a leak');
+    assert(dup.leaks[0].keyRecoverable === false && dup.leaks[0].kind === 'identical',
+      'duplicate: no key is claimed recoverable from identical rows');
+    assert(/deterministic/i.test(dup.verdict), 'duplicate: explains that a deterministic signer reproduces itself');
+
+    const twin = [{ r: 5n, s: 6n, z: 7n, line: 1 }, { r: 5n, s: modN(-6n), z: 7n, line: 2 }];
+    const tw = auditNonces(twin, null);
+    assert(tw.verdictCode === 'REPEATED-IDENTICAL', 'duplicate: the +s/-s twin of a signature is not called a leak');
+
+    // A real same-nonce pair whose message hash matches but signature differs
+    // (different s) — reuse of k on the same message. No nonce information.
+    const sameMsg = [{ r: 9n, s: 8n, z: 7n, line: 1 }, { r: 9n, s: 6n, z: 7n, line: 2 }];
+    const sm = auditNonces(sameMsg, null);
+    assert(sm.verdictCode === 'SUSPECT' && sm.leaks[0].kind === 'same-message',
+      'same message, different s: flagged SUSPECT, never "clean"');
+  }
+
+  // --- corrupt / fabricated input must not cry wolf ----------------------
+  {
+    // Same r, different z, but the numbers cannot be real ECDSA (nothing
+    // verifies). The old code would have called this a LEAK and told the user
+    // to move funds. Genuine signatures always verify, so an unverified
+    // candidate means the INPUT is bad, not that the key is broken.
+    const bogus = [{ r: 9n, s: 8n, z: 7n, line: 1 }, { r: 9n, s: 6n, z: 5n, line: 2 }];
+    const bad = auditNonces(bogus, null);
+    assert(bad.verdictCode === 'INCONSISTENT', 'corrupt input: reports INCONSISTENT rather than a confident LEAK');
+    assert(bad.leaks[0].keyRecoverable === false && bad.leaks[0].candidateUnverified === true,
+      'corrupt input: the failed candidate is labelled, not promoted to a leak');
+    assert(!/move the funds/i.test(bad.notes.join(' ')), 'corrupt input: never tells the user to move funds');
+    assert(/corrupt|mis-copied|fabricated/i.test(bad.verdict), 'corrupt input: names the likely cause');
+    assert(!/compromised/i.test(bad.verdict.replace('says your key is compromised', '')),
+      'corrupt input: does not assert the key is compromised');
+  }
+
+  // --- recurrence: 3+ occurrences ---------------------------------------
+  {
+    const three = [
+      { ...withLines[0], line: 1 },
+      { ...withLines[1], line: 2 },
+      { r: withLines[0].r, s: modN(modInverse(K, N) * modN(55555n + withLines[0].r * D)), z: 55555n, line: 3 }
+    ];
+    const res = auditNonces(three, null);
+    assert(res.verdictCode === 'LEAK', '3 occurrences: still a LEAK');
+    assert(res.leaks[0].occurrences === 3 && res.leaks[0].distinctZ === 3, '3 occurrences: counted correctly');
+    assert(res.leaks[0].keyRecoverable, '3 occurrences: recovery still verifies');
+  }
+
+  // --- multiple independent leaks ---------------------------------------
+  {
+    const p2 = mkPair(D, K + 7n, Z1 + 1n, Z2 + 1n);
+    const both = auditNonces([
+      { ...withLines[0], line: 1 }, { ...withLines[1], line: 2 },
+      { ...p2[0], line: 3 }, { ...p2[1], line: 4 }
+    ], null);
+    assert(both.reusedCount === 2, 'multiple leaks: two distinct reused nonces are found');
+    assert(both.leaks.every(l => l.keyRecoverable), 'multiple leaks: both are recoverable');
+    assert(both.total === 4 && both.distinctR === 2, 'multiple leaks: totals are right');
+  }
+
+  // --- the demo still refuses to show a key -----------------------------
+  {
+    const { sameNonceDemo } = await import('../src/research.js');
+    for (let i = 0; i < 5; i++) {
+      const demo = sameNonceDemo();
+      assert(demo.sharedR === true, 'demo run ' + (i + 1) + ': the two signatures share r');
+      assert(demo.recoveredMatches === true, 'demo run ' + (i + 1) + ': recovery reproduces the demo key');
+      assert(demo.dPrefix.endsWith('…') && demo.dPrefix.length < 20, 'demo run ' + (i + 1) + ': key shown as a prefix only');
+      assert(demo.recoveredPrefix === null || demo.recoveredPrefix.length < 20,
+        'demo run ' + (i + 1) + ': recovered key shown as a prefix only');
+      assert(demo.dPrefix === demo.recoveredPrefix, 'demo run ' + (i + 1) + ': the prefixes agree');
+    }
+  }
+
+  // --- no keyspace machinery may leak into this module -------------------
+  {
+    const src = readFileSync(new URL('../src/research.js', import.meta.url), 'utf8');
+    // Check the import list and any call site, not prose: the vulnerability
+    // write-up legitimately mentions the word "sweep" when describing attacks.
+    const imports = (src.match(/^import[^;]+;/gm) || []).join('\n');
+    assert(!/population|sweepRange|deriveOne|worker-core|main\.js/.test(imports),
+      'covenant: the audit imports no scanning, generation or population machinery');
+    assert(/^import \{ N, publicKeyPoint, isWithinKeyRange \} from '.\/secp256k1.js';$/m.test(src),
+      'covenant: the audit depends on the curve and nothing else');
+    assert(!/\bsweepRange\s*\(|\benumerateRange\s*\(|riskQuotient\s*\(/i.test(src),
+      'covenant: no scanning or ranking function is called from the audit');
+    assert(!/fetch\s*\(|XMLHttpRequest|WebSocket/.test(src),
+      'covenant: the audit never opens a network connection');
+  }
+}
+
 // ---------------------------------------------------------------- benchmark
 section('derivation benchmark');
 const benchN = 2000;

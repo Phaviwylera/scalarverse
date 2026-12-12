@@ -192,17 +192,24 @@
     <p>
       Paste <b>your own</b> ECDSA signatures — one per line as
       <code>r, s, z</code> (hex or decimal; <code>z</code> is the message hash
-      mod n). The tool checks whether any two share a nonce (the same
+      mod n). The audit looks for two signatures that share a nonce (the same
       <code>r</code>), which makes the signing key recoverable by algebra. It
-      runs entirely in your browser and <b>does not print the recovered key</b>
-      — only whether recovery is possible, so you know to rotate and fix the
-      signer. Optionally paste your own key (hex scalar) to confirm the match.
+      runs entirely in your browser and <b>never prints a private key</b> — it
+      reports whether recovery is possible, so you know to rotate and fix the
+      signer.
+    </p>
+    <p>
+      Optionally give your <b>public</b> key to confirm that the leaked key is
+      yours. That is all the tool needs — <b>never paste a private key into a web
+      page</b>, including this one. A clean result means only that no nonce was
+      <i>reused</i>: a biased or predictable nonce leaves no trace in
+      <code>(r, s, z)</code> and cannot be found this way.
     </p>
     <textarea id="sigInput" class="input" rows="5" placeholder="# r, s, z   (one signature per line)
 0x…r1, 0x…s1, 0x…z1
 0x…r2, 0x…s2, 0x…z2"></textarea>
     <div class="controlrow">
-      <input id="pubInput" class="input" style="flex:1;min-width:200px" placeholder="(optional) your own key as hex scalar, to verify the match">
+      <input id="pubInput" class="input" style="flex:1;min-width:200px" placeholder="(optional) your PUBLIC key — 02/03… compressed, 04… uncompressed, or x||y">
       <button id="auditBtn" class="btn primary">Audit signatures</button>
     </div>
     <div class="out" id="auditOut"></div>
