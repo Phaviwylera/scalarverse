@@ -1264,8 +1264,9 @@ sign for keys obtained elsewhere. Full spec and limits:
 **Wallet lookup (generated sample)** — paste an Ethereum or Bitcoin address
 to find whether it belongs to a wallet *this session generated*: the camera
 flies to its star with full metadata (self-custody recovery). Any other
-address returns a plain "not part of this simulation" — no key material is
-ever derived for keys this system did not create. Scans run in the engine
+address comes back as *not found in this session's sample* — a fact about the
+sample, never a verdict on the address — and no key material is ever derived
+for keys this system did not create. Scans run in the engine
 worker with progress; bulk exports warm an address cache for instant hits.
 An optional one-click inverse index ("Build inverse index") derives the whole
 sampled manifold once (both key families per point, chunked, resumable, two
