@@ -63,11 +63,13 @@ shaped it:
 One `publicKeyPoint(scalar)` per sampled point yields both key families
 (ETH `keccak(uncompressed pubkey)[12:]` → 40-char lowercase hex; BTC
 `base58check(hash160(compressed pubkey))`), so the whole inverse map costs
-one derivation sweep, not two. Two entry points share the incremental,
+one derivation sweep, not two. The compressed key is derived from the
+uncompressed one rather than by a second multiplication (§5.1); before that
+change this sentence described an intention the code did not yet honour. Two entry points share the incremental,
 contiguous prefix `covered`:
 
 - `indexSample` (engine worker message, "Build inverse index · one pass" in
-  the panel) — an explicit, chunked full pass: 300 points per chunk 300 points per chunk with
+  the panel) — an explicit, chunked full pass: 300 points per chunk with
   yields between chunks (the engine's yieldToLoop in worker-core.js) (the engine stays responsive), progress
   events with `done/total`, and a result carrying throughput
   (`throughputPerSec`), per-family distinct counts and the collision audit.
@@ -370,6 +372,47 @@ from its parameters. `--population` and `--seed` are the sample; `--tca`,
 `--corpus`, `--state-mu` and `--graph` are forwarded to the layers above.
 
 ---
+
+### 5.1 What a first lookup costs
+
+The map layout above is about the *container*. The cost that dominates a first
+lookup is the *derivation*: the engine derives an address for every sample
+point it walks, and that is a secp256k1 scalar multiplication.
+
+`deriveWallet` computes **two** multiplications — one for the uncompressed key
+(the Ethereum address) and one for the compressed key (the Bitcoin P2PKH
+address). But the compressed key is not independent information: it is the
+x-coordinate of the same point plus the parity byte of y.
+
+```
+compressed[0]       = (y & 1) ? 0x03 : 0x02
+compressed[1..33]   = uncompressed[1..33]
+```
+
+So the second multiplication was pure waste. `addressPairOf(scalar)` derives
+both addresses from one multiplication and returns
+`{ ethereum, bitcoin }` — byte-identical to `deriveWallet`, asserted in the
+suite on 300 scalars because two paths that must agree are exactly the kind
+that quietly stop agreeing.
+
+| path | per point | 2,000-point index build |
+|---|---|---|
+| `deriveWallet` (2 × mul) | 1,272 µs | 2,609 ms |
+| `addressPairOf` (1 × mul) | 602 µs | **1,309 ms** |
+
+A worst-case first lookup (target at the end of a 2,000-point population) went
+from **2,594 ms to 1,520 ms**. Measured profile of what remains: deleting the
+hash-and-serialise work entirely and keeping only the point multiplication
+leaves 97% of the time, so there is no further saving available above the
+curve — the scan is now one multiplication per point and nothing else.
+
+There is deliberately **no algebraic shortcut** from an address to a sample
+index: the index is keyed on a hash of the point, and the sample has no
+ordering to exploit (tested — the address list is not correlated with sample
+order). Building the map is the only way to invert the mapping, which is why
+the incremental, resumable build and the model-independence of addresses (the
+index survives `setModel`, only a regeneration invalidates it) are what keep
+lookups cheap after the first one.
 
 ## 6. Files
 
