@@ -168,7 +168,7 @@ Camera: spherical orbit around origin (yaw/pitch/distance 3.15, spring-lerped, d
 2. **Cosmic voids** (2): deterministic push-out (`k = (radius+0.015)/d`), reclamped to the ball; a fixed fallback direction avoids degenerate re-entry.
 3. Wealth: Zipf-like `(1−rank)^2.8` (boosted for hub clusters); spectral class from `u[7]`; phase `u[8]`.
 
-`defaultModel()` declares clusters/voids/palette. **`population.js`** — `MAX_RENDER=200_000`, `randomScalars(n,bits,seed)` (crypto RNG or seeded xorshift32 for reproducibility, e.g. `__vsSeed` / DCL D01), `fillRange` writes positions/colors/sizes/phases. **`metrics.js`** — uniform-grid **k-NN** (`r_k`), median/quantile/percentileRank/weightedGeometricMean, `kthNeighborDistancesAsync` (chunked, yields), residual VIM machinery. **`mse.js`** — see §10. **`probes.js`** — deterministic boundary-probe generator with acceptance rules (the SIH injection engine).
+`defaultModel()` declares clusters/voids/palette. **`population.js`** — `MAX_RENDER=200_000`, `randomScalars(n,bits,seed,opts)` (crypto RNG when unseeded; seeded runs default to `hmac-ctr-sha256`, with `{scheme:'legacy'}` selecting the original xorshift32 stream that the published canon was cut from — e.g. `__vsSeed` / DCL D01), `fillRange` writes positions/colors/sizes/phases. **`metrics.js`** — uniform-grid **k-NN** (`r_k`), median/quantile/percentileRank/weightedGeometricMean, `kthNeighborDistancesAsync` (chunked, yields), residual VIM machinery. **`mse.js`** — see §10. **`probes.js`** — deterministic boundary-probe generator with acceptance rules (the SIH injection engine).
 
 Everything here is pure and isomorphic (runs in worker and Node tests), which is why the CLI and the browser share it bit-for-bit.
 

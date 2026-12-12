@@ -29,6 +29,9 @@
  */
 import { pointFromScalar } from './keyspace.js';
 import { N } from './secp256k1.js';
+import {
+  SEED_SCHEME, LEGACY_SEED_SCHEME, hmacCtrNext32, legacyNext32, cryptoNext32
+} from './population-prng.js';
 
 /**
  * Largest MATERIALISED sample. Raising this is a straight trade of click
@@ -171,51 +174,69 @@ export function sampleInRange(lo, hi, next32) {
 }
 
 /**
- * Mock scalars drawn uniformly from [2^128, 2^bits).
+ * Mock scalars drawn uniformly from [2^128, 2^bits), plus the provenance of
+ * the stream that produced them.
  *
- * By default these are CRYPTOGRAPHICALLY random, which means the same call
- * twice gives different populations — fine for a live universe, fatal for a
- * reproducible test. Passing `seed` switches to a deterministic stream
- * (xorshift32), so a run can be re-derived from its parameters alone. The
- * protocol requires the seeded path: sample(n, seed) must be a function of its
- * arguments (docs/FIP.md, falsification check F1b).
+ * Three sources, and they are not interchangeable:
+ *
+ *   - no seed            -> crypto.getRandomValues. The live universe. This is
+ *                           what "generate a universe" uses, and it is a real
+ *                           CSPRNG.
+ *   - seed, default      -> HMAC-SHA256 DRBG. Deterministic AND non-linear, so
+ *                           a run is re-derivable from its parameters alone
+ *                           (F1b) without the stream being predictable from a
+ *                           prefix of its own output.
+ *   - seed, legacy       -> xorshift32. Linear over GF(2), 2^32 states. Kept
+ *                           ONLY because the published canon in examples/ was
+ *                           cut from it; nothing new should ask for it.
  *
  * The lower bound is `MIN_SCALAR`, so **every draw is >= 2^128 by
  * construction** and no post-hoc filtering is needed or applied.
  */
-export function randomScalars(n, bits, seed = null) {
+export function randomScalars(n, bits, seed = null, opts = {}) {
+  const { next32, scheme } = makeStream(seed, opts);
   const { lo, hi } = drawRange(bits);
-
-  let next32;
-  if (seed !== null && seed !== undefined) {
-    let s = (seed >>> 0) || 0x9e3779b9;
-    next32 = () => {
-      s ^= s << 13; s >>>= 0;
-      s ^= s >>> 17;
-      s ^= s << 5; s >>>= 0;
-      return s;
-    };
-  } else if (globalThis.crypto && crypto.getRandomValues) {
-    // Bulk-fill in blocks: one getRandomValues call per 16k words rather than
-    // one per word, which is ~100x fewer syscalls on a 200k generation.
-    const block = new Uint32Array(16384);
-    // `at` starts past the end so the FIRST call fills the block. Starting at
-    // 0 served a zero-filled buffer: `at >= block.length` is false, so the
-    // refill never ran and the first 16,384 words returned were all zeros —
-    // every draw clamped to the floor, silently. Prime the index, not the
-    // buffer.
-    let at = block.length;
-    next32 = () => {
-      if (at >= block.length) { crypto.getRandomValues(block); at = 0; }
-      return block[at++];
-    };
-  } else {
-    next32 = () => Math.floor(Math.random() * 4294967296);
-  }
-
   const out = new Array(n);
   for (let i = 0; i < n; i++) out[i] = sampleInRange(lo, hi, next32);
   return out;
+}
+
+/**
+ * Which scheme a (seed, opts) pair selects -- without drawing anything.
+ *
+ * Callers that persist a population's provenance call this instead of
+ * re-deriving the rule, so the label and the stream cannot disagree.
+ */
+export function seedSchemeFor(seed, opts = {}) {
+  if (opts.scheme === 'legacy') return LEGACY_SEED_SCHEME;
+  if (seed === null || seed === undefined) return 'crypto-csprng';
+  return SEED_SCHEME;
+}
+
+/**
+ * Build the word source. Split out so the seeded and unseeded paths share one
+ * definition and a caller can ask what it got.
+ *
+ * `opts.scheme === 'legacy'` selects the xorshift32 stream by name. It is not
+ * the default and not implied by anything: a caller has to say so.
+ */
+export function makeStream(seed, opts = {}) {
+  if (opts.scheme === 'legacy') {
+    return {
+      next32: legacyNext32(seed === null || seed === undefined ? 1 : seed),
+      scheme: LEGACY_SEED_SCHEME
+    };
+  }
+  if (seed !== null && seed !== undefined) {
+    return { next32: hmacCtrNext32(seed), scheme: SEED_SCHEME };
+  }
+  if (globalThis.crypto && crypto.getRandomValues) {
+    return { next32: cryptoNext32(), scheme: 'crypto-csprng' };
+  }
+  return {
+    next32: () => Math.floor(Math.random() * 4294967296),
+    scheme: 'math-random-fallback'
+  };
 }
 
 /**

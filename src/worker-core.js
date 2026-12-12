@@ -10,7 +10,7 @@
  *   'reproject'    re-weight existing points under a new model
  */
 import { pointFromScalar, defaultModel } from './keyspace.js';
-import { randomScalars, fillRange } from './population.js';
+import { randomScalars, fillRange, seedSchemeFor } from './population.js';
 import { deriveWallet, ethereumAddressOf, scalarHex } from './derivation.js';
 import { scanWeakKeys } from './audit.js';
 import { checkScalarInSpace, MIN_SCALAR } from './population.js';
@@ -200,7 +200,11 @@ export async function handleMessage(msg, post) {
       // A live universe is unseeded by default (crypto RNG). Passing `seed`
       // makes the population reproducible, which is what DCL item D01 checks
       // and what any result must be re-derivable from.
-      const scalars = randomScalars(n, bits, msg.seed !== undefined ? msg.seed : null);
+      // `scheme: 'legacy'` reproduces the published canon in examples/ (cut from
+      // the original xorshift32 stream). Omit it for the hardened default.
+      const scalars = randomScalars(n, bits,
+        msg.seed !== undefined ? msg.seed : null,
+        msg.scheme ? { scheme: msg.scheme } : {});
       const arrays = {
         positions: new Float32Array(n * 3),
         colors: new Float32Array(n * 3),
@@ -243,6 +247,10 @@ export async function handleMessage(msg, post) {
         sizes: arrays.sizes, phases: arrays.phases, words,
         vim: { scores: vim.scores, thresholds: vim.thresholds, params: vim.params },
         omega: { omega: omega.omega, scalar: omega.scalar, thresholds: omega.thresholds, params: omega.params },
+        // Provenance: which stream produced this population. Without it a
+        // generator swap changes every published number silently.
+        seedScheme: seedSchemeFor(msg.seed !== undefined ? msg.seed : null,
+          msg.scheme ? { scheme: msg.scheme } : {}),
       });
       return;
     }

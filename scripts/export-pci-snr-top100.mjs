@@ -39,7 +39,9 @@ console.log(`generate: n=${N} bits=${BITS} seed=${SEED} …`);
 const t0 = Date.now();
 const posts = [];
 const post = (m) => posts.push(m);
-await handleMessage({ type: 'generate', id: 1, n: N, bits: BITS, seed: SEED }, post);
+// Pinned to the LEGACY stream: these artifacts are published as reproducible,
+// and they were cut from xorshift32 before the hardened default existed.
+await handleMessage({ type: 'generate', id: 1, n: N, bits: BITS, seed: SEED, scheme: 'legacy' }, post);
 const gen = posts.find((m) => m.id === 1 && m.type === 'result');
 if (!gen) {
   const err = posts.find((m) => m.type === 'error');
@@ -48,7 +50,7 @@ if (!gen) {
 console.log(`  done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 
 const model = defaultModel();
-const scalars = randomScalars(N, BITS, SEED);
+const scalars = randomScalars(N, BITS, SEED, { scheme: 'legacy' });
 const positions = new Float32Array(N * 3);
 const wealth = new Float64Array(N);
 for (let i = 0; i < N; i++) {
