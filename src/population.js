@@ -125,10 +125,24 @@ export function drawRange(bits) {
  * upper bound is the curve order, for the same reason drawRange caps there —
  * at or above N there is no key.
  */
-export function checkScalarInSpace(s) {
+export function checkScalarInSpace(s, bits = null) {
   if (typeof s !== 'bigint') return { ok: false, reason: 'not-a-scalar' };
   if (s < MIN_SCALAR) return { ok: false, reason: 'below-floor' };
   if (s >= N) return { ok: false, reason: 'at-or-above-curve-order' };
+  // The space also has a TOP, chosen by the selector. A scalar above it is a
+  // real key but not a star in the current universe, and the old locate path
+  // resolved that contradiction by masking the scalar down to its low `bits`
+  // bits — silently mapping a DIFFERENT number onto a star and reporting the
+  // masked value as if it were what the user pasted.
+  //
+  // Nothing in this project truncates a key. Refuse and name the operation
+  // instead; the caller can widen the space, which is a decision the user
+  // makes about their own universe rather than one the code makes about
+  // their scalar.
+  if (bits !== null && Number.isInteger(bits) && bits < 256) {
+    const top = 1n << BigInt(bits);
+    if (s >= top) return { ok: false, reason: 'above-space-top', top };
+  }
   return { ok: true, reason: null };
 }
 

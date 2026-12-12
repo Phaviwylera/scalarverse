@@ -668,7 +668,7 @@ function locateScalar(s) {
   // "Scalar located in the keyspace" — an answer about a point that does not
   // exist in this space. No scalar below 2^128 is part of the universe, so
   // there is nothing there to fly to.
-  const verdict = checkScalarInSpace(s);
+  const verdict = checkScalarInSpace(s, bits === 256 ? null : bits);
   if (!verdict.ok) {
     if (verdict.reason === 'below-floor') {
       ui.toast('Scalar is below the 2^128 floor — no such point exists in this space. '
@@ -680,23 +680,34 @@ function locateScalar(s) {
     }
     return null;
   }
-  const max = (1n << BigInt(bits)) - 1n;
-  if (s > max) {
-    ui.toast('Scalar exceeds 2^' + bits + ' — clamped to the space');
-    s &= max;
-    // Clamping can only move a value DOWN, so re-check the floor: a scalar
-    // marginally above 2^bits can mask to something below 2^128.
-    if (!checkScalarInSpace(s).ok) {
-      ui.toast('After clamping to 2^' + bits + ' the scalar falls below the 2^128 floor');
-      return null;
-    }
+
+  // The space has a top as well as a floor, and it is the selector's rung.
+  //
+  // This used to CLAMP: `s &= (1n << bits) - 1n`. That masks the scalar down to
+  // its low `bits` bits, which maps a DIFFERENT number onto a star and then
+  // renders the masked value as though it were what was pasted. A 236-bit
+  // scalar typed while the selector said 192 came back as its low 192 bits,
+  // displayed as "the scalar", with the wrong private key and the wrong
+  // addresses attached — and no error anywhere.
+  //
+  // Silently altering a key is never acceptable, and a clamp cannot be made
+  // safe by warning better: the user's number and the star's number are simply
+  // not the same. Refuse, say exactly what is wrong, and let the user widen
+  // the space, which is their decision to make about their own universe.
+  if (verdict.reason === 'above-space-top') {
+    ui.toast('This scalar is ' + s.toString(2).length + ' bits, but the space is set to 2^'
+      + bits + '. Nothing was truncated. Widen the space to a rung that contains it'
+      + ' (up to 2^256), or paste a scalar below 2^' + bits + '.');
+    return null;
   }
+
   const p = pointFromScalar(s, bits, model);
   controls.flyTo(new THREE.Vector3(p.x, p.y, p.z), 1.15);
   describeStar('Located scalar', s);
   ui.toast('Scalar located in the keyspace');
   return s;
 }
+
 
 // --- bulk export (worker) ------------------------------------------------
 async function exportAll(scope, onProgress) {
@@ -1295,7 +1306,20 @@ const ui = initUI({
     controls.autoRotate = !controls.autoRotate;
     return controls.autoRotate;
   },
-  onSpaceBits: (b) => { bits = b; },
+  onSpaceBits: (b) => {
+    // Changing the rung changes what a scalar MEANS: the projection masks to
+    // `bits`, and the floor/top tests are relative to it. The population on
+    // screen was drawn under the old rung, so leaving the two disagreeing
+    // would let `locate` answer about one space while the star field renders
+    // another. Say so at the moment it happens instead of letting the next
+    // lookup contradict the scene.
+    const hadPop = !!scalarWords;
+    bits = b;
+    if (hadPop) {
+      ui.toast('Space set to 2^' + b + '. The stars on screen were drawn at the previous rung'
+        + ' — generate a universe to match, or locate will use 2^' + b + '.');
+    }
+  },
   onToggle: (name, on) => {
     if (name === 'nebula') nebula.visible = on;
     else if (name === 'foam') foam.visible = on;
