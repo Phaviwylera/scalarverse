@@ -40,7 +40,9 @@ const fail = (step) => {
 
 console.log(`generate: n=${N} bits=${BITS} seed=${SEED} …`);
 const t0 = Date.now();
-await handleMessage({ type: 'generate', id: 1, n: N, bits: BITS, seed: SEED }, post);
+// Pinned to the LEGACY stream: these artifacts are published as reproducible,
+// and they were cut from xorshift32 before the hardened default existed.
+await handleMessage({ type: 'generate', id: 1, n: N, bits: BITS, seed: SEED, scheme: 'legacy' }, post);
 if (!resultOf(1)) fail('generate');
 console.log(`  done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 

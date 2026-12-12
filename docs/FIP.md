@@ -120,7 +120,25 @@ protocol bug; all three were real, and all three changed the code:
 1. **`F1b` — the population source was unseeded.** `randomScalars(n, bits)`
    drew from the CSPRNG, so the same call twice produced different universes
    and no run could be re-derived from its parameters. A `seed` argument was
-   added (xorshift32), and `sample(n, seed)` is now a function of its arguments.
+   added, and `sample(n, seed)` is now a function of its arguments.
+
+   The scheme behind that argument was xorshift32, which was the wrong choice
+   and has since been replaced. Xorshift32 is **linear over GF(2)**: 32
+   consecutive outputs determine the state, and therefore every past and
+   future draw, by solving a 32×32 linear system. It also coerced the seed
+   with `>>> 0`, so the mock universe had at most **2^32** distinct
+   instantiations and `seed 0` and `seed 4294967296` were literally the same
+   universe. F1b only asked for *determinism*, so it passed a generator that
+   was not cryptographically sound.
+
+   Seeded runs now default to **HMAC-SHA256 counter mode** (`hmac-ctr-sha256`),
+   the PRF construction HKDF-Expand uses, with a 32-bit block counter. It is
+   non-linear (predicting output requires breaking HMAC) and absorbs the seed
+   at full precision, so seeds differing only above bit 32 are distinct. The
+   canon in `examples/` was cut from xorshift32 and is still reproduced — but
+   only when a caller asks for `{ scheme: 'legacy' }` explicitly, which is what
+   the export scripts and the canon pin now do. The default and the legacy
+   stream are pinned apart by tests, so neither can change silently.
 2. **`F5` — the interior null was an artefact.** It jittered existing points by
    1e-3, creating near-duplicates: `r_k` collapsed, locality saturated, entropy
    fell, and the "null" moved Ω by as much as the probes did for an unrelated

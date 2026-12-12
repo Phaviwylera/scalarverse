@@ -605,7 +605,9 @@ section('readiness manifest (own generated wallets) + key audit');
     // A scan over uniformly random keys must be NEARLY EMPTY. The placeholder
     // bug made it 18.5%: "...." (the non-printable stand-in) counted as a
     // repeated token. If that ever comes back, this catches it.
-    const sample = randomScalars(20000, 256, 20261211);
+    // Canonical sample: the published 0.13% flag rate was measured on this
+    // exact stream, so it is pinned to the legacy scheme.
+    const sample = randomScalars(20000, 256, 20261211, { scheme: 'legacy' });
     const scan = scanWeakKeys(sample.map((v, i) => ({ index: i, scalar: v })));
     assert(scan.scanned === 20000, 'the scan covers every key it was given');
     const rate = scan.flagged / scan.scanned;
@@ -7287,7 +7289,7 @@ section('PCI — the Possession Confidence Index (bounded by what is known)');
   // --- the measured bridge, on a real sample ----------------------------
   const N = 2000, BITS = 256, SEED = 20261211;
   const pciModel = defaultModel();
-  const pciScalars = drawScalars(N, BITS, SEED);
+  const pciScalars = drawScalars(N, BITS, SEED, { scheme: 'legacy' });
   const pciPositions = new Float32Array(N * 3);
   const pciWealth = new Float64Array(N);
   for (let i = 0; i < N; i++) {
@@ -7433,7 +7435,7 @@ section('SNR_Max — the ranked list is bounded by the sample, not by a hidden c
   // K is clamped by the sample, so a request larger than n yields n rows.
   const { SNR_DEFAULTS, computeSnrMax } = await import('../src/snr.js');
   const N = 4000;
-  const scalars = drawScalars(N, 256, 20261211);
+  const scalars = drawScalars(N, 256, 20261211, { scheme: 'legacy' });
   const positions = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) {
     positions[i * 3] = Math.sin(i * 12.9898) * 0.9;
@@ -7584,7 +7586,7 @@ section('population — no generated key can fall below the 2^128 floor');
   // the floor and nothing at or above the top survives.
   const FLOOR = 1n << 128n;
   for (const bits of [160, 192, 224, 256]) {
-    const draws = sampleScalars(2000, bits, 20261211);
+    const draws = sampleScalars(2000, bits, 20261211, { scheme: 'legacy' });
     const below = draws.filter((v) => v < FLOOR).length;
     assert(below === 0, 'no sub-floor scalar at ' + bits + ' bits (got ' + below + ')');
     assert(draws.every((v) => v >= FLOOR && v < (1n << BigInt(bits))), 'every draw at ' + bits + ' bits lies in [2^128, 2^' + bits + ')');
@@ -7652,7 +7654,11 @@ section('population — no generated key can fall below the 2^128 floor');
   // tuple (188733). If rejection renumbered the stream, that index would hold a
   // different scalar and every published row would be stale.
   const { randomScalars: reproduce } = await import('../src/population.js');
-  const canon = reproduce(188734, 256, 20261211);
+  // Reproduced through the LEGACY scheme on purpose: examples/ was cut from
+  // the xorshift32 stream, and the hardened default deliberately produces a
+  // different (stronger) stream. Asking for legacy here is the assertion that
+  // the published artifact is still re-derivable, not that it is regenerated.
+  const canon = reproduce(188734, 256, 20261211, { scheme: 'legacy' });
   assert(canon[188733] === 0x196aece9da0a3cd22f96715ad61571047e8c6ede99ad39d5ec67555edf5e5138n,
     'seed 20261211 still yields the published rank-1 scalar at its published index');
   assert(canon.every((v) => v >= FLOOR), 'and the canonical 188,734-draw stream never dips below the floor');
@@ -8040,6 +8046,123 @@ section('holder-side nonce self-audit (parseSignatures + auditNonces)');
       'covenant: no scanning or ranking function is called from the audit');
     assert(!/fetch\s*\(|XMLHttpRequest|WebSocket/.test(src),
       'covenant: the audit never opens a network connection');
+  }
+}
+
+// ------------------------------------------- seeded PRNG hardening (F1b + CSPRNG)
+section('seeded PRNG — hardened default, canonical legacy stream still reproducible');
+{
+  const {
+    randomScalars: draw, makeStream, seedSchemeFor,
+    MIN_SCALAR
+  } = await import('../src/population.js');
+  const {
+    SEED_SCHEME, LEGACY_SEED_SCHEME, hmacCtrNext32, legacyNext32
+  } = await import('../src/population-prng.js');
+  const { getPublicKey } = await import('../src/secp256k1.js');
+
+  const CANON_SEED = 20261211;
+  const CANON_RANK1 = 0x196aece9da0a3cd22f96715ad61571047e8c6ede99ad39d5ec67555edf5e5138n;
+
+  // --- the default seeded scheme is no longer xorshift32 -----------------
+  assert(SEED_SCHEME === 'hmac-ctr-sha256', 'the hardened scheme is HMAC-SHA256 counter mode');
+  assert(LEGACY_SEED_SCHEME === 'legacy-xorshift32', 'the legacy scheme keeps its name for provenance');
+  assert(seedSchemeFor(CANON_SEED) === SEED_SCHEME, 'a seeded draw defaults to the hardened scheme');
+  assert(seedSchemeFor(null) === 'crypto-csprng', 'an unseeded draw is labelled as the crypto CSPRNG');
+  assert(seedSchemeFor(CANON_SEED, { scheme: 'legacy' }) === LEGACY_SEED_SCHEME,
+    'legacy must be requested explicitly, never implied');
+
+  // --- the live universe is still crypto ---------------------------------
+  {
+    const a = draw(4, 256);
+    const b = draw(4, 256);
+    assert(a.some((v, i) => v !== b[i]),
+      'unseeded draws differ between calls (the live universe is not deterministic)');
+    assert(a.every((v) => v >= MIN_SCALAR), 'unseeded draws respect the 2^128 floor');
+    const st = makeStream(null);
+    assert(st.scheme === 'crypto-csprng', 'the unseeded stream is sourced from crypto.getRandomValues');
+  }
+
+  // --- reproducibility survives the swap (F1b) ---------------------------
+  {
+    const a = draw(64, 256, CANON_SEED);
+    const b = draw(64, 256, CANON_SEED);
+    assert(a.every((v, i) => v === b[i]), 'F1b: same seed still gives the same population');
+    const c = draw(64, 256, CANON_SEED + 1);
+    assert(a.some((v, i) => v !== c[i]), 'a different seed gives a different population');
+  }
+
+  // --- it is a REAL swap: the stream changed -----------------------------
+  {
+    const modern = draw(8, 256, CANON_SEED);
+    const legacy = draw(8, 256, CANON_SEED, { scheme: 'legacy' });
+    assert(modern.some((v, i) => v !== legacy[i]),
+      'the hardened default is not a silent no-op — it produces a different stream');
+  }
+
+  // --- the 2^32 universe collision is gone -------------------------------
+  {
+    // Under xorshift32 the seed is coerced with >>> 0, so these were the SAME
+    // universe: the mock universe had at most 2^32 distinct instantiations.
+    const s0 = draw(4, 256, 0);
+    const s2_32 = draw(4, 256, 4294967296);
+    assert(s0.some((v, i) => v !== s2_32[i]),
+      'seed 0 and seed 2^32 are now distinct universes');
+    const l0 = draw(4, 256, 0, { scheme: 'legacy' });
+    const l2_32 = draw(4, 256, 4294967296, { scheme: 'legacy' });
+    assert(l0.every((v, i) => v === l2_32[i]),
+      'the legacy scheme still aliases them — that is the documented defect it must keep');
+    // Full-precision seeds above 2^32 are all distinct now.
+    const hiA = draw(4, 256, (1n << 200n) + 1n);
+    const hiB = draw(4, 256, (1n << 200n) + 2n);
+    assert(hiA.some((v, i) => v !== hiB[i]), '256-bit seeds differing in the low bit are distinct');
+  }
+
+  // --- non-linearity: the property xorshift32 lacks ----------------------
+  {
+    // xorshift32's step is GF(2)-linear, so step(a ^ b) === step(a) ^ step(b):
+    // 32 outputs fully determine the state. The hardened stream must NOT be
+    // linear, or the same algebraic recovery applies.
+    const step = (s) => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; };
+    const x = 0x1234, y = 0x4321;
+    assert(step(x ^ y) === (step(x) ^ step(y)),
+      'xorshift32 is confirmed GF(2)-linear (this is exactly why it is not a CSPRNG)');
+
+    // Sample the hardened stream as a function of the seed, at three seeds
+    // chosen so that seed_A ^ seed_B == seed_C would hold for a linear map.
+    const one = (seed) => { const n = hmacCtrNext32(seed); return n(); };
+    const a = one(0x11), b = one(0x22), c = one(0x33);
+    assert((a ^ b) !== c, 'the hardened stream is not GF(2)-linear across seeds');
+    const d1 = hmacCtrNext32(7), d2 = hmacCtrNext32(7);
+    assert(d1() === d2(), 'the hardened stream is deterministic for a given seed');
+  }
+
+  // --- canonical reproduction still works, explicitly --------------------
+  {
+    const canon = draw(188734, 256, CANON_SEED, { scheme: 'legacy' });
+    assert(canon[188733] === CANON_RANK1,
+      'examples/ rank-1 is still reproduced at index 188733 via the legacy scheme');
+    assert(canon.every((v) => v >= MIN_SCALAR), 'the canonical stream never dips below the floor');
+    // And the hardened default does NOT reproduce it — the pin cannot pass by
+    // accident if the scheme argument is ever dropped.
+    const modernCanon = draw(188734, 256, CANON_SEED);
+    assert(modernCanon[188733] !== CANON_RANK1,
+      'the hardened default produces a different population (canon pin is scheme-specific)');
+  }
+
+  // --- statistical sanity on the new stream ------------------------------
+  {
+    const N = 4000;
+    const v = draw(N, 256, CANON_SEED);
+    assert(new Set(v.map(String)).size === N, 'no duplicate scalars in ' + N + ' draws');
+    let ones = 0, total = 0;
+    for (const s of v) for (let b = 0; b < 256; b++) { if ((s >> BigInt(b)) & 1n) ones++; total++; }
+    const rate = ones / total;
+    assert(Math.abs(rate - 0.5) < 0.01, 'bit balance is 0.5 ± 0.01 (got ' + rate.toFixed(4) + ')');
+    assert(v.every((s) => s >= MIN_SCALAR), 'every hardened draw is above the floor');
+    // Address derivation still consumes them: they are real scalar values.
+    const pub = getPublicKey(v[0], true);
+    assert(pub && pub.length === 33, 'a hardened draw derives a valid public key');
   }
 }
 
