@@ -284,11 +284,19 @@ await $('exportReadiness').onclick({ currentTarget: $('exportReadiness') });
 assert(globalThis.__smoke.downloads.includes('Scalarverse_Readiness_Manifest.json'), 'readiness manifest downloaded');
 assert($('exportReadiness').disabled === false, 'manifest button re-enabled');
 
-// 8b) plain address list export — two values per line, no key material
+// 8b) plain address list export — one address per line, no key material.
+// #75 split this into two buttons: `exportAddrOnly` writes the address-only
+// file, while `exportAddressTxt` writes addresses + scalars. This step was
+// still driving the old button and asserting the old filename, so it failed
+// against correct code. Drive the button that owns the file being asserted.
 console.log('\n== DOM smoke: address list export');
 $('exportScope').value = 'visible';
-await $('exportAddressTxt').onclick({ currentTarget: $('exportAddressTxt') });
+await $('exportAddrOnly').onclick({ currentTarget: $('exportAddrOnly') });
 assert(globalThis.__smoke.downloads.includes('Scalarverse_Addresses.txt'), 'Scalarverse_Addresses.txt downloaded');
+// The other button is still wired, and produces its own, distinct file.
+await $('exportAddressTxt').onclick({ currentTarget: $('exportAddressTxt') });
+assert(globalThis.__smoke.downloads.includes('Scalarverse_Addresses_Scalars.txt'),
+  'Scalarverse_Addresses_Scalars.txt downloaded by the other button');
 assert($('exportAddressTxt').disabled === false, 'address export button re-enabled');
 {
   const content = globalThis.__smoke.lastDownloadContent;

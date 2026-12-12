@@ -8166,6 +8166,97 @@ section('seeded PRNG — hardened default, canonical legacy stream still reprodu
   }
 }
 
+// ------------------------------------------- wallet lookup: index build cost path
+section('wallet lookup — one multiplication per indexed point, identical keys');
+{
+  const { addressPairOf, deriveWallet, ethereumAddressOf } =
+    await import('../src/derivation.js');
+  const { handleMessage } = await import('../src/worker-core.js');
+  const { randomScalars } = await import('../src/population.js');
+
+  const SCALARS = randomScalars(300, 160, 13, { scheme: 'legacy' });
+
+  // --- addressPairOf must be indistinguishable from the old paths ---------
+  let ethMismatch = 0, btcMismatch = 0;
+  for (const s of SCALARS) {
+    const pair = addressPairOf(s);
+    const rec = deriveWallet(s);
+    if (pair.ethereum !== rec.public_ethereum_address) ethMismatch++;
+    if (pair.bitcoin !== rec.bitcoin_address) btcMismatch++;
+    if (pair.ethereum !== ethereumAddressOf(s)) ethMismatch++;
+  }
+  assert(ethMismatch === 0, 'addressPairOf reproduces the Ethereum address exactly on 300 scalars');
+  assert(btcMismatch === 0, 'addressPairOf reproduces the Bitcoin address exactly on 300 scalars');
+
+  // The compressed key is derived as a slice of the uncompressed one, with the
+  // parity byte standing in for the second scalar multiplication. If that
+  // shortcut is wrong the Bitcoin address would still be wrong, but pin the
+  // property directly so the reasoning is visible.
+  {
+    const { getPublicKey, N } = await import('../src/secp256k1.js');
+    const s = SCALARS[7];
+    const un = getPublicKey(s, false), co = getPublicKey(s, true);
+    const rebuilt = new Uint8Array(33);
+    rebuilt[0] = (un[64] & 1) ? 0x03 : 0x02;
+    rebuilt.set(un.subarray(1, 33), 1);
+    assert(rebuilt.length === co.length && rebuilt.every((b, i) => b === co[i]),
+      'the compressed key is exactly the uncompressed x-coordinate plus its y parity');
+
+    // Out-of-range scalars have no address: null, never a throw.
+    assert(addressPairOf(0n) === null, 'addressPairOf refuses scalar 0');
+    assert(addressPairOf(N) === null, 'addressPairOf refuses the curve order N');
+    assert(addressPairOf(-1n) === null, 'addressPairOf refuses a negative scalar');
+  }
+
+  // --- the worker's index still resolves both families -------------------
+  const call = (msg) => new Promise((res) =>
+    handleMessage(msg, (m) => { if (m.type === 'result') res(m); })
+      .catch((e) => res({ error: e.message })));
+  const P = 400;
+  await handleMessage({ type: 'generate', id: 1, n: P, bits: 160, seed: 13, scheme: 'legacy' }, () => {});
+  const pop = randomScalars(P, 160, 13, { scheme: 'legacy' });
+
+  let wrongEth = 0, wrongBtc = 0;
+  for (const i of [0, 1, 199, 398, 399]) {
+    const rec = deriveWallet(pop[i]);
+    const e = await call({ type: 'findAddress', id: 10 + i, address: rec.public_ethereum_address, kind: 'ethereum' });
+    const b = await call({ type: 'findAddress', id: 100 + i, address: rec.bitcoin_address, kind: 'bitcoin' });
+    if (!e.found || e.index !== i) wrongEth++;
+    if (!b.found || b.index !== i) wrongBtc++;
+  }
+  assert(wrongEth === 0, 'every probed Ethereum address resolves to its own sample index');
+  assert(wrongBtc === 0, 'every probed Bitcoin address resolves to its own sample index');
+
+  // --- coverage is self-describing --------------------------------------
+  {
+    await handleMessage({ type: 'generate', id: 2, n: P, bits: 160, seed: 13, scheme: 'legacy' }, () => {});
+    const early = deriveWallet(pop[3]).public_ethereum_address;
+    const hit = await call({ type: 'findAddress', id: 3, address: early, kind: 'ethereum' });
+    assert(hit.found && hit.index === 3, 'a hit reports the index it found');
+    assert(hit.n === P, 'a hit result carries the population size it was scoped to');
+    assert(hit.covered === 4, 'coverage after a hit at index 3 is the prefix [0,4)');
+    assert(hit.covered <= hit.n, 'covered never exceeds n — the pair is internally consistent');
+
+    const missAddr = '0x' + 'ab'.repeat(20);
+    const miss = await call({ type: 'findAddress', id: 4, address: missAddr, kind: 'ethereum' });
+    assert(miss.found === false, 'a foreign address is reported as a miss');
+    assert(miss.n === P && miss.covered === P,
+      'a miss result is self-describing: covered === n after a full scan');
+    assert(miss.collisions === 0, 'the injectivity audit reports zero collisions on the sample');
+  }
+
+  // --- the index survives a re-model but not a regeneration -------------
+  {
+    const before = await call({ type: 'findAddress', id: 5, address: deriveWallet(pop[10]).public_ethereum_address, kind: 'ethereum' });
+    assert(before.found, 'index resolves before setModel');
+    const { defaultModel } = await import('../src/keyspace.js');
+    await handleMessage({ type: 'setModel', id: 6, model: defaultModel(160) }, () => {});
+    const after = await call({ type: 'findAddress', id: 7, address: deriveWallet(pop[10]).public_ethereum_address, kind: 'ethereum' });
+    assert(after.found && after.index === 10 && after.cached === true,
+      'addresses are model-independent: the index survives setModel and still serves O(1)');
+  }
+}
+
 // ---------------------------------------------------------------- benchmark
 section('derivation benchmark');
 const benchN = 2000;
