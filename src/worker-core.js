@@ -14,7 +14,7 @@ import { randomScalars, fillRange, seedSchemeFor } from './population.js';
 import { deriveWallet, ethereumAddressOf, scalarHex } from './derivation.js';
 import { scanWeakKeys } from './audit.js';
 import { checkScalarInSpace, MIN_SCALAR } from './population.js';
-import { buildWalletTxt, buildDumpJson, buildReadinessManifest, buildAddressTxt, addressTxtCount, walletFilename } from './export.js';
+import { buildWalletTxt, buildDumpJson, buildReadinessManifest, buildAddressTxt, buildAddressOnlyTxt, addressTxtCount, walletFilename } from './export.js';
 import { computeVim, VIM_DEFAULTS, kthNeighborDistancesAsync } from './metrics.js';
 import { generateProbes } from './probes.js';
 import { computeOmega, omegaConfidence, stressTestSIH, OMEGA_DEFAULTS } from './mse.js';
@@ -278,9 +278,10 @@ export async function handleMessage(msg, post) {
       };
       fillRange(arrays, scalars, 0, n, bits, model);
       const prevAddr = state.addrIndex; // addresses are model-independent — cache stays valid
+      const prevAddrList = state.addrList, prevAddrListCovered = state.addrListCovered; // same: keep the ordered address cache
       // …but the derive cache holds POINTS, which this reproject moves:
       // rebuild it rather than serve positions from the old model.
-      state = { words, wordCount: wc, n, bits, arrays, vim: null, omega: null, addrIndex: prevAddr || freshAddrIndex(), recordCache: new Map() };
+      state = { words, wordCount: wc, n, bits, arrays, vim: null, omega: null, addrIndex: prevAddr || freshAddrIndex(), addrList: prevAddrList || null, addrListCovered: prevAddrListCovered || 0, recordCache: new Map() };
       const vim = computeVimState(arrays, scalars, bits, model);
       const omega = computeOmegaState(arrays, scalars, bits, model);
       state.vim = vim;
@@ -369,17 +370,43 @@ export async function handleMessage(msg, post) {
       const { words, wordCount, bits, from, to, scope, requestedTotal, sampleCount } = msg;
       const payloadKind = msg.payload === 'readiness' ? 'readiness'
         : msg.payload === 'addresses' ? 'addresses'
+        : msg.payload === 'addresses_only' ? 'addresses_only'
         : 'dump';
-      const records = [];
       const total = to - from;
+
+      // Fast path for the two address text exports: if this universe's
+      // addresses are already cached for [from, to), build the file straight
+      // from the cache — no re-derivation. The addresses were computed once
+      // (the expensive k*G step); both buttons and every repeat click read
+      // the same cache. This caches THIS tool's own generated set only; it
+      // does not speed up deriving new scalars.
+      if ((payloadKind === 'addresses' || payloadKind === 'addresses_only')
+          && Array.isArray(state.addrList) && (state.addrListCovered || 0) >= to && from === 0) {
+        const cachedRecs = [];
+        for (let i = from; i < to; i++) {
+          const e = state.addrList[i];
+          if (e) cachedRecs.push({ public_ethereum_address: e.eth, scalar_value: e.scalar });
+        }
+        post({ type: 'progress', id, done: total, total });
+        const txtC = payloadKind === 'addresses_only'
+          ? buildAddressOnlyTxt(cachedRecs) : buildAddressTxt(cachedRecs);
+        post({ type: 'result', id, txt: txtC, count: addressTxtCount(cachedRecs), payload: payloadKind, cached: true });
+        return;
+      }
+
+      const records = [];
+      if (!state.addrList) { state.addrList = []; state.addrListCovered = 0; }
       for (let i = from; i < to; i++) {
         const scalar = scalarFromWords(words, i * wordCount, wordCount);
         const rec = deriveWallet(scalar);
         const p = pointFromScalar(scalar, bits, model);
         records.push({ index: i, ...rec, ...p });
         cacheAddr(i, rec);
+        // populate the ordered address-list cache (address + scalar only)
+        state.addrList[i] = { eth: rec.public_ethereum_address, scalar: rec.scalar_value };
         if ((i - from) % 2000 === 0) post({ type: 'progress', id, done: i - from, total });
       }
+      if (from === 0) state.addrListCovered = Math.max(state.addrListCovered || 0, to);
       if (state.addrIndex && from <= state.addrIndex.covered) {
         state.addrIndex.covered = Math.max(state.addrIndex.covered, to);
       }
@@ -394,8 +421,9 @@ export async function handleMessage(msg, post) {
       // The plain address list carries NO key material, so it is built here
       // from the derived records and returned as text rather than JSON. One
       // "<address> <scalar>" line per wallet, nothing else.
-      if (payloadKind === 'addresses') {
-        const txt = buildAddressTxt(records);
+      if (payloadKind === 'addresses' || payloadKind === 'addresses_only') {
+        const txt = payloadKind === 'addresses_only'
+          ? buildAddressOnlyTxt(records) : buildAddressTxt(records);
         post({ type: 'result', id, txt, count: addressTxtCount(records), payload: payloadKind });
         return;
       }

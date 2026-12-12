@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { pointFromScalar, formatGrouped, defaultModel } from './keyspace.js';
 import { MAX_RENDER, DEFAULT_SAMPLE, checkScalarInSpace } from './population.js';
-import { downloadFile, buildWeakKeyTxt, buildWeakKeyReport } from './export.js';
+import { downloadFile, buildWeakKeyTxt, buildWeakKeyReport, chooseSaveFolder, hasSaveFolder, saveFolderName } from './export.js';
 import { OrbitControls } from './controls.js';
 import { screenBasis, keyToDirection, stepFrom, neighbourWindow } from './navigate.js';
 import { initUI } from './ui.js';
@@ -727,7 +727,7 @@ async function exportAll(scope, onProgress) {
 async function exportAddressTxt(scope, onProgress) {
   const from = 0;
   const to = scope === 'visible' ? visible : sampled;
-  if (to <= from) { ui.toast('Generate a universe first'); return; }
+  if (!scalarWords || to <= from) { ui.toast('Generate a universe first'); return; }
   const t0 = performance.now();
   const res = await callWorker({
     type: 'deriveBatch',
@@ -737,9 +737,28 @@ async function exportAddressTxt(scope, onProgress) {
     sampleCount: sampled,
   }, onProgress);
   if (!res.txt) { ui.toast('No valid wallets to write'); return; }
+  downloadFile('Scalarverse_Addresses_Scalars.txt', res.txt, 'text/plain');
+  const ms = performance.now() - t0;
+  ui.toast('Addresses + scalars · ' + formatGrouped(BigInt(res.count)) + ' lines · ' + (res.cached ? 'cached · ' : '') + (ms / 1000).toFixed(1) + 's');
+}
+
+/** Addresses only — one address per line, no scalar/key material. */
+async function exportAddrOnly(scope, onProgress) {
+  const from = 0;
+  const to = scope === 'visible' ? visible : sampled;
+  if (!scalarWords || to <= from) { ui.toast('Generate a universe first'); return; }
+  const t0 = performance.now();
+  const res = await callWorker({
+    type: 'deriveBatch',
+    payload: 'addresses_only',
+    words: scalarWords, wordCount, bits, from, to, scope,
+    requestedTotal: requestedTotal.toString(10),
+    sampleCount: sampled,
+  }, onProgress);
+  if (!res.txt) { ui.toast('No valid wallets to write'); return; }
   downloadFile('Scalarverse_Addresses.txt', res.txt, 'text/plain');
   const ms = performance.now() - t0;
-  ui.toast('Addresses · ' + formatGrouped(BigInt(res.count)) + ' lines · ' + (ms / 1000).toFixed(1) + 's');
+  ui.toast('Addresses · ' + formatGrouped(BigInt(res.count)) + ' lines · ' + (res.cached ? 'cached · ' : '') + (ms / 1000).toFixed(1) + 's');
 }
 
 /** Readiness manifest — wallets THIS system generated, unsigned templates. */
@@ -859,6 +878,13 @@ const ui = initUI({
   onExportAll: exportAll,
   onExportReadiness: exportReadiness,
   onExportAddressTxt: exportAddressTxt,
+  onExportAddrOnly: exportAddrOnly,
+  onChooseFolder: async () => {
+    const ok = await chooseSaveFolder();
+    if (ok) ui.toast('Saving downloads to folder: ' + saveFolderName());
+    else ui.toast('Folder not set — downloads go to your browser download folder');
+    return { ok, name: saveFolderName() };
+  },
   onExportState: exportProofStructure,
   onOdal: async () => {
     if (!scalarWords) { ui.toast('Generate a manifold first'); return null; }

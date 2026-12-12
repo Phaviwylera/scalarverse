@@ -121,6 +121,22 @@ export function buildAddressTxt(records) {
 }
 
 /** Count of lines buildAddressTxt would emit, without building the string. */
+/**
+ * Address-only list — one "<public_ethereum_address>" per line, no scalar,
+ * no key material. The fast/plain half of the split export.
+ */
+export function buildAddressOnlyTxt(records) {
+  if (!Array.isArray(records)) throw new TypeError('buildAddressOnlyTxt: records must be an array');
+  const lines = [];
+  for (const r of records) {
+    if (!r || r.valid === false) continue;
+    const address = r.public_ethereum_address;
+    if (typeof address !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(address)) continue;
+    lines.push(address);
+  }
+  return lines.length ? lines.join('\n') + '\n' : '';
+}
+
 export function addressTxtCount(records) {
   if (!Array.isArray(records)) return 0;
   let n = 0;
@@ -269,8 +285,55 @@ export function buildWeakKeyReport({ scan, rows, population = {}, generatedAt = 
   };
 }
 
+// Optional saved directory handle (File System Access API). When the user
+// picks a folder once, files are written straight into it; otherwise we fall
+// back to the normal browser download (which lands in the browser's download
+// folder — a web page cannot choose an arbitrary OS path on its own).
+let saveDir = null;
+
+/** Prompt the user to choose a save folder. Chromium only. Returns true on success. */
+export async function chooseSaveFolder() {
+  if (typeof window === 'undefined' || !window.showDirectoryPicker) return false;
+  try {
+    saveDir = await window.showDirectoryPicker({ mode: 'readwrite' });
+    return true;
+  } catch (_) { return false; } // user cancelled
+}
+
+export function hasSaveFolder() { return !!saveDir; }
+export function saveFolderName() { return saveDir ? saveDir.name : null; }
+export function clearSaveFolder() { saveDir = null; }
+
+async function writeToDir(filename, content, mime) {
+  // verify/re-request permission (handle may go stale between sessions)
+  if (saveDir.queryPermission) {
+    let p = await saveDir.queryPermission({ mode: 'readwrite' });
+    if (p !== 'granted' && saveDir.requestPermission) {
+      p = await saveDir.requestPermission({ mode: 'readwrite' });
+    }
+    if (p !== 'granted') return false;
+  }
+  const fh = await saveDir.getFileHandle(filename, { create: true });
+  const w = await fh.createWritable();
+  await w.write(new Blob([content], { type: mime + ';charset=utf-8' }));
+  await w.close();
+  return true;
+}
+
 export function downloadFile(filename, content, mime = 'text/plain') {
   if (typeof document === 'undefined') return false;
+  // If a folder was chosen, write there and return a promise-like true.
+  if (saveDir) {
+    // fire and forget, but surface failures by falling back to a download
+    writeToDir(filename, content, mime).then((ok) => {
+      if (!ok) legacyDownload(filename, content, mime);
+    }).catch(() => legacyDownload(filename, content, mime));
+    return true;
+  }
+  return legacyDownload(filename, content, mime);
+}
+
+function legacyDownload(filename, content, mime) {
   const blob = new Blob([content], { type: mime + ';charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

@@ -58,7 +58,10 @@
   <label class="control-label" for="countInput"><span>N_wallets</span><span>No input ceiling</span></label>
   <input id="countInput" class="input" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 250000000" value="250000000">
   <div class="buttonrow"><button id="generate" class="btn primary">✧ Generate universe</button><button id="pick" class="btn">Pick a star</button></div>
+  <button id="exportAddrOnly" class="btn" style="width:100%;margin-top:8px">Download addresses · .txt</button>
   <button id="exportAddressTxt" class="btn" style="width:100%;margin-top:8px">Download addresses + scalars · .txt</button>
+  <button id="chooseFolder" class="btn" style="width:100%;margin-top:8px">📁 Choose save folder…</button>
+  <p id="folderNote" class="sub" style="margin-top:6px">Downloads go to your browser's download folder. Pick a folder to save straight there (Chrome/Edge). The browser decides the path — a page can't write to a fixed location on its own.</p>
   <p class="sub" style="margin-top:4px">One line per generated wallet: <code>0x…address scalar</code>. Address and scalar only — no private key, no headers.</p>
   <div class="sub" id="genProgress" style="display:none;margin-top:7px;color:#7ee7ff"></div>
   <div class="divider"></div>
