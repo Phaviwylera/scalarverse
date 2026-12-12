@@ -8257,6 +8257,68 @@ section('wallet lookup — one multiplication per indexed point, identical keys'
   }
 }
 
+// ------------------------------------- locate: never truncate a scalar silently
+section('locate — the top of the space is refused, never masked into a different key');
+{
+  const { checkScalarInSpace, MIN_SCALAR } = await import('../src/population.js');
+  const { N } = await import('../src/secp256k1.js');
+
+  // The exact scalar from the bug report: 236 bits, pasted while the space
+  // selector said 192. The old path did `s &= (1n << 192n) - 1n` and rendered
+  // the masked value as "the scalar", with the wrong addresses attached.
+  const REPORTED = 76774217462641872674621467648712647246178462784617824687246817462746187n;
+  const MASKED_192 = 5418374048869194249105404152257778391631982491484182182987n;
+  assert(REPORTED.toString(2).length === 236, 'the reported scalar is 236 bits');
+  assert(MASKED_192 === (REPORTED & ((1n << 192n) - 1n)),
+    'its low 192 bits reproduce the value the page wrongly displayed');
+  assert(REPORTED !== MASKED_192, 'the displayed value was not the scalar that was pasted');
+
+  // --- the shared rule, per rung ----------------------------------------
+  for (const b of [160, 192, 224]) {
+    const v = checkScalarInSpace(REPORTED, b);
+    assert(!v.ok && v.reason === 'above-space-top',
+      'a 236-bit scalar is refused at the 2^' + b + ' rung');
+  }
+  assert(checkScalarInSpace(REPORTED, 256).ok, 'the same scalar is accepted at 2^256, which contains it');
+  assert(checkScalarInSpace(REPORTED).ok, 'omitting the rung applies no top bound (back-compatible)');
+
+  // The floor and the curve order still outrank the top bound: a value that is
+  // not a key at all must be reported as such, not as "too big for this rung".
+  assert(checkScalarInSpace(MIN_SCALAR - 1n, 160).reason === 'below-floor',
+    'below the floor is still reported as below-floor, whatever the rung');
+  assert(checkScalarInSpace(N, 256).reason === 'at-or-above-curve-order',
+    'the curve order is still reported as at-or-above-curve-order');
+
+  // --- boundary: the top is exclusive ------------------------------------
+  {
+    const top = 1n << 160n;
+    assert(checkScalarInSpace(top - 1n, 160).ok, 'one below the top of the rung is inside');
+    assert(!checkScalarInSpace(top, 160).ok, 'the top itself is outside — the bound is exclusive');
+    assert(checkScalarInSpace(top, 224).ok, 'and the same value is inside a wider rung');
+  }
+
+  // --- a scalar the rung contains must be untouched ----------------------
+  {
+    const inside = (1n << 200n) + 12345n;
+    const v = checkScalarInSpace(inside, 224);
+    assert(v.ok, 'a scalar inside the rung is accepted');
+    assert(inside === (1n << 200n) + 12345n, 'and is not modified by the check');
+  }
+
+  // --- the worker entry point must refuse, not mask ----------------------
+  {
+    const { handleMessage } = await import('../src/worker-core.js');
+    await handleMessage({ type: 'generate', id: 1, n: 64, bits: 160, seed: 3, scheme: 'legacy' }, () => {});
+    // deriveOne is the other place a caller can hand over a scalar, and it
+    // gates on the same space rule, so the two entry points cannot disagree.
+    const res = await new Promise((r) =>
+      handleMessage({ type: 'deriveOne', id: 2, scalar: REPORTED.toString() }, (m) => {
+        if (m.type === 'result' || m.type === 'error') r(m);
+      }).catch((e) => r({ type: 'error', message: e.message })));
+    assert(res.type === 'error', 'deriveOne refuses a scalar that does not belong to the population');
+  }
+}
+
 // ---------------------------------------------------------------- benchmark
 section('derivation benchmark');
 const benchN = 2000;
