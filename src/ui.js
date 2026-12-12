@@ -238,6 +238,29 @@ export function initUI(handlers) {
     btn.textContent = label;
   };
 
+  if ($('exportAddrOnly')) $('exportAddrOnly').onclick = async (e) => {
+    const scope = $('exportScope').value;
+    const btn = e.currentTarget;
+    const label = btn.textContent;
+    btn.disabled = true;
+    try {
+      await handlers.onExportAddrOnly(scope, (done, total) => {
+        btn.textContent = '⟳ Addresses… ' + Math.round((done / Math.max(1, total)) * 100) + '%';
+      });
+    } catch (err) {
+      console.error(err);
+      toast('Address export failed: ' + (err && err.message || err));
+    }
+    btn.disabled = false;
+    btn.textContent = label;
+  };
+
+  if ($('chooseFolder')) $('chooseFolder').onclick = async () => {
+    const res = await handlers.onChooseFolder();
+    const note = $('folderNote');
+    if (res && res.ok && note) note.textContent = 'Saving downloads straight to: ' + res.name + ' (your browser may still confirm the first write).';
+  };
+
   $('exportReadiness').onclick = async (e) => {
     const scope = $('exportScope').value;
     const btn = e.currentTarget;
