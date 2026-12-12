@@ -388,7 +388,12 @@ assert(geoLookup.drawRange.count === sampledNow,
   'zoom-in draws the whole sample (' + geoLookup.drawRange.count + '/' + sampledNow + ' drawn)');
 $('lookupAddr').value = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf';
 await $('lookupBtn').onclick();
-assert($('lookupResult').innerHTML.includes('Not part of this simulation'), 'foreign address → plain miss, no key material');
+assert($('lookupResult').innerHTML.includes('Not found in this session'), 'foreign address → plain miss, no key material');
+// The headline states a fact about the SAMPLE, not a verdict on the address.
+// The old wording ("Not part of this simulation") was the answer the whole
+// fallback stack exists to replace, so it must not come back as the headline.
+assert(!$('lookupResult').innerHTML.includes('Not part of this simulation'),
+  'the miss no longer leads with "not part of this simulation"');
 // A miss is not the end of the answer: the fallback names a party and a clock,
 // because "not part of this simulation" alone is what the whole stack replaces.
 assert(/who owes you an answer/.test($('lookupResult').innerHTML), 'the miss names who owes an answer');
